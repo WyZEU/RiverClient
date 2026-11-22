@@ -1745,7 +1745,7 @@ function scheduleRunningLaunchState(delayMs = LAUNCH_READY_TIMEOUT_MS) {
 function markGameReady() {
   if (!launchProcess || launchState !== "launching") return;
   setLaunchState("running");
-  emitActivity({ title: "Minecraft is running", detail: "The game window is open.", current: 1, total: 1, done: true });
+  emitActivity({ title: "Minecraft is running", detail: "The game window is open.", current: 1, total: 1, done: true, launch: true });
   hideLauncherForGame();
 }
 
@@ -3684,7 +3684,8 @@ function emitActivity(payload) {
     eta: payload.eta || "",
     step: launchStep,
     done: Boolean(payload.done),
-    error: Boolean(payload.error)
+    error: Boolean(payload.error),
+    launch: Boolean(payload.launch)
   });
 }
 
@@ -5502,7 +5503,7 @@ ipcMain.handle("launcher:launch-client", async (_event, opts = {}) => {
       launchCancelRequested = false;
       setLaunchStep(0);
       setLaunchState("idle");
-      emitActivity({ title: "Launch cancelled", detail: "Launch cancelled.", current: 1, total: 1, done: true });
+      emitActivity({ title: "Launch cancelled", detail: "Launch cancelled.", current: 1, total: 1, done: true, launch: true });
       emitStatus();
       return { ok: false, cancelled: true, message: "Launch cancelled." };
     }

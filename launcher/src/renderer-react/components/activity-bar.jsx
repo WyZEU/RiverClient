@@ -28,13 +28,20 @@ function computePercent(payload) {
   return null;
 }
 
-export function ActivityBar() {
+export function ActivityBar({ launching = false }) {
   const t = useT();
   const modern = useModern();
   const [state, setState] = useState(null);
   const hideTimer = useRef(null);
+  // The launch screen already shows launch progress, so the strip stays out of it.
+  const launchingRef = useRef(launching);
+  launchingRef.current = launching;
 
   const show = useCallback((next) => {
+    if (launchingRef.current || next.launch) {
+      setState(null);
+      return;
+    }
     if (hideTimer.current) clearTimeout(hideTimer.current);
     setState(next);
     // Finished work clears itself; failures linger long enough to actually be read.
@@ -50,7 +57,8 @@ export function ActivityBar() {
         detail: payload?.detail || "",
         percent: computePercent(payload),
         done: Boolean(payload?.done),
-        error: Boolean(payload?.error)
+        error: Boolean(payload?.error),
+        launch: Boolean(payload?.launch)
       })
     );
     const offBoot = api()?.onBoot?.((payload) =>
@@ -69,7 +77,12 @@ export function ActivityBar() {
     };
   }, [show]);
 
-  if (!state) return null;
+  // Drop whatever a launch left behind, so the strip does not come back with it afterwards.
+  useEffect(() => {
+    if (launching) setState(null);
+  }, [launching]);
+
+  if (!state || launching) return null;
 
   const indeterminate = state.percent == null && !state.done && !state.error;
 

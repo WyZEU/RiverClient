@@ -303,7 +303,7 @@ function App() {
             <TitleBar title="River Client" modern />
             <UpdateBanner status={status} notify={notify} />
             <main className="min-h-0 min-w-0 flex-1">{content}</main>
-            <ActivityBar />
+            <ActivityBar launching={status?.launchState === "launching"} />
           </div>
           {overlays}
         </div>
@@ -316,7 +316,7 @@ function App() {
             <main className="min-w-0 flex-1">{content}</main>
           </div>
           {/* Everything the main process is doing reports here, in one fixed place. */}
-          <ActivityBar />
+          <ActivityBar launching={status?.launchState === "launching"} />
           {overlays}
         </div>
       )}
