@@ -48,6 +48,25 @@ test("Plus capes are wearable while Plus is on, and revoking takes them away", a
   assert.deepEqual((await call(cosmetics, "/entitled", { cosmetic: cape, uuids: [PLAIN] })).allowed, []);
 });
 
+test("a test grant with allWings gives every wing until that Plus runs out", async () => {
+  const { cosmetics, values } = store();
+  await call(cosmetics, "/plus/grant", { uuid: PLAIN, days: 3, allWings: true });
+  const owned = (await call(cosmetics, `/owned?uuid=${PLAIN}`)).owned;
+  for (const wing of ["wingemberdragon", "wingverdantbloom", "wingvoidshard", "wingvampirelord", "wingriverregalia"]) assert.ok(owned.includes(wing), wing);
+  assert.ok((await call(cosmetics, `/store/owned?uuid=${PLAIN}`)).owned.includes("wingvampirelord"));
+  values.set(`plus:${PLAIN}`, { ...values.get(`plus:${PLAIN}`), until: Date.now() - 1000 });
+  assert.deepEqual((await call(cosmetics, `/store/owned?uuid=${PLAIN}`)).owned, []);
+  assert.ok(!(await call(cosmetics, `/owned?uuid=${PLAIN}`)).owned.includes("wingvampirelord"));
+});
+
+test("a normal Plus grant gives only the River Regalia wings", async () => {
+  const { cosmetics } = store();
+  await call(cosmetics, "/plus/grant", { uuid: PLAIN, days: 30 });
+  const owned = (await call(cosmetics, `/owned?uuid=${PLAIN}`)).owned;
+  assert.ok(owned.includes("wingriverregalia"));
+  assert.ok(!owned.includes("wingvampirelord"));
+});
+
 test("the batch check only reports players with active Plus", async () => {
   const { cosmetics } = store();
   await call(cosmetics, "/plus/grant", { uuid: PLAIN, days: 1 });

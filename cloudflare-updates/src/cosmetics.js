@@ -22,7 +22,7 @@
  */
 
 import { HALLOWEEN_EVENT } from "./events.js";
-import { finishWingCheckout, ownedWings, PLUS_WING, recordWingPayment, reserveWingCheckout, wingOrderStatus } from "./store.js";
+import { finishWingCheckout, ownedWings, PLUS_WING, recordWingPayment, reserveWingCheckout, WING_COSMETICS, wingOrderStatus } from "./store.js";
 
 /** Cosmetics that require a redemption. Anything not listed is free to everyone. */
 export const GATED_COSMETICS = new Set(["axie", "casaeullo", "galaxy"]);
@@ -172,8 +172,16 @@ export class Cosmetics {
       if (includeWings) wearing.add(PLUS_WING);
     }
     if (plusActive(await this.boosterRecord(uuid), now)) for (const cape of BOOSTER_COSMETICS) wearing.add(cape);
-    if (includeWings) for (const wing of await ownedWings(this.state.storage, compactUuid(uuid))) wearing.add(wing);
+    if (includeWings) for (const wing of await this.wings(uuid, now)) wearing.add(wing);
     return [...wearing];
+  }
+
+  /** Bought wings, plus every wing while a test grant of Plus with allWings is running. */
+  async wings(uuid, now = Date.now()) {
+    const owned = new Set(await ownedWings(this.state.storage, compactUuid(uuid)));
+    const plus = await this.plusRecord(uuid);
+    if (plusActive(plus, now) && plus.allWings === true) for (const wing of WING_COSMETICS) owned.add(wing);
+    return [...owned];
   }
 
   async boosterRecord(uuid) {
@@ -231,7 +239,7 @@ export class Cosmetics {
     }
 
     if (url.pathname === "/store/owned" && request.method === "GET") {
-      return Response.json({ owned: await ownedWings(this.state.storage, url.searchParams.get("uuid")) });
+      return Response.json({ owned: await this.wings(url.searchParams.get("uuid") || "") });
     }
 
     if (url.pathname === "/store/order" && request.method === "GET") {
@@ -493,6 +501,8 @@ export class Cosmetics {
         since: plusActive(current, now) ? current.since : now,
         note: String(payload?.note ?? current?.note ?? "").slice(0, 120)
       };
+      // Testing: every wing for as long as this Plus lasts.
+      if (payload?.allWings === true || (plusActive(current, now) && current?.allWings === true)) record.allWings = true;
       await this.state.storage.put(`plus:${uuid}`, record);
       return Response.json({ ok: true, uuid, ...record });
     }
