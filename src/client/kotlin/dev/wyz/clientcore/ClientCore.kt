@@ -13,6 +13,7 @@ object ClientCore : ClientModInitializer {
         // Network channels belong to mod startup, before any connection.
         dev.wyz.clientcore.safety.FreelookOptOut.register()
         dev.wyz.clientcore.cosmetic.WingRenderLayer.register()
+        dev.wyz.clientcore.cosmetic.WingGuiRenderer.register()
         RiverRuntime.initialize()
     }
 }

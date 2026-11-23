@@ -24,6 +24,8 @@ object WingCosmetics {
     )
 
     private val byId = styles.associateBy { it.id }
+
+    fun style(id: String): Style? = byId[id]
     private val bySlot = styles.associateBy { it.slot }
     private val devWing = System.getProperty("river.dev.wing")
         ?.takeIf { FabricLoader.getInstance().isDevelopmentEnvironment }

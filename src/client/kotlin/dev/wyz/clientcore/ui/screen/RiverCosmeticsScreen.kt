@@ -424,6 +424,12 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
                 val capeTexture = RiverCape.capeStyleFor(mcClient.user.profileId)?.let { RiverCape.previewTexture(it) }
                     ?: skin.cape()?.texturePath()
                 val facingCamera = kotlin.math.cos(Math.toRadians(spin.toDouble())) > 0.0
+                // Wings stick out furthest behind the back, so they are the farthest picture
+                // when the front faces the camera and the nearest when the back does.
+                val wing = dev.wyz.clientcore.cosmetic.WingCosmetics.equipped()?.id
+                if (wing != null && facingCamera) {
+                    dev.wyz.clientcore.cosmetic.WingGuiRenderer.submit(g, wing, scale, rotX, spin, -1.0625f, x + inset, y + 18, x + w - inset, y + h - inset)
+                }
                 if (capeTexture != null && facingCamera) {
                     g.submitSkinRenderState(capeModel, capeTexture, scale, rotX, spin, -1.0625f, x + inset, y + 18, x + w - inset, y + h - inset)
                 }
@@ -434,6 +440,9 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
                 )
                 if (capeTexture != null && !facingCamera) {
                     g.submitSkinRenderState(capeModel, capeTexture, scale, rotX, spin, -1.0625f, x + inset, y + 18, x + w - inset, y + h - inset)
+                }
+                if (wing != null && !facingCamera) {
+                    dev.wyz.clientcore.cosmetic.WingGuiRenderer.submit(g, wing, scale, rotX, spin, -1.0625f, x + inset, y + 18, x + w - inset, y + h - inset)
                 }
             }
 //?} else {
