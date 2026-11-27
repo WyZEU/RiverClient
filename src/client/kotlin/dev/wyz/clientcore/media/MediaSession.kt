@@ -70,6 +70,19 @@ object MediaSession {
         return Track(line.title, line.artist, line.album, line.durationMs, position.coerceIn(0L, limit), line.playing, line.artFile, line.source, line.trackUri)
     }
 
+    /**
+     * Why there is no track, in a few words for the Spotify module, or null when there is
+     * nothing useful to say. Most of the time it is simply that no player is playing.
+     */
+    fun status(): String? {
+        if (!windows && !mac && !linux) return null
+        if (unsupported) return "Windows can't share what's playing on this PC"
+        if (startFailed) return "River can't read music on this PC"
+        return "Play a song in Spotify or YouTube Music"
+    }
+
+    @Volatile private var startFailed = false
+
     /** Stops the reader once nobody has asked for a while. Called every tick. */
     @Synchronized
     fun tick() {
@@ -156,7 +169,11 @@ object MediaSession {
             ).redirectErrorStream(true).start()
             process = started
             Thread({ read(started) }, "River Media Session").apply { isDaemon = true }.start()
-        }.onFailure { println("[River] media reader could not start: $it") }
+            startFailed = false
+        }.onFailure {
+            startFailed = true
+            println("[River] media reader could not start: $it")
+        }
     }
 
     private fun read(started: Process) {

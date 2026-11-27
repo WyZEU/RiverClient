@@ -1040,7 +1040,8 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         return listOf(
             KeyRow("menu", "Open menu", GLFW.GLFW_KEY_RIGHT_SHIFT, { c.menuKey }, { c.menuKey = it }),
             KeyRow("friends", "Friends, with Left Shift", GLFW.GLFW_KEY_TAB, { c.friendsKey }, { c.friendsKey = it }),
-            KeyRow("cinematic", "Cinematic mode", -1, { c.cinematicKey }, { c.cinematicKey = it })
+            KeyRow("cinematic", "Cinematic mode", -1, { c.cinematicKey }, { c.cinematicKey = it }),
+            KeyRow("profile", "Next profile", -1, { c.profileKey }, { c.profileKey = it })
         )
     }
 
@@ -1442,7 +1443,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
 
         // Glass, Animations, River main menu, River pause menu, its camera (only while the
         // pause menu is on) and Exclusive full screen. The card is as tall as what is drawn.
-        fun themeToggleCount() = if (RiverRuntime.config.riverPauseMenu) 6 else 5
+        fun themeToggleCount() = 5 + (if (RiverRuntime.config.riverPauseMenu) 1 else 0) + (if (RiverRuntime.config.riverMainMenu) 1 else 0)
         val styleCols = if (contentW < 300) 2 else 4
         val styleRows = 4 / styleCols
         val cardH = Metrics.HEADER_ROW + Metrics.NOTE_ROW + rowsOfChips.size * chipRowH +
@@ -1525,6 +1526,17 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         ) {
             RiverRuntime.config.riverMainMenu = !RiverRuntime.config.riverMainMenu
             saveNow()
+        }
+        if (RiverRuntime.config.riverMainMenu) {
+            // Turning it on opens the folder, which is where the picture goes.
+            cy = toggleRow(
+                g, x, cy, w, mouseX, mouseY,
+                "My menu picture", RiverRuntime.config.customMenuBackground, "menu_picture"
+            ) {
+                RiverRuntime.config.customMenuBackground = !RiverRuntime.config.customMenuBackground
+                if (RiverRuntime.config.customMenuBackground) dev.wyz.clientcore.ui.menu.MenuBackground.openFolder()
+                saveNow()
+            }
         }
         cy = toggleRow(
             g, x, cy, w, mouseX, mouseY,

@@ -42,8 +42,37 @@ object ClientKeybinds {
     private var zoomKeyBound = Int.MIN_VALUE
     private var socialWasDown = false
     private var cinematicWasDown = false
+    private var profileWasDown = false
 
     fun initialize() = Unit
+
+    /**
+     * Switches to the profile after the active one, wrapping around, for a PvP setup and a
+     * casual one on one key. Each profile is a whole config, so the key is carried into the
+     * next profile when that one has none: otherwise the switch would be one way.
+     */
+    private fun nextProfile(client: Minecraft, key: Int) {
+        val profiles = dev.wyz.clientcore.config.ConfigService.listProfiles()
+        if (profiles.size < 2) {
+            say(client, "Make a second profile in the River menu first")
+            return
+        }
+        val active = dev.wyz.clientcore.config.ConfigService.activeProfile()
+        val next = profiles[(profiles.indexOf(active) + 1).mod(profiles.size)]
+        if (!RiverRuntime.switchProfile(next)) return
+        if (RiverRuntime.config.profileKey < 0) {
+            RiverRuntime.config.profileKey = key
+            RiverRuntime.saveConfig()
+        }
+        say(client, "Profile: $next")
+    }
+
+    private fun say(client: Minecraft, text: String) {
+        client.gui.chat.addMessage(
+            Component.literal("[River] ").withStyle(ChatFormatting.AQUA)
+                .append(Component.literal(text).withStyle(ChatFormatting.GRAY))
+        )
+    }
 
     fun openMenu(client: Minecraft) {
         client.setScreen(RiverMenuScreen(client.screen))
@@ -126,6 +155,11 @@ object ClientKeybinds {
             )
         }
         cinematicWasDown = cinematicDown
+
+        val profileKey = RiverRuntime.config.profileKey
+        val profileDown = !typing && profileKey >= 0 && GLFW.glfwGetKey(window, profileKey) == GLFW.GLFW_PRESS
+        if (profileDown && !profileWasDown) nextProfile(client, profileKey)
+        profileWasDown = profileDown
 
         ModuleRegistry.all.forEach { module ->
             val keybind = module.keybind

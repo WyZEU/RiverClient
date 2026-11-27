@@ -277,7 +277,9 @@ object RiverMainMenu {
         val w = client.window.guiScaledWidth
         val h = client.window.guiScaledHeight
         val bg = if (SeasonalFx.halloween()) bgHalloweenTex else null
-        if (bg == null && MenuSlides.draw(g, w, h)) {
+        if (dev.wyz.clientcore.RiverRuntime.config.customMenuBackground && MenuBackground.draw(g, w, h)) {
+            // your own picture is drawn
+        } else if (bg == null && MenuSlides.draw(g, w, h)) {
             // the slideshow is drawn
         } else if (bg != null && bgW > 0 && bgH > 0) {
             // Slow Ken Burns drift: the art zooms and pans gently over ~50s. The source

@@ -1,5 +1,6 @@
 package dev.wyz.clientcore.module
 
+import dev.wyz.clientcore.compat.riverBlit
 import net.minecraft.client.Minecraft
 //? if >=26.1 {
 /*import dev.wyz.clientcore.compat.*
@@ -37,15 +38,18 @@ abstract class RowsHudModule(
     /** What the HUD editor shows when there is no world to read from. */
     protected abstract fun previewRows(): List<Pair<String, String>>
 
+    /** A small square picture before the rows (a server's icon), or null for none. */
+    protected open fun leadingIcon(client: Minecraft): dev.wyz.clientcore.compat.McId? = null
+
     override fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
-        drawRows(client, graphics, rows(client))
+        drawRows(client, graphics, rows(client), leadingIcon(client))
     }
 
     override fun renderEditorPreview(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
-        drawRows(client, graphics, previewRows())
+        drawRows(client, graphics, previewRows(), null)
     }
 
-    private fun drawRows(client: Minecraft, graphics: GuiGraphics, rows: List<Pair<String, String>>) {
+    private fun drawRows(client: Minecraft, graphics: GuiGraphics, rows: List<Pair<String, String>>, icon: dev.wyz.clientcore.compat.McId?) {
         if (rows.isEmpty()) return
         if (effectiveStyle().layoutHorizontal) {
             drawRowsInLine(client.font, graphics, rows)
@@ -56,16 +60,22 @@ abstract class RowsHudModule(
         val pad = st.padding.coerceAtLeast(3)
         val gap = 6
         val lineH = font.lineHeight + 2 + st.spacing
+        // The icon is as tall as one line of text, with a small gap before the text.
+        val iconSize = font.lineHeight + 1
+        val iconW = if (icon != null) iconSize + 4 else 0
         val labelW = rows.filter { it.first.isNotEmpty() }.maxOfOrNull { font.width(it.first) } ?: 0
         val rowW = rows.maxOf { (label, value) ->
             if (label.isEmpty()) font.width(value) else labelW + gap + font.width(value)
         }
-        val w = pad + 4 + rowW + pad
+        val w = pad + 4 + iconW + rowW + pad
         val h = pad * 2 + rows.size * lineH - 2
 
         drawPillBackground(graphics, w, h)
+        if (icon != null) {
+            graphics.riverBlit(icon, x + pad + 4, y + pad - 1, 0f, 0f, iconSize, iconSize, 64, 64, 64, 64)
+        }
         val value = panelTextColor()
-        val lx = x + pad + 4
+        val lx = x + pad + 4 + iconW
         rows.forEachIndexed { i, (label, text) ->
             val ly = y + pad + i * lineH
             if (label.isEmpty()) {

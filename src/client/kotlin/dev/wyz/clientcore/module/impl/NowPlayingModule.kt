@@ -389,9 +389,17 @@ class NowPlayingModule : Module("now_playing", "Spotify", "Now playing and lyric
     private fun renderTrack(client: Minecraft, graphics: GuiGraphics) {
         controlsShown = false
         poll()
-        val t = track ?: return
-        if (t.title.isBlank()) return
-        if (System.currentTimeMillis() - readAtMs > STALE_MS) return
+        val t = track?.takeIf { it.title.isNotBlank() && System.currentTimeMillis() - readAtMs <= STALE_MS }
+        if (t == null) {
+            // Nothing read: say why, but only with a screen open (chat, pause menu), where
+            // people look when they think it is broken. During play it stays out of the way.
+            if (client.screen != null) {
+                dev.wyz.clientcore.media.MediaSession.status()?.let { reason ->
+                    draw(client, graphics, Track(playing = false, title = reason, artist = "", position = 0, duration = 0), preview = true)
+                }
+            }
+            return
+        }
         if (!t.playing && flag("np_hide_paused", false)) return
         draw(client, graphics, t, preview = false)
     }

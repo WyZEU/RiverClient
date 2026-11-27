@@ -27,6 +27,7 @@ import dev.wyz.clientcore.module.impl.LyricsModule
 import dev.wyz.clientcore.module.impl.SkyEffectsModule
 import dev.wyz.clientcore.module.impl.ContainerPreviewModule
 import dev.wyz.clientcore.module.impl.FullbrightModule
+import dev.wyz.clientcore.module.impl.HurtCamModule
 import dev.wyz.clientcore.module.impl.MacrosModule
 import dev.wyz.clientcore.module.impl.InventoryHudModule
 import dev.wyz.clientcore.module.impl.KeystrokesModule
@@ -104,6 +105,7 @@ object ModuleRegistry {
         register(CrosshairModule())
         register(ZoomModule())
         register(FullbrightModule())
+        register(HurtCamModule())
         register(ContainerPreviewModule())
         register(BlockOutlineModule())
         register(HitColorModule())
@@ -186,6 +188,7 @@ object ModuleRegistry {
         }
         // These keep vanilla state consistent, so they run even while inactive.
         get<FullbrightModule>("fullbright")?.sync(client)
+        get<HurtCamModule>("hurt_cam")?.sync(client)
         get<ToggleSprintModule>("toggle_sprint")?.sync(client)
         get<FreelookModule>("freelook")?.sync(client)
         get<FlySpeedModule>("fly_speed")?.sync(client)

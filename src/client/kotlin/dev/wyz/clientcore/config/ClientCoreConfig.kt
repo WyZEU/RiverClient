@@ -27,6 +27,8 @@ data class ClientCoreConfig(
     var riverMainMenu: Boolean = true,
     /** River's pause menu (your player in third person beside it) instead of vanilla's. */
     var riverPauseMenu: Boolean = true,
+    /** Your own picture (config/river-client/backgrounds) behind River's main menu instead of the slideshow. */
+    var customMenuBackground: Boolean = false,
     /** The pause menu swings the camera round to show your player. */
     var pauseCamera: Boolean = true,
     /** Inventory Tools buttons, each "/command" or "Label=/command". */
@@ -41,6 +43,8 @@ data class ClientCoreConfig(
     var cinematicKey: Int = -1,
     /** GLFW key that opens the River menu. -1 uses the default (Right Shift). */
     var menuKey: Int = -1,
+    /** GLFW key that switches to the next profile (all modules and the HUD at once), -1 = unbound. */
+    var profileKey: Int = -1,
     /** The one-time "how this menu works" note at the top of the River menu was closed. */
     var menuHintSeen: Boolean = false,
     /**
