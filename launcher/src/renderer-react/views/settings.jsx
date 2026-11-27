@@ -368,6 +368,40 @@ export function SettingsView({ status, refresh, notify, startTour }) {
             </Select>
           </Field>
 
+          <Field label={t("Corners")}>
+            <Select value={settings.launcherCorners || "subtle"} onValueChange={(v) => patch({ launcherCorners: v })}>
+              <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="square">{t("Square")}</SelectItem>
+                <SelectItem value="subtle">{t("Subtle")}</SelectItem>
+                <SelectItem value="round">{t("Round")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <Field label={t("Blur")} hint={t("Behind panels")}>
+            <Select value={settings.launcherBlur || "normal"} onValueChange={(v) => patch({ launcherBlur: v })}>
+              <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">{t("Off")}</SelectItem>
+                <SelectItem value="low">{t("Low")}</SelectItem>
+                <SelectItem value="normal">{t("Normal")}</SelectItem>
+                <SelectItem value="high">{t("High")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <Field label={t("Accent")}>
+            <Select value={settings.launcherAccent || "river"} onValueChange={(v) => patch({ launcherAccent: v })}>
+              <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {["River", "Ocean", "Emerald", "Ember", "Rose", "Mono"].map((name) => (
+                  <SelectItem key={name} value={name.toLowerCase()}>{t(name)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+
           <Field label={t("Background")}>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={async () => {
@@ -490,8 +524,19 @@ export function SettingsView({ status, refresh, notify, startTour }) {
           </Field>
 
           <Field label={t("Discord presence")}>
-            <Switch checked={settings.discordRpc !== false} onCheckedChange={(v) => patch({ discordRpc: v })} />
+            <Switch checked={settings.discordRichPresence !== false} onCheckedChange={(v) => patch({ discordRichPresence: v })} />
           </Field>
+
+          {settings.discordRichPresence !== false ? (
+            <>
+              <Field label={t("Show the server")} hint={t("In your Discord status")}>
+                <Switch checked={settings.discordShowServer !== false} onCheckedChange={(v) => patch({ discordShowServer: v })} />
+              </Field>
+              <Field label={t("Show your name")} hint={t("Your Minecraft name in your Discord status")}>
+                <Switch checked={Boolean(settings.discordShowName)} onCheckedChange={(v) => patch({ discordShowName: v })} />
+              </Field>
+            </>
+          ) : null}
 
           <Field label={t("Automatic updates")} hint={t("On startup")}>
             <Switch checked={settings.autoCheckUpdates !== false} onCheckedChange={(v) => patch({ autoCheckUpdates: v })} />

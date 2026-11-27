@@ -28,6 +28,18 @@ import { I18nProvider } from "./i18n/context.jsx";
 // so it is routable but deliberately absent from NAV.
 const VIEWS = ["home", "instances", "instance", "wardrobe", "settings"];
 
+/** The launcher look options in Settings. Accents are the in-game theme colours (RiverTheme.kt). */
+export const LOOK_CORNERS = { square: "0px", subtle: "0.375rem", round: "0.75rem" };
+export const LOOK_BLUR = { off: "0px", low: "10px", normal: "22px", high: "40px" };
+export const LOOK_ACCENTS = {
+  river: "#2f6fe6",
+  ocean: "#19b8d8",
+  emerald: "#0fa36b",
+  ember: "#d9542e",
+  rose: "#c23a78",
+  mono: "#7a8398"
+};
+
 /**
  * A crashing view must never take the whole launcher down - the shell and the
  * rail stay usable so you can navigate away from whatever broke.
@@ -197,6 +209,20 @@ function App() {
   // Decoration only runs while this window is the one being used.
   useWindowFocusFlag();
   useButtonTilt(modern);
+
+  // Corners, glass blur and accent from Settings, as CSS variables on the root. Unset means
+  // River's own look (6px corners, 22px blur, River blue).
+  const corners = status?.settings?.launcherCorners || "subtle";
+  const blur = status?.settings?.launcherBlur || "normal";
+  const accent = status?.settings?.launcherAccent || "river";
+  useEffect(() => {
+    const style = document.documentElement.style;
+    style.setProperty("--radius", LOOK_CORNERS[corners] || LOOK_CORNERS.subtle);
+    style.setProperty("--glass-blur", LOOK_BLUR[blur] || LOOK_BLUR.normal);
+    const color = LOOK_ACCENTS[accent] || LOOK_ACCENTS.river;
+    style.setProperty("--primary", color);
+    style.setProperty("--ring", color);
+  }, [corners, blur, accent]);
 
   const prevTheme = React.useRef(null);
   useEffect(() => {

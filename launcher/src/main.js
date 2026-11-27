@@ -1326,6 +1326,7 @@ const defaults = {
   friends: [],
   discordRichPresence: true,
   discordShowServer: true,
+  discordShowName: false,
   discordApplicationId: "",
   socialPresenceStatus: "online",
   socialWorldAccess: "friends",
@@ -1900,6 +1901,10 @@ function normalizeSettings(value) {
   merged.useSystemProxy = Boolean(merged.useSystemProxy);
   merged.discordRichPresence = merged.discordRichPresence !== false;
   merged.discordShowServer = merged.discordShowServer !== false;
+  merged.discordShowName = Boolean(merged.discordShowName);
+  merged.launcherCorners = ["square", "subtle", "round"].includes(merged.launcherCorners) ? merged.launcherCorners : "subtle";
+  merged.launcherBlur = ["off", "low", "normal", "high"].includes(merged.launcherBlur) ? merged.launcherBlur : "normal";
+  merged.launcherAccent = ["river", "ocean", "emerald", "ember", "rose", "mono"].includes(merged.launcherAccent) ? merged.launcherAccent : "river";
   merged.discordApplicationId = String(merged.discordApplicationId || "");
   merged.socialPresenceStatus = sanitizeSocialPresenceStatus(merged.socialPresenceStatus);
   merged.socialWorldAccess = sanitizeSocialWorldAccess(merged.socialWorldAccess);
@@ -2156,6 +2161,12 @@ function buildDiscordPresencePayload(status = getStatus()) {
         stateText = `Fabric ${settings.selectedVersion || "1.21.11"}`;
         break;
     }
+  }
+  // Your Minecraft name only when you asked for it: Discord friends see it next to your account.
+  if (status.running) {
+    if (settings.discordShowName) stateText = `${activeName} · ${stateText}`;
+  } else if (!settings.discordShowName) {
+    stateText = "River Client";
   }
   const payload = {
     details,

@@ -469,7 +469,7 @@
   --input: rgb(20 22 27 / 0.14);
 }
 :root[data-ui="modern"] :is([class*="bg-card"], [class*="bg-popover"]) {
-  backdrop-filter: blur(22px) saturate(1.35);
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(1.35);
 }
 .app-backdrop-shade {
   background:
