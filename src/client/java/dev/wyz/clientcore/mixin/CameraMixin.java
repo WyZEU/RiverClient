@@ -49,11 +49,14 @@ public abstract class CameraMixin {
     private void clientcore$orbit(Entity entity, float partialTick) {
         // River's pause menu has its own view of you, and it wins over Freelook.
         if (dev.wyz.clientcore.ui.pause.PauseCamera.place((CameraInvoker) this, entity, partialTick)) {
+            clientcore$refreshCulling();
             return;
         }
         if (!FreelookController.getActive() || entity == null) {
+            dev.wyz.clientcore.perf.OrbitCulling.reset();
             return;
         }
+        clientcore$refreshCulling();
         CameraInvoker self = (CameraInvoker) this;
         self.river$setRotation(FreelookController.getCameraYaw(), FreelookController.getCameraPitch());
         self.river$setPosition(
@@ -62,5 +65,15 @@ public abstract class CameraMixin {
             Mth.lerp(partialTick, entity.zo, entity.getZ())
         );
         self.river$move(-self.river$getMaxZoom(4.0F), 0.0F, 0.0F);
+    }
+
+    /** The view no longer follows where the player faces, so the visible chunk list is refreshed as it turns. */
+    private void clientcore$refreshCulling() {
+        Camera self = (Camera) (Object) this;
+//? if >=1.21.11 {
+        dev.wyz.clientcore.perf.OrbitCulling.turned(self.yRot(), self.xRot());
+//?} else {
+        /*dev.wyz.clientcore.perf.OrbitCulling.turned(self.getYRot(), self.getXRot());
+*///?}
     }
 }
