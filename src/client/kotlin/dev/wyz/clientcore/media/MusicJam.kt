@@ -207,11 +207,14 @@ object MusicJam {
         check(System.getProperty("river.devshot") != null)
         clear()
         preview = true
-        val self = Member(RiverSocial.selfUuid, "RiverTest")
-        val friend = Member("f-galaxy", "Galaxysdc")
-        val song = Song("River demo", "River", uri = "spotify:track:4uLU6hMCjMI75M1A2tKUQC", durationMs = 180_000, positionMs = 4000, playing = true)
+        val self = Member(RiverSocial.selfUuid, Minecraft.getInstance().user.name)
+        val friend = Member("f-galaxy", "Kaz_")
+        val second = Member("f-jam", "Lunaa")
+        // -Driver.devshot.song="Title|Artist|..." names the song, so a video can show the real one.
+        val named = System.getProperty("river.devshot.song")?.split("|")
+        val song = Song(named?.getOrNull(0) ?: "River demo", named?.getOrNull(1) ?: "River", uri = "spotify:track:4uLU6hMCjMI75M1A2tKUQC", durationMs = 180_000, positionMs = 4000, playing = true)
         val demo = Room("preview", "preview", if (host) self.uuid else friend.uuid, if (host) self.name else friend.name,
-            listOf(self, friend), song, listOf(LyricLine(0, "A shared song"), LyricLine(5000, "A shared moment")), 1, System.currentTimeMillis())
+            listOf(self, friend, second), song, listOf(LyricLine(0, "A shared song"), LyricLine(5000, "A shared moment")), 1, System.currentTimeMillis())
         accept(JsonObject().apply { add("room", gson.toJsonTree(demo)); addProperty("serverNow", demo.updatedAt) }, true)
     }
 

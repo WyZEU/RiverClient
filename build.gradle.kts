@@ -98,6 +98,16 @@ System.getenv("RIVER_DEV_ACCESS_TOKEN")?.takeIf { it.isNotBlank() }?.let { devTo
     }
 }
 
+// Development only, for screenshots and videos: RIVER_DEV_FAKE_NAME gives the offline dev client a made-up
+// player name instead of PlayerNNN. Does nothing when a real dev sign-in above is used.
+if (System.getenv("RIVER_DEV_ACCESS_TOKEN").isNullOrBlank()) {
+    System.getenv("RIVER_DEV_FAKE_NAME")?.takeIf { it.matches(Regex("[A-Za-z0-9_]{3,16}")) }?.let { fake ->
+        loom.runs.configureEach {
+            if (name == "client") programArgs("--username", fake)
+        }
+    }
+}
+
 loom.mods.create("clientcore") {
     sourceSet(sourceSets["main"])
     sourceSet(sourceSets["client"])

@@ -423,7 +423,7 @@ object DevShot {
             "multiplayer" -> client.setScreen(net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(net.minecraft.client.gui.screens.TitleScreen()))
             "world-hud" -> {
                 client.setScreen(null)
-                dev.wyz.clientcore.ui.FriendMessageToasts.devPush("f-axie", "ItzAxie", "you on? we need one more for bedwars", 300)
+                dev.wyz.clientcore.ui.FriendMessageToasts.devPush("f-axie", "MiraiX", "you on? we need one more for bedwars", 300)
             }
             // Three modules pushed together, to see their panels join: Coordinates under Stats, Time beside it.
             "world-join" -> {
@@ -481,8 +481,8 @@ object DevShot {
             "toasts" -> {
                 PreviewData.start()
                 client.setScreen(ToastPreview())
-                dev.wyz.clientcore.ui.FriendMessageToasts.devPush("f-axie", "ItzAxie", "you on? we need one more for bedwars", 600)
-                dev.wyz.clientcore.ui.FriendMessageToasts.devPush(PreviewData.CHAT_FRIEND, "Galaxysdc", "party is open, join me on hypixel", 1600)
+                dev.wyz.clientcore.ui.FriendMessageToasts.devPush("f-axie", "MiraiX", "you on? we need one more for bedwars", 600)
+                dev.wyz.clientcore.ui.FriendMessageToasts.devPush(PreviewData.CHAT_FRIEND, "Kaz_", "party is open, join me on hypixel", 1600)
             }
             "friends-menu" -> {
                 RiverSocial.previewSignedOut = false
@@ -1065,13 +1065,13 @@ private object PreviewData {
     private const val SELF = "self"
 
     private val friends = listOf(
-        RiverSocial.Friend(CHAT_FRIEND, "Galaxysdc", true, "play.hypixel.net", "online"),
-        RiverSocial.Friend(QUIET_FRIEND, "jamboy703", true, "", "online"),
-        RiverSocial.Friend("f-axie", "ItzAxie", true, "", "idle"),
-        RiverSocial.Friend("f-kyr", "Kyr0Fall", true, "minemen.club", "dnd"),
-        RiverSocial.Friend("f-crx", "Crxmson", false, "", "offline"),
-        RiverSocial.Friend("f-kyro", "Kyro", false, "", "offline"),
-        RiverSocial.Friend("f-pao", "Paolino", false, "", "offline")
+        RiverSocial.Friend(CHAT_FRIEND, "Kaz_", true, "play.hypixel.net", "online"),
+        RiverSocial.Friend(QUIET_FRIEND, "Lunaa", true, "", "online"),
+        RiverSocial.Friend("f-axie", "MiraiX", true, "", "idle"),
+        RiverSocial.Friend("f-kyr", "Orbit_", true, "minemen.club", "dnd"),
+        RiverSocial.Friend("f-crx", "Tessa", false, "", "offline"),
+        RiverSocial.Friend("f-kyro", "Voxel_", false, "", "offline"),
+        RiverSocial.Friend("f-pao", "Nori", false, "", "offline")
     )
 
     private val requests = listOf(
@@ -1088,7 +1088,7 @@ private object PreviewData {
         val now = System.currentTimeMillis()
         val minute = 60_000L
         val day = 24 * 60 * minute
-        fun them(text: String, ago: Long) = RiverSocial.Message("m$ago", CHAT_FRIEND, "Galaxysdc", text, now - ago)
+        fun them(text: String, ago: Long) = RiverSocial.Message("m$ago", CHAT_FRIEND, "Kaz_", text, now - ago)
         fun me(text: String, ago: Long) = RiverSocial.Message("m$ago", SELF, "You", text, now - ago)
         return listOf(
             them("you still up for bedwars later?", day + 95 * minute),
