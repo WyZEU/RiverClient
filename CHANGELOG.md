@@ -8,3 +8,4 @@
 - Show a launch error when Minecraft closes before its window opens, even if Java exits with code 0.
 - Fixed Repair and Update All replacing newer Modrinth builds with older releases.
 - Hide the custom crosshair in third-person views.
+- Fix text input in Custom Text and other list editors on Minecraft 26.3.

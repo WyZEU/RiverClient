@@ -193,6 +193,14 @@ class RiverListScreen(
         return true
     }
 
+//? if >=26.3 {
+/*    override fun added() {
+        super.added()
+        // The list editor accepts typing as soon as it opens.
+        minecraft.onTextInputFocusChange(this, true)
+    }
+
+*///?}
     override fun onClose() {
         RiverRuntime.saveConfig()
         minecraft?.setScreen(parent)
