@@ -9,3 +9,4 @@
 - Fixed Repair and Update All replacing newer Modrinth builds with older releases.
 - Hide the custom crosshair in third-person views.
 - Fix text input in Custom Text and other list editors on Minecraft 26.3.
+- Fix typing in the server search field on Minecraft 26.3.

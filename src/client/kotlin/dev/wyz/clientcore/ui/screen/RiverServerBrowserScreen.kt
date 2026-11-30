@@ -47,17 +47,34 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
     private var tag = "All"
     private var query = ""
     private var searchFocused = false
+        set(focused) {
+            if (field == focused) return
+            field = focused
+//? if >=26.3 {
+/*            mcClient.onTextInputFocusChange(this, focused)
+*///?}
+        }
     private var scroll = 0
     private val added = HashSet<String>()
     private var savedAddresses: Set<String> = emptySet()
 
-    private class Region(val x1: Int, val y1: Int, val x2: Int, val y2: Int, val onClick: () -> Unit)
+    private class Region(
+        val x1: Int, val y1: Int, val x2: Int, val y2: Int,
+        val focusesSearch: Boolean, val onClick: () -> Unit
+    )
     private val hits = ArrayList<Region>()
 
-    private fun hit(x: Int, y: Int, w: Int, h: Int, onClick: () -> Unit) {
-        hits.add(Region(x, y, x + w, y + h, onClick))
+    private fun hit(x: Int, y: Int, w: Int, h: Int, focusesSearch: Boolean = false, onClick: () -> Unit) {
+        hits.add(Region(x, y, x + w, y + h, focusesSearch, onClick))
     }
 
+//? if >=26.3 {
+/*    override fun added() {
+        super.added()
+        if (searchFocused) mcClient.onTextInputFocusChange(this, true)
+    }
+
+*///?}
     override fun init() {
         ServerDirectory.refresh()
         savedAddresses = runCatching {
@@ -151,7 +168,7 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
         val shown = if (placeholder) "Search servers" else query
         val caret = if (searchFocused && (System.currentTimeMillis() / 500) % 2 == 0L) "_" else ""
         g.drawString(font, trim(shown, w - 32) + caret, x + 24, y + 7, if (placeholder) ClientUi.DIM else ClientUi.TEXT, true)
-        hit(x, y, w, 22) { searchFocused = true }
+        hit(x, y, w, 22, focusesSearch = true) {}
     }
 
     private fun drawList(g: GuiGraphics, x: Int, top: Int, w: Int, bottom: Int, mouseX: Int, mouseY: Int) {
@@ -314,12 +331,13 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
         val mx = mouseX
         val my = mouseY
 *///?}
-        searchFocused = false
-        hits.asReversed().forEach { region ->
-            if (mx >= region.x1 && mx <= region.x2 && my >= region.y1 && my <= region.y2) {
-                region.onClick()
-                return true
-            }
+        val clicked = hits.lastOrNull { region ->
+            mx >= region.x1 && mx <= region.x2 && my >= region.y1 && my <= region.y2
+        }
+        searchFocused = clicked?.focusesSearch == true
+        if (clicked != null) {
+            clicked.onClick()
+            return true
         }
 //? if >=1.21.9 {
         return super.mouseClicked(event, doubled)
