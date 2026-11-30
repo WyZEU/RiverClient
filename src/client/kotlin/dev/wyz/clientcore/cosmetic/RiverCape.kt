@@ -72,7 +72,7 @@ object RiverCape {
     /** The texture to show for this style right now: the current frame for an animated cape. */
     @JvmStatic
     fun frame(style: String): String =
-        if (style in ANIMATED) "${style}_${(System.currentTimeMillis() / FRAME_MS) % FRAMES}" else style
+        if (style in ANIMATED) "${style}_${(dev.wyz.clientcore.dev.DevClock.millis() / FRAME_MS) % FRAMES}" else style
 
     /** The player's own picture. It stays on this PC: other players see the River cape. */
     const val CUSTOM = "custom"

@@ -404,6 +404,14 @@ object DevShot {
                     client.player?.setYRot(System.getProperty("river.devshot.yaw")?.toFloatOrNull() ?: 90f)
                     client.options.hideGui = true
                     client.tutorial.setStep(net.minecraft.client.tutorial.TutorialSteps.NONE)
+                    if (recordSeconds != null) {
+                        // A recorded cape: River's night sky behind it, the camera looking up a little,
+                        // and Fullbright so the cape keeps its colours at night.
+                        dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.SkyEffectsModule>("sky_effects")?.let { it.enabled = true; it.startDemo() }
+                        dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.FullbrightModule>("fullbright")?.enabled = true
+                        client.player?.setXRot(System.getProperty("river.devshot.pitch")?.toFloatOrNull() ?: -14f)
+                        startRecording(client, night = true)
+                    }
                 }
                 dev.wyz.clientcore.cosmetic.CapeEntitlements.grantLocal(capeId)
                 dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.CapeModule>("cape")?.let {
@@ -411,7 +419,7 @@ object DevShot {
                     it.setStyleIndex(dev.wyz.clientcore.cosmetic.RiverCape.STYLES.indexOf(capeId))
                 }
                 client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK)
-                client.player?.connection?.sendCommand("time set noon")
+                if (recordSeconds == null) client.player?.connection?.sendCommand("time set noon")
                 client.player?.connection?.sendCommand("weather clear")
             }
             "world-cosmetics" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverCosmeticsScreen(null))
@@ -555,7 +563,7 @@ object DevShot {
     private var recPitch = -8f
     private var lyricsWereOn: Boolean? = null
 
-    private fun recording(spec: String) = recordSeconds != null && (spec.startsWith("world-lyrics") || spec.startsWith("world-sky") || spec == "world-timesweep" || spec == "title-slides")
+    private fun recording(spec: String) = recordSeconds != null && (spec.startsWith("world-lyrics") || spec.startsWith("world-sky") || spec == "world-timesweep" || spec == "title-slides" || spec.startsWith("world-booster-cape"))
     private const val SWEEP_FROM = 4000
     private const val SWEEP_TO = 18000
 
