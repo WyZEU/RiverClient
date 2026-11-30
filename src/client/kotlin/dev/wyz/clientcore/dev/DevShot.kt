@@ -400,8 +400,10 @@ object DevShot {
                 // A clean picture: leftovers from earlier test runs (lyrics, time, sky) would crowd the cape.
                 if (System.getProperty("river.devshot.cape") != null) dev.wyz.clientcore.module.ModuleRegistry.all.forEach { it.enabled = false }
                 if (System.getProperty("river.devshot.cape") != null) {
-                    dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.CapeModule>("cape")?.setWingSlot(0)
+                    dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.CapeModule>("cape")?.setWingSlot(System.getProperty("river.devshot.wing")?.toIntOrNull() ?: 0)
                     client.player?.setYRot(System.getProperty("river.devshot.yaw")?.toFloatOrNull() ?: 90f)
+                    client.options.hideGui = true
+                    client.tutorial.setStep(net.minecraft.client.tutorial.TutorialSteps.NONE)
                 }
                 dev.wyz.clientcore.cosmetic.CapeEntitlements.grantLocal(capeId)
                 dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.CapeModule>("cape")?.let {
