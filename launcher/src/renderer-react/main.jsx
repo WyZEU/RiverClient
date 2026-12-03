@@ -219,9 +219,19 @@ function App() {
     const style = document.documentElement.style;
     style.setProperty("--radius", LOOK_CORNERS[corners] || LOOK_CORNERS.subtle);
     style.setProperty("--glass-blur", LOOK_BLUR[blur] || LOOK_BLUR.normal);
-    const color = LOOK_ACCENTS[accent] || LOOK_ACCENTS.river;
-    style.setProperty("--primary", color);
-    style.setProperty("--ring", color);
+    /*
+      Only a colour the player picked is forced onto the page. The default (River blue) is
+      left to the stylesheet: writing it here as an inline style beat every season's own
+      accent, so Halloween and Christmas both came up blue.
+    */
+    const color = LOOK_ACCENTS[accent];
+    if (!color || accent === "river") {
+      style.removeProperty("--primary");
+      style.removeProperty("--ring");
+    } else {
+      style.setProperty("--primary", color);
+      style.setProperty("--ring", color);
+    }
   }, [corners, blur, accent]);
 
   const prevTheme = React.useRef(null);

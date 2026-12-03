@@ -57,8 +57,9 @@ export async function changeInstancePicture(instanceId, clear = false) {
 
 /** The picture behind an instance card or the Home hero. */
 export function InstanceArt({ instanceId, card, drift = false, className }) {
-  const halloween = useSeasonId() === "halloween";
-  const src = card?.art || (halloween ? "../assets/home-bg-halloween.jpg" : fallbackFor(instanceId));
+  const seasonId = useSeasonId();
+  const seasonArt = { halloween: "../assets/home-bg-halloween.jpg", christmas: "../assets/home-bg-christmas.jpg" }[seasonId];
+  const src = card?.art || seasonArt || fallbackFor(instanceId);
   return (
     <img
       src={src}

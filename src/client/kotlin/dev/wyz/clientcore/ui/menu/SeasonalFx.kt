@@ -16,8 +16,7 @@ import kotlin.math.sqrt
  * What a season adds to the title screen, drawn behind the buttons.
  *
  * Halloween: a moon with a soft glow, flapping bats, mist rolling along the water and jack
- * o'lanterns flickering in the corners. Christmas: snow coming down, a pine garland and
- * string lights across the top, a bank of snow along the bottom and a tree and a candy cane
+ * o'lanterns flickering in the corners. Christmas: snow coming down and string lights across the top, a bank of snow along the bottom and a tree and a candy cane
  * in the corners. The sprites are pixel art in assets/clientcore/textures/season.
  */
 object SeasonalFx {
@@ -38,8 +37,6 @@ object SeasonalFx {
     private var baubleTex: McId? = null
     private var lightsTex: McId? = null
     private var driftTex: McId? = null
-    private var garlandLeftTex: McId? = null
-    private var garlandRightTex: McId? = null
 
     private const val BAT_W = 96
     private const val BAT_H = 60
@@ -66,8 +63,6 @@ object SeasonalFx {
         baubleTex = RiverMainMenu.loadTexture("$dir/bauble.png", "season_bauble")?.first
         lightsTex = RiverMainMenu.loadTexture("$dir/lights.png", "season_lights")?.first
         driftTex = RiverMainMenu.loadTexture("$dir/snow_drift.png", "season_snow_drift")?.first
-        garlandLeftTex = RiverMainMenu.loadTexture("$dir/garland_left.png", "season_garland_left")?.first
-        garlandRightTex = RiverMainMenu.loadTexture("$dir/garland_right.png", "season_garland_right")?.first
     }
 
     private var seasonLogoTex: McId? = null
@@ -204,9 +199,9 @@ object SeasonalFx {
     }
 
     private fun christmasBackdrop(g: GuiGraphics, w: Int, h: Int, now: Long, t: Float) {
-        // Cold blue in the top half, where the snow falls, and the warmth of the lights
-        // along the very top. The snowy night itself is the background art.
-        g.fillGradient(0, 0, w, (h * 0.45f).toInt(), 0x3A0E1A33, 0x00000000)
+        // The background picture carries the colour; this only keeps the top calm enough
+        // for the title and the lights to read over the fireworks.
+        g.fillGradient(0, 0, w, (h * 0.3f).toInt(), 0x330A1226, 0x00000000)
 
         ensureTextures()
 
@@ -221,12 +216,6 @@ object SeasonalFx {
             g.riverBlit(tex, w / 2 - gw / 2, gy, 0f, 0f, gw, gh, 128, 128, 128, 128, (pulse.roundToInt() shl 24) or 0xBFD8FF)
         }
 
-        // Snow on the ground: the same tiling trick as the mist, drifting much more slowly.
-        driftTex?.let { tex ->
-            val bandH = (h * 0.16f).roundToInt().coerceAtLeast(12)
-            drawStrip(g, tex, w, h - bandH, bandH, MIST_W, MIST_H, t * w * 0.004f, 0xD2FFFFFF.toInt())
-        }
-
         // String lights along the top edge, tiled, with the bulbs breathing in and out.
         lightsTex?.let { tex ->
             val stripH = (h * 0.13f).roundToInt().coerceAtLeast(16)
@@ -235,17 +224,8 @@ object SeasonalFx {
             drawStrip(g, tex, w, -(stripH / 6), stripH, LIGHTS_W, LIGHTS_H, 0f, (a shl 24) or 0xFFFFFF)
         }
 
-        // Garland in both top corners, over the ends of the light string.
-        val garland = (h * 0.34f).roundToInt().coerceAtLeast(56)
-        garlandLeftTex?.let { g.riverBlit(it, 0, 0, 0f, 0f, garland, garland, 256, 256, 256, 256, 0xE6FFFFFF.toInt()) }
-        garlandRightTex?.let { g.riverBlit(it, w - garland, 0, 0f, 0f, garland, garland, 256, 256, 256, 256, 0xE6FFFFFF.toInt()) }
-
-        // A decorated spruce on the left and a candy cane on the right, above the corner
-        // labels. Whole-number scale only, so the pixel art stays square.
-        val k = (h * 0.095f / 32f).roundToInt().coerceAtLeast(1)
-        val size = 32 * k
-        treeTex?.let { g.riverBlit(it, (w * 0.055f).toInt(), h - size - 24, 0f, 0f, size, size, 32, 32, 32, 32) }
-        candyTex?.let { g.riverBlit(it, w - (w * 0.055f).toInt() - size, h - size - 24, 0f, 0f, size, size, 32, 32, 32, 32) }
+        // No tree, candy cane or snow bank here: the background picture is already a whole
+        // village with its characters in the bottom half, and they would sit on top of it.
 
         drawSnowfall(g, w, h, t)
     }
@@ -326,25 +306,21 @@ object SeasonalFx {
         }
     }
 
-    /** A faint web, or a sprig of garland, in the top right corner of a panel. */
+    /** A faint web in the top right corner of a panel (Halloween only). */
     fun drawPanelWeb(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int) {
+        if (!halloween()) return
         ensureTextures()
         val size = (h * 0.16f).roundToInt().coerceIn(40, 96)
-        val tex = if (christmas()) garlandRightTex else webRightTex
-        val tint = if (christmas()) 0x66FFFFFF else 0x40FFFFFF
-        tex?.let { g.riverBlit(it, x + w - size - 1, y + 1, 0f, 0f, size, size, 256, 256, 256, 256, tint) }
+        webRightTex?.let { g.riverBlit(it, x + w - size - 1, y + 1, 0f, 0f, size, size, 256, 256, 256, 256, 0x40FFFFFF) }
     }
 
-    /** Decoration in both top corners of a full screen, for screens with no panel of their own. */
+    /** Cobwebs in both top corners of a full screen, for screens with no panel of their own (Halloween only). */
     fun drawScreenDecor(g: GuiGraphics, w: Int, h: Int) {
-        if (!decorated()) return
+        if (!halloween()) return
         ensureTextures()
         val size = (h * 0.22f).roundToInt().coerceAtLeast(48)
-        val left = if (christmas()) garlandLeftTex else webLeftTex
-        val right = if (christmas()) garlandRightTex else webRightTex
-        val tint = if (christmas()) 0x8CFFFFFF.toInt() else 0x70FFFFFF
-        left?.let { g.riverBlit(it, 0, 0, 0f, 0f, size, size, 256, 256, 256, 256, tint) }
-        right?.let { g.riverBlit(it, w - size, 0, 0f, 0f, size, size, 256, 256, 256, 256, tint) }
+        webLeftTex?.let { g.riverBlit(it, 0, 0, 0f, 0f, size, size, 256, 256, 256, 256, 0x70FFFFFF) }
+        webRightTex?.let { g.riverBlit(it, w - size, 0, 0f, 0f, size, size, 256, 256, 256, 256, 0x70FFFFFF) }
     }
 
     /** The season's small icon for UI labels: a pumpkin, or a candy cane at Christmas. */

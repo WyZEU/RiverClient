@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import { InstanceArt, useInstanceCards } from "./instance-art";
 import { useModern } from "../lib/ui-style";
 import { useSeasonId } from "../lib/seasons";
-import { Mist, NightSky } from "./modern-season";
+import { Mist, NightSky, SnowBank } from "./modern-season";
 import { useT } from "../i18n/context.jsx";
 
 const HERO_BG = "../assets/home-bg-2.jpg";
@@ -71,7 +71,9 @@ function BlockProgress({ percent }) {
 export function LaunchOverlay({ status, notify }) {
   const t = useT();
   const modern = useModern();
-  const halloween = useSeasonId() === "halloween";
+  const seasonId = useSeasonId();
+  const halloween = seasonId === "halloween";
+  const themed = halloween || seasonId === "christmas";
   const open = status?.launchState === "launching";
   // Only the Modern screen shows the instance's own picture.
   const cards = useInstanceCards(status?.instances, modern && open);
@@ -206,16 +208,17 @@ export function LaunchOverlay({ status, notify }) {
         className="fixed inset-0 z-40 flex items-center justify-center overflow-hidden bg-background animate-in fade-in duration-200"
       >
         {/* Halloween: the same night the game's title screen opens on. */}
-        <div className={cn("pointer-events-none absolute inset-0 select-none", halloween ? "opacity-80" : "opacity-60")}>
-          {halloween ? <NightSky drift /> : <InstanceArt instanceId={selected?.id} card={cards[selected?.id]} drift />}
+        <div className={cn("pointer-events-none absolute inset-0 select-none", themed ? "opacity-80" : "opacity-60")}>
+          {themed ? <NightSky drift season={seasonId} /> : <InstanceArt instanceId={selected?.id} card={cards[selected?.id]} drift />}
         </div>
         <div
           className={cn(
             "pointer-events-none absolute inset-0 bg-gradient-to-b",
-            halloween ? "from-background/40 via-background/70 to-background/95" : "from-background/80 via-background/90 to-background"
+            themed ? "from-background/40 via-background/70 to-background/95" : "from-background/80 via-background/90 to-background"
           )}
         />
         {halloween ? <Mist className="opacity-50" /> : null}
+        {seasonId === "christmas" ? <SnowBank /> : null}
 
         <div className="relative flex flex-col items-center gap-6 px-8 text-center">
           <img src="../assets/river-logo.png" alt="" draggable={false} className="size-14 select-none object-contain" />

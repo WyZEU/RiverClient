@@ -12,7 +12,7 @@ import {
 } from "../components/ui/dialog";
 import { useT } from "../i18n/context.jsx";
 import { useSeasonId } from "../lib/seasons";
-import { CornerWeb } from "./modern-season";
+import { SeasonCorner } from "./modern-season";
 
 const RANK = { online: 0, idle: 1, dnd: 2, busy: 2, unknown: 3, offline: 4 };
 
@@ -258,9 +258,7 @@ export function FriendsPanel({ status, refresh, notify, variant = "aside" }) {
     : "flex w-64 shrink-0 flex-col border-l border-border bg-card";
   // Modern Halloween: a web caught in the card's top corner (Classic hangs its own on the window).
   const season = useSeasonId();
-  const web = variant === "card" && season === "halloween"
-    ? <CornerWeb corner="right" size={88} className="opacity-25" />
-    : null;
+  const web = variant === "card" && season === "halloween" ? <SeasonCorner corner="right" size={88} className="opacity-25" /> : null;
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);

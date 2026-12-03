@@ -15,7 +15,7 @@ import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { PlaytimeStat, ServerAddress, SignInCard, useLauncherActions, useServerList } from "./home";
-import { Bats, CornerWeb, Mist, NightSky, Pumpkin } from "../components/modern-season";
+import { Bats, CandyCane, CornerWeb, Mist, NightSky, Pumpkin, SnowBank, Tree } from "../components/modern-season";
 import { useSeasonId } from "../lib/seasons";
 import { useT } from "../i18n/context.jsx";
 
@@ -80,22 +80,26 @@ function Hero({ status, card, busy, launch, stop, onPick, notify }) {
   const state = running ? t("In game") : launching ? t("Starting") : "";
   // Halloween: the banner becomes the game's own Halloween title screen, so the launcher and
   // the menu you land in look like one place.
-  const halloween = useSeasonId() === "halloween";
+  const seasonId = useSeasonId();
+  const halloween = seasonId === "halloween";
+  const christmas = seasonId === "christmas";
+  // Either season turns the banner into the game's own title-screen picture for it.
+  const themed = halloween || christmas;
 
   return (
     <section className="relative isolate overflow-hidden rounded-xl border border-border/60 bg-card">
       <div className="absolute inset-0 -z-10">
-        {halloween ? <NightSky drift /> : <InstanceArt instanceId={selected?.id} card={card} drift />}
+        {themed ? <NightSky drift season={seasonId} /> : <InstanceArt instanceId={selected?.id} card={card} drift />}
         <div
           className={cn(
             "absolute inset-0 bg-gradient-to-r",
-            halloween ? "from-background/95 via-background/55 to-transparent" : "from-background via-background/80 to-background/20"
+            themed ? "from-background/95 via-background/55 to-transparent" : "from-background via-background/80 to-background/20"
           )}
         />
         <div
           className={cn(
             "absolute inset-0 bg-gradient-to-t",
-            halloween ? "from-background/80 via-transparent to-transparent" : "from-background/90 via-background/10 to-transparent"
+            themed ? "from-background/80 via-transparent to-transparent" : "from-background/90 via-background/10 to-transparent"
           )}
         />
         {halloween ? (
@@ -104,6 +108,7 @@ function Hero({ status, card, busy, launch, stop, onPick, notify }) {
             <Bats />
           </>
         ) : null}
+        {christmas ? <SnowBank /> : null}
       </div>
 
       <div className="flex min-h-[264px]">
@@ -186,6 +191,15 @@ function Hero({ status, card, busy, launch, stop, onPick, notify }) {
           <Pumpkin size={64} className="bottom-3 right-[214px] hidden lg:block" />
           <Pumpkin size={32} className="bottom-4 right-6" />
           <Mist className="left-1/2 opacity-55" />
+        </>
+      ) : null}
+      {/* Christmas: a tree and a candy cane beside the player, and snow banked along the
+          bottom of the banner. */}
+      {christmas ? (
+        <>
+          <Tree size={64} className="bottom-3 right-[214px] hidden lg:block" />
+          <CandyCane size={48} className="bottom-4 right-6" />
+          <SnowBank className="left-1/2" />
         </>
       ) : null}
     </section>

@@ -27,7 +27,7 @@ object ClientUi {
     //
     // With the Halloween theme the same ramp leans a touch toward violet, matching the
     // launcher's Halloween surfaces, so orange sits on night rather than on grey. Christmas
-    // does the same toward a cold night blue, so the candy red sits on snow light.
+    // does the same toward pine green, so the candy red sits on it.
     private val halloweenUi: Boolean get() = RiverTheme.current.key == "halloween"
     private val christmasUi: Boolean get() = RiverTheme.current.key == "christmas"
     private val seasonUi: Boolean get() = halloweenUi || christmasUi
@@ -35,7 +35,7 @@ object ClientUi {
     /** River's dark surface, nudged toward the season's own night. */
     private fun seasonalDark(riverDark: Int, halloween: Int): Int = when {
         halloweenUi -> halloween
-        christmasUi -> mix(riverDark, 0xFF0C1526.toInt(), 0.5f)
+        christmasUi -> mix(riverDark, 0xFF0B2A20.toInt(), 0.62f)
         else -> riverDark
     }
 
@@ -241,7 +241,7 @@ object ClientUi {
         // backdrop only has to push the world back.
         g.fill(0, 0, width, height, when {
             halloweenUi -> 0xD00B0812.toInt()
-            christmasUi -> 0xCC070C18.toInt()
+            christmasUi -> 0xCC04120D.toInt()
             else -> 0xC8090A0D.toInt()
         })
         // Halloween: webs in the top corners, and a low violet-orange haze at the bottom.
@@ -249,11 +249,8 @@ object ClientUi {
             g.fillGradient(0, (height * 0.7f).toInt(), width, height, 0x00000000, 0x30B4500C)
             dev.wyz.clientcore.ui.menu.SeasonalFx.drawScreenDecor(g, width, height)
         }
-        // Christmas: garland in the top corners, and cold blue falling away from the top.
-        if (christmasUi) {
-            g.fillGradient(0, 0, width, (height * 0.4f).toInt(), 0x2E12203F, 0x00000000)
-            dev.wyz.clientcore.ui.menu.SeasonalFx.drawScreenDecor(g, width, height)
-        }
+        // Christmas: cold blue falling away from the top.
+        if (christmasUi) g.fillGradient(0, 0, width, (height * 0.4f).toInt(), 0x2E0F3A2A, 0x00000000)
     }
 
     /**
@@ -288,9 +285,8 @@ object ClientUi {
             fillRounded(g, x, y, w, h, radius, PANEL_SOFT)
         }
         // No outline round panels (0.2.8): surfaces are told apart by their fill alone.
-        // A faint web, or a sprig of garland, in the corner of every large panel (not the
-        // small cards).
-        if (w >= 300 && h >= 170 && seasonUi) dev.wyz.clientcore.ui.menu.SeasonalFx.drawPanelWeb(g, x, y, w, h)
+        // A faint web in the corner of every large panel at Halloween (not the small cards).
+        if (w >= 300 && h >= 170 && halloweenUi) dev.wyz.clientcore.ui.menu.SeasonalFx.drawPanelWeb(g, x, y, w, h)
     }
 
     /** A card's fill, see-through when it sits on glass. */

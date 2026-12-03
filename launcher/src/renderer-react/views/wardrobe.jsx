@@ -11,7 +11,7 @@ import { SkinViewer } from "../components/skin-viewer";
 import { SkinFront, CapeFront } from "../components/skin-art";
 import { PlayBlock } from "../components/instance-art";
 import { RiverCosmetics } from "../components/river-cosmetics";
-import { CornerWeb, Pumpkin } from "../components/modern-season";
+import { SeasonCorner, SeasonProp } from "../components/modern-season";
 import { useSeasonId } from "../lib/seasons";
 import { useT } from "../i18n/context.jsx";
 
@@ -74,15 +74,14 @@ function Thumb({ src, label, sub, active, selected, onClick }) {
  * contact shadow keep the model standing on something instead of floating in a box.
  */
 function Stage({ label, children }) {
-  const halloween = useSeasonId() === "halloween";
   return (
     <div className="relative h-[420px] overflow-hidden rounded-xl border border-border/60 bg-card">
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-accent/70 to-transparent" />
       <div className="pointer-events-none absolute bottom-[54px] left-1/2 h-6 w-44 -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgb(0_0_0/0.45),transparent)]" />
-      {halloween ? <CornerWeb corner="right" size={128} className="opacity-30" /> : null}
+      <SeasonCorner corner="right" size={128} className="opacity-30" />
       {children}
-      {/* Halloween: a jack o'lantern on the floor beside you. */}
-      {halloween ? <Pumpkin size={64} className="bottom-[46px] left-6" /> : null}
+      {/* A jack o'lantern at Halloween, a tree at Christmas, on the floor beside you. */}
+      <SeasonProp size={64} className="bottom-[46px] left-6" />
       {label ? <p className="m-kicker pointer-events-none absolute left-5 top-5">{label}</p> : null}
     </div>
   );

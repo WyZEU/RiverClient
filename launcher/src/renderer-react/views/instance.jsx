@@ -18,7 +18,7 @@ import { InstanceArt, PlayBlock, changeInstancePicture, useInstanceCards } from 
 import { instanceVersionLabel, isPlainInstance } from "../components/instance-card";
 import { useModern } from "../lib/ui-style";
 import { useSeasonId } from "../lib/seasons";
-import { CornerWeb } from "../components/modern-season";
+import { SeasonCorner } from "../components/modern-season";
 import { useT } from "../i18n/context.jsx";
 
 const TABS = [
@@ -676,7 +676,7 @@ export function InstanceView({ instanceId, status, refresh, notify, onBack }) {
                   </button>
                 ) : null}
               </div>
-              {halloween ? <CornerWeb corner="left" size={88} className="opacity-35" /> : null}
+              <SeasonCorner corner="left" size={88} className="opacity-35" />
               {details.selected ? (
                 <span className="absolute right-4 top-4 rounded-md bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground">
                   {t("Selected")}

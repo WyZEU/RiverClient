@@ -1454,7 +1454,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         cy = noteLine(
             g, x, cy, w,
             dev.wyz.clientcore.ui.SeasonEvent.menuLine()
-                ?: if (Seasons.active() != null) "Accent color for menus and the HUD. Halloween is October only."
+                ?: if (Seasons.active() != null) "Accent color for menus and the HUD. Halloween is October, Christmas is December."
             else "Accent color for menus and the HUD."
         )
 

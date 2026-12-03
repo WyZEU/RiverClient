@@ -30,8 +30,9 @@ object RiverTheme {
         Palette("rose", "Rose", 0xFFC23A78.toInt(), 0xFFE05FA8.toInt(), 0xFFFF8FC0.toInt()),
         Palette("mono", "Mono", 0xFF4B5263.toInt(), 0xFF7A8398.toInt(), 0xFFC9CEDA.toInt()),
         Palette("halloween", "Halloween", 0xFFE0702B.toInt(), 0xFFF29A45.toInt(), 0xFFFFA866.toInt()),
-        // Candy cane red, the same ramp the snowy RIVER title is painted with.
-        Palette("christmas", "Christmas", 0xFFC62E38.toInt(), 0xFFE24E56.toInt(), 0xFFFF8A90.toInt())
+        // Candy cane red as the main accent and pine green as the second one: the second accent
+        // is the colour of borders, icons and selected items, so red and green sit side by side.
+        Palette("christmas", "Christmas", 0xFFC62E38.toInt(), 0xFF2FA566.toInt(), 0xFFFF8A90.toInt())
     )
 
     private fun isSeasonal(key: String) = Seasons.all.any { it.paletteKey == key }
