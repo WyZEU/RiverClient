@@ -1345,11 +1345,22 @@ const IS_MAC = process.platform === "darwin";
 // distros. The window only ever loads River's own bundled pages, so run without it.
 if (IS_LINUX) app.commandLine.appendSwitch("no-sandbox");
 const appIcon = path.join(__dirname, "assets", "riv3r-client.png");
-const halloweenAppIcon = path.join(__dirname, "assets", "riv3r-client-halloween.png");
+/*
+  Season id, and the month-day window it runs in (month * 100 + day). A window that crosses
+  New Year has its end before its start. Kept the same as renderer-react/lib/seasons.js and
+  the game's Seasons.kt.
+*/
+const SEASON_WINDOWS = [["halloween", 1001, 1031], ["christmas", 1201, 102]];
+/** Seasons whose theme can be earned for good. Each is also a cosmetic id on River's server. */
+const KEEPABLE_SEASONS = ["halloween"];
+const seasonAppIcons = {
+  halloween: path.join(__dirname, "assets", "riv3r-client-halloween.png"),
+  christmas: path.join(__dirname, "assets", "riv3r-client-christmas.png")
+};
 /** The window icon: the orange logo while the Halloween theme is on, River's blue one otherwise. */
 function currentAppIcon(settings) {
   try {
-    return (settings || readSettings()).launcherTheme === "halloween" ? halloweenAppIcon : appIcon;
+    return seasonAppIcons[(settings || readSettings()).launcherTheme] || appIcon;
   } catch {
     return appIcon;
   }
@@ -1823,25 +1834,27 @@ function normalizeSettings(value) {
   merged.dismissedCrashReports = Array.isArray(merged.dismissedCrashReports)
     ? merged.dismissedCrashReports.map(String).filter(Boolean).slice(-30)
     : [];
-  const themes = ["dark", "light", "darker", "midnight", "amoled", "halloween"];
+  const themes = ["dark", "light", "darker", "midnight", "amoled", "halloween", "christmas"];
   merged.launcherTheme = themes.includes(merged.launcherTheme) ? merged.launcherTheme : defaults.launcherTheme;
   /*
-    Halloween is a theme that only exists in October. The first time it is on, anyone still
-    on the default dark theme is moved to it; anyone who picked something else keeps it.
-    Outside the window it falls back to the plain dark theme.
+    A seasonal theme only exists inside its own window. The first time one is on, anyone
+    still on the default dark theme is moved to it; anyone who picked something else keeps
+    it. Outside the window it falls back to the plain dark theme. The same windows are in
+    renderer-react/lib/seasons.js and in the game's Seasons.kt - change all three together.
   */
   const todayMd = (new Date().getMonth() + 1) * 100 + new Date().getDate();
-  const halloweenOn = todayMd >= 1001 && todayMd <= 1031;
+  const seasonOn = SEASON_WINDOWS.find(([, from, to]) => (from <= to ? todayMd >= from && todayMd <= to : todayMd >= from || todayMd <= to));
   merged.seasonOffered = String(merged.seasonOffered || "");
-  if (halloweenOn && merged.seasonOffered !== "halloween") {
-    if (merged.launcherTheme === "dark") merged.launcherTheme = "halloween";
-    merged.seasonOffered = "halloween";
+  if (seasonOn && merged.seasonOffered !== seasonOn[0]) {
+    if (merged.launcherTheme === "dark") merged.launcherTheme = seasonOn[0];
+    merged.seasonOffered = seasonOn[0];
   }
   // Seasonal themes earned for good in an event (see refreshKeptSeasons) stay after their season.
   merged.keptSeasons = Array.isArray(merged.keptSeasons)
-    ? [...new Set(merged.keptSeasons.map(String).filter((id) => id === "halloween"))]
+    ? [...new Set(merged.keptSeasons.map(String).filter((id) => KEEPABLE_SEASONS.includes(id)))]
     : [];
-  if (merged.launcherTheme === "halloween" && !halloweenOn && !merged.keptSeasons.includes("halloween")) {
+  const seasonalTheme = SEASON_WINDOWS.some(([id]) => id === merged.launcherTheme);
+  if (seasonalTheme && merged.launcherTheme !== seasonOn?.[0] && !merged.keptSeasons.includes(merged.launcherTheme)) {
     merged.launcherTheme = "dark";
   }
   merged.launcherLanguage = ["en", "cs"].includes(merged.launcherLanguage) ? merged.launcherLanguage : defaults.launcherLanguage;
@@ -2275,8 +2288,6 @@ function scheduleDiscordPresenceRefresh() {
 }
 scheduleDiscordPresenceRefresh.timer = null;
 
-/** Seasons whose theme can be earned for good. Each is also a cosmetic id on River's server. */
-const KEEPABLE_SEASONS = ["halloween"];
 
 /*
   The Halloween 2026 event is played in the game: ten hours in a world before Halloween

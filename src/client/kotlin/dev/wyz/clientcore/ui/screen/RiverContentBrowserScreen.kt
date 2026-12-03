@@ -273,8 +273,8 @@ class RiverContentBrowserScreen(private val parent: Screen?) : Screen(Component.
         g.fill(x + 1, y + 1, x + w, y + h - 1, bg)
         g.fill(x + w, y + 1, x + w + 1, y + h - 1, ClientUi.BORDER)
 
-        if (SeasonalFx.halloween()) {
-            SeasonalFx.drawPumpkinIcon(g, x + 10, y + 10, 13)
+        if (SeasonalFx.decorated()) {
+            SeasonalFx.drawSeasonIcon(g, x + 10, y + 10, 13)
             ClientUi.drawGradientTitle(g, font, "Content", x + 28, y + 13)
         } else {
             RiverIcons.draw(g, "box", x + 12, y + 11, 12, ClientUi.ACCENT_B)

@@ -344,6 +344,170 @@ object DevShot {
                     it.enabled = true
                 }
             }
+            /*
+              River's own Christmas scene, built from blocks and photographed for the
+              Christmas title screen: a stepped spruce hung with baubles under a lit star,
+              two candy canes, presents and lanterns on a snow field, with River's aurora
+              in the sky and the moon in frame.
+
+              It is built on a platform high in the air so nothing has to be cleared, and
+              the camera sits low and close so the platform edge stays out of shot.
+            */
+            "world-christmas" -> {
+                client.setScreen(null)
+                val net = client.player?.connection
+                fun cmd(s: String) = net?.sendCommand(s)
+                cmd("gamerule doDaylightCycle false")
+                cmd("gamerule doWeatherCycle false")
+                cmd("gamerule doMobSpawning false")
+                cmd("time set 18000")
+                cmd("weather clear")
+
+                val y = 120
+                cmd("fill -60 $y -60 60 $y 90 snow_block")
+                // A low rim of snow round the field, so the eye stops before the edge.
+                cmd("fill -60 ${y + 1} -60 60 ${y + 3} -56 powder_snow")
+                cmd("fill -60 ${y + 1} 86 60 ${y + 3} 90 powder_snow")
+                cmd("fill -60 ${y + 1} -56 -56 ${y + 3} 86 powder_snow")
+                cmd("fill 56 ${y + 1} -56 60 ${y + 3} 86 powder_snow")
+
+                // The tree: stepped squares of spruce, narrowing to the top, on a log trunk.
+                cmd("fill 0 ${y + 1} 0 0 ${y + 23} 0 spruce_log")
+                cmd("fill -11 ${y + 1} -11 11 ${y + 1} 11 spruce_leaves hollow")
+                var r = 10
+                var ly = y + 2
+                while (r >= 1) {
+                    cmd("fill ${-r} $ly ${-r} $r ${ly + 1} $r spruce_leaves")
+                    // A skirt one block proud of each tier, so the steps read as branches.
+                    cmd("fill ${-r - 1} $ly ${-r - 1} ${r + 1} $ly ${r + 1} spruce_leaves hollow")
+                    ly += 2
+                    r -= 1
+                }
+                // Baubles and warm lights worked into the tree's outer faces.
+                val wools = listOf("red_wool", "yellow_wool", "light_blue_wool", "white_wool", "lime_wool")
+                var i = 0
+                var br = 10
+                var by = y + 3
+                while (br >= 2) {
+                    for ((dx, dz) in listOf(br to 0, -br to 0, 0 to br, 0 to -br, br - 2 to br - 2, 2 - br to br - 2)) {
+                        cmd("setblock $dx $by $dz ${wools[i % wools.size]}")
+                        i++
+                    }
+                    cmd("setblock ${br - 1} $by ${1 - br} shroomlight")
+                    by += 2
+                    br -= 1
+                }
+                /*
+                  The star on top: a bright centre with four diagonal points and nothing
+                  else. A straight vertical or horizontal arm reads as a cross however it is
+                  lit, which is what the first takes of this scene came out as.
+                */
+                val sy0 = y + 25
+                cmd("setblock 0 $sy0 0 sea_lantern")
+                for ((dx, dy) in listOf(1 to 1, 1 to -1, -1 to 1, -1 to -1)) {
+                    cmd("setblock $dx ${sy0 + dy} 0 glowstone")
+                }
+
+                // Two candy canes, striped in bands with a hook over the top.
+                for (side in listOf(-1, 1)) {
+                    val cx = 17 * side
+                    for (h in 0 until 26) {
+                        val block = if ((h / 3) % 2 == 0 ) "red_concrete" else "white_concrete"
+                        cmd("fill ${cx - 1} ${y + 1 + h} -3 ${cx + 1} ${y + 1 + h} -1 $block")
+                    }
+                    // The hook, curling in toward the tree.
+                    for ((k, dx) in (1..5).withIndex()) {
+                        val block = if (k % 2 == 0) "white_concrete" else "red_concrete"
+                        cmd("fill ${cx - dx * side - 1} ${y + 25 - k} -3 ${cx - dx * side + 1} ${y + 25 - k + 1} -1 $block")
+                    }
+                }
+
+                // Presents at the foot of the tree, and lanterns to light the snow.
+                val gifts = listOf(Triple(-13, 6, "red_wool"), Triple(10, 5, "yellow_wool"), Triple(-19, 0, "light_blue_wool"), Triple(16, -1, "white_wool"))
+                for ((gx, gz, block) in gifts) {
+                    cmd("fill $gx ${y + 1} $gz ${gx + 2} ${y + 3} ${gz + 2} $block")
+                    cmd("fill ${gx - 1} ${y + 4} ${gz + 1} ${gx + 3} ${y + 4} ${gz + 1} gold_block")
+                }
+                for (lx in listOf(-24, -12, 12, 24)) {
+                    cmd("setblock $lx ${y + 1} 10 lantern")
+                    cmd("setblock $lx ${y + 1} -14 lantern")
+                }
+                // Smaller spruces further back, for a skyline behind the scene. Solid tiers,
+                // two blocks tall each: single-block layers read as leaves hanging in the air.
+                for ((sx, sz) in listOf(-34 to 14, 31 to 18, -46 to -6, 44 to 2, -22 to 30, 20 to 34)) {
+                    cmd("fill $sx ${y + 1} $sz $sx ${y + 11} $sz spruce_log")
+                    var sr = 3
+                    var sy = y + 3
+                    while (sr >= 1) {
+                        cmd("fill ${sx - sr} $sy ${sz - sr} ${sx + sr} ${sy + 1} ${sz + sr} spruce_leaves")
+                        sy += 2
+                        sr -= 1
+                    }
+                }
+                // Two log cabins with lit windows, off to the sides: the warm light in the
+                // snow is what makes the scene read as somewhere to be rather than a display.
+                for (side in listOf(-1, 1)) {
+                    val hx = 26 * side
+                    val hz = -6
+                    cmd("fill ${hx - 5} ${y + 1} ${hz - 4} ${hx + 5} ${y + 5} ${hz + 4} spruce_log hollow")
+                    cmd("fill ${hx - 4} ${y + 1} ${hz - 3} ${hx + 4} ${y + 4} ${hz + 3} air")
+                    cmd("setblock ${hx - 2} ${y + 3} ${hz - 4} glowstone")
+                    cmd("setblock ${hx + 2} ${y + 3} ${hz - 4} glowstone")
+                    cmd("setblock $hx ${y + 2} ${hz - 4} spruce_door")
+                    // A snowed-in roof, stepped in to a ridge.
+                    var rw = 6
+                    var ry = y + 6
+                    while (rw >= 1) {
+                        cmd("fill ${hx - rw} $ry ${hz - rw + 1} ${hx + rw} $ry ${hz + rw - 1} snow_block")
+                        rw -= 2
+                        ry += 1
+                    }
+                    cmd("setblock ${hx - 4} ${y + 1} ${hz - 6} lantern")
+                    cmd("setblock ${hx + 4} ${y + 1} ${hz - 6} lantern")
+                }
+
+                /*
+                  A gingerbread house on the near left: honey and terracotta walls, white
+                  icing along the eaves, boiled sweets in the windows and a lit doorway.
+                */
+                run {
+                    val gx = -24
+                    val gz = -22
+                    cmd("fill ${gx - 5} ${y + 1} ${gz - 4} ${gx + 5} ${y + 6} ${gz + 4} honey_block hollow")
+                    cmd("fill ${gx - 4} ${y + 1} ${gz - 3} ${gx + 4} ${y + 5} ${gz + 3} air")
+                    cmd("fill ${gx - 5} ${y + 1} ${gz - 4} ${gx + 5} ${y + 1} ${gz + 4} brown_terracotta")
+                    // Windows and a door on the face the camera sees.
+                    cmd("setblock ${gx - 3} ${y + 3} ${gz - 4} glowstone")
+                    cmd("setblock ${gx + 3} ${y + 3} ${gz - 4} glowstone")
+                    cmd("setblock ${gx - 2} ${y + 3} ${gz - 4} red_stained_glass")
+                    cmd("setblock ${gx + 2} ${y + 3} ${gz - 4} red_stained_glass")
+                    cmd("fill $gx ${y + 2} ${gz - 4} $gx ${y + 3} ${gz - 4} shroomlight")
+                    // Icing: a stepped white roof with a sweet on the ridge.
+                    var rw = 6
+                    var ry = y + 7
+                    while (rw >= 1) {
+                        cmd("fill ${gx - rw} $ry ${gz - rw + 2} ${gx + rw} $ry ${gz + rw - 2} white_concrete")
+                        rw -= 2
+                        ry += 1
+                    }
+                    cmd("setblock $gx ${y + 11} $gz red_concrete")
+                    for (lz in listOf(gz - 6, gz + 6)) {
+                        cmd("setblock ${gx - 6} ${y + 1} $lz lantern")
+                        cmd("setblock ${gx + 6} ${y + 1} $lz lantern")
+                    }
+                    // Candy canes either side of the door, small ones.
+                    for (sx in listOf(gx - 7, gx + 7)) {
+                        for (h in 0 until 5) {
+                            cmd("setblock $sx ${y + 1 + h} ${gz - 5} ${if (h % 2 == 0) "red_concrete" else "white_concrete"}")
+                        }
+                    }
+                }
+
+                // River's aurora over the top, and the camera low, close and looking up a little.
+                dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.SkyEffectsModule>("sky_effects")?.startDemo()
+                cmd("tp @s 0 ${y + 2} -52 0 -15")
+                client.options.hideGui = true
+            }
             "world-clean" -> {
                 client.setScreen(null)
                 listOf("scoreboard objectives remove rv", "bossbar remove river:shot", "title @a clear")

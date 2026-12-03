@@ -83,7 +83,7 @@ object WatermarkRenderer {
         if (!watermark.active) return
 
         val font = client.font
-        val tex = dev.wyz.clientcore.ui.menu.SeasonalFx.halloweenLogo() ?: logo()
+        val tex = dev.wyz.clientcore.ui.menu.SeasonalFx.seasonLogo() ?: logo()
         val hasLogo = tex != null
         val logoW = if (hasLogo) logoDrawWidth() else 0
         val textW = font.width(LABEL)

@@ -191,7 +191,7 @@ object SeasonEvent {
 
         val left = "Halloween event"
         val right = "${duration(playedMs())} / ${duration(goalMs())}"
-        SeasonalFx.drawPumpkinIcon(g, x, y - 2, 10)
+        SeasonalFx.drawSeasonIcon(g, x, y - 2, 10)
         g.drawString(font, left, x + 13, y, ORANGE_LIGHT, true)
         g.drawString(font, right, x + w - font.width(right), y, ClientUi.MUTED, true)
         drawBar(g, x, y + 12, w, 5, playedMs().toFloat() / goalMs())
@@ -216,7 +216,7 @@ object SeasonEvent {
 
         ClientUi.fillRounded(g, x, y, w, h, 6, ClientUi.alpha(0xFF101217.toInt(), 0.82f))
         ClientUi.drawRoundedBorder(g, x, y, w, h, 6, ClientUi.alpha(ClientUi.BORDER, 0.7f))
-        SeasonalFx.drawPumpkinIcon(g, x + 10, y + 8, 10)
+        SeasonalFx.drawSeasonIcon(g, x + 10, y + 8, 10)
         RiverText.drawBold(g, font, title, x + 24, y + 9, ClientUi.TEXT)
         if (right.isNotEmpty()) g.drawString(font, right, x + w - 10 - font.width(right), y + 9, ORANGE_LIGHT, false)
 

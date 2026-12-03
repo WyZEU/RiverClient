@@ -52,8 +52,8 @@ public final class IconBrander {
     private static synchronized BufferedImage logo() {
         if (!logoLoaded) {
             logoLoaded = true;
-            // The orange logo while the Halloween theme is on; the icon is set once per launch.
-            String file = dev.wyz.clientcore.ui.menu.SeasonalFx.halloweenAtBoot() ? "watermark_logo_halloween.png" : "watermark_logo.png";
+            // The season's logo while its theme is on; the icon is set once per launch.
+            String file = dev.wyz.clientcore.ui.menu.SeasonalFx.seasonAtBoot();
             try (InputStream in = IconBrander.class.getResourceAsStream("/assets/clientcore/textures/" + file)) {
                 if (in != null) cachedLogo = ImageIO.read(in);
             } catch (IOException ignored) {

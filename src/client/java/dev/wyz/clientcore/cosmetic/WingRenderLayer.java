@@ -79,7 +79,7 @@ public final class WingRenderLayer extends RenderLayer<AvatarRenderState, Player
         var style = WingCosmetics.forPlayer(player);
         if (style == null) return;
         var mesh = style.getMesh();
-        long time = System.currentTimeMillis();
+        long time = dev.wyz.clientcore.dev.DevClock.millis();
 
         pose.pushPose();
         getParentModel().body.translateAndRotate(pose);

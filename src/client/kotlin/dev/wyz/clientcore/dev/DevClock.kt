@@ -8,7 +8,7 @@ package dev.wyz.clientcore.dev
 object DevClock {
     @JvmStatic var fixedMs = 0L
 
-    fun millis(): Long = if (fixedMs != 0L) fixedMs else System.currentTimeMillis()
+    @JvmStatic fun millis(): Long = if (fixedMs != 0L) fixedMs else System.currentTimeMillis()
 
-    fun nanos(): Long = if (fixedMs != 0L) fixedMs * 1_000_000L else System.nanoTime()
+    @JvmStatic fun nanos(): Long = if (fixedMs != 0L) fixedMs * 1_000_000L else System.nanoTime()
 }

@@ -89,6 +89,7 @@
         25% { background: var(--on, #2f6fe6); transform: translateY(-4px); }
       }
       html[data-season="halloween"] #boot .boot-blocks i { --on: #ff7a1e; }
+      html[data-season="christmas"] #boot .boot-blocks i { --on: #e24e56; }
       @keyframes boot-slide {
         0% { transform: translateX(-100%); }
         100% { transform: translateX(350%); }
@@ -103,6 +104,8 @@
       */
       html[data-season="halloween"] #boot img { content: url("../assets/river-logo-halloween.png"); }
       html[data-season="halloween"] #boot .boot-bar i { background: #ff7a1e; }
+      html[data-season="christmas"] #boot img { content: url("../assets/river-logo-christmas.png"); }
+      html[data-season="christmas"] #boot .boot-bar i { background: #e24e56; }
       @media (prefers-reduced-motion: reduce) {
         #boot img { animation: none; }
         #boot .boot-bar i { width: 100%; animation: none; }

@@ -46,7 +46,8 @@ object RiverBadgeState {
      */
     /**
      * The badge for a player: gold for River Plus (the server's answer, for others and for
-     * you alike), orange during Halloween, otherwise the blue River logo. No uuid means you.
+     * you alike), orange during Halloween, candy red at Christmas, otherwise the blue River
+     * logo. No uuid means you.
      */
     @JvmStatic
     @JvmOverloads
@@ -56,6 +57,7 @@ object RiverBadgeState {
         val glyph = when {
             plus -> "\uE002"
             dev.wyz.clientcore.ui.menu.SeasonalFx.halloween() -> "\uE001"
+            dev.wyz.clientcore.ui.menu.SeasonalFx.christmas() -> "\uE003"
             else -> "\uE000"
         }
         return Component.literal(glyph).withStyle { style -> style.withFont(BADGE_FONT) }

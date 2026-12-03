@@ -20,7 +20,8 @@ import { useT } from "../i18n/context.jsx";
  */
 const HERO_BG = `../assets/home-bg-${1 + Math.floor(Math.random() * 2)}.jpg`;
 /** During Halloween Home shows the same night scene as the game's title screen. */
-const heroBackground = () => document.documentElement.dataset.season === "halloween" ? "../assets/home-bg-halloween.jpg" : HERO_BG;
+const SEASON_HERO = { halloween: "../assets/home-bg-halloween.jpg", christmas: "../assets/home-bg-christmas.jpg" };
+const heroBackground = () => SEASON_HERO[document.documentElement.dataset.season] || HERO_BG;
 
 /** "142h 06m" for anything over an hour, "6m" under it, so a fresh install doesn't show "0h 00m". */
 export function formatPlaytime(ms) {

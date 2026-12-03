@@ -19,7 +19,8 @@ export function Backdrop({ season }) {
     window.addEventListener(BACKGROUND_CHANGED, load);
     return () => window.removeEventListener(BACKGROUND_CHANGED, load);
   }, []);
-  const src = custom || (season === "halloween" ? "../assets/backdrop-halloween.jpg" : "../assets/backdrop.jpg");
+  const seasonal = { halloween: "../assets/backdrop-halloween.jpg", christmas: "../assets/backdrop-christmas.jpg" };
+  const src = custom || seasonal[season] || "../assets/backdrop.jpg";
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <img src={src} alt="" draggable={false} className="size-full select-none object-cover" />

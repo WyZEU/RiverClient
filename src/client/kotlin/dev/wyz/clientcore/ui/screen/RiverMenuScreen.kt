@@ -214,8 +214,8 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         g.fill(x + w, y + 1, x + w + 1, y + h - 1, ClientUi.BORDER)
 
         // The brand, in the header row every River screen has.
-        if (RiverTheme.current.key == "halloween") {
-            SeasonalFx.drawPumpkinIcon(g, x + 10, y + 9, 14)
+        if (SeasonalFx.decorated()) {
+            SeasonalFx.drawSeasonIcon(g, x + 10, y + 9, 14)
             ClientUi.drawGradientTitle(g, font, "River Client", x + 28, y + 13)
         } else {
             ClientUi.drawGradientTitle(g, font, "River Client", x + 12, y + 13)

@@ -20,6 +20,15 @@
     },
     {
       "type": "bitmap",
+      "file": "clientcore:font/river_badge_christmas.png",
+      "height": 8,
+      "ascent": 7,
+      "chars": [
+        "\ue003"
+      ]
+    },
+    {
+      "type": "bitmap",
       "file": "clientcore:font/river_badge_plus.png",
       "height": 8,
       "ascent": 7,

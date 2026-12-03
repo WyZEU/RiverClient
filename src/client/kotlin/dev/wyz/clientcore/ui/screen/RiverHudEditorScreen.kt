@@ -301,8 +301,8 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         val barY = 8
         ClientUi.drawPanel(g, barX, barY, barW, barH)
 
-        if (dev.wyz.clientcore.ui.menu.SeasonalFx.halloween()) {
-            dev.wyz.clientcore.ui.menu.SeasonalFx.drawPumpkinIcon(g, barX + pad - 2, barY + (barH - 16) / 2, 16)
+        if (dev.wyz.clientcore.ui.menu.SeasonalFx.decorated()) {
+            dev.wyz.clientcore.ui.menu.SeasonalFx.drawSeasonIcon(g, barX + pad - 2, barY + (barH - 16) / 2, 16)
         } else {
             RiverIcons.draw(g, "layout", barX + pad, barY + (barH - 12) / 2, 12, ClientUi.ACCENT_B)
         }

@@ -340,7 +340,7 @@ class RiverFriendsScreen(
     // ------------------------------------------------------------------ signed out
 
     private fun drawSignedOut(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
-        if (SeasonalFx.halloween()) SeasonalFx.drawPumpkinIcon(g, x + 12, y + 10, 12)
+        if (SeasonalFx.decorated()) SeasonalFx.drawSeasonIcon(g, x + 12, y + 10, 12)
         else RiverIcons.draw(g, "users", x + 12, y + 10, 12, ClientUi.ACCENT_B)
         ClientUi.drawGradientTitle(g, font, "Friends", x + 30, y + 12)
         g.fill(x + 1, y + HEADER_H - 1, x + w - 1, y + HEADER_H, ClientUi.BORDER)
@@ -416,8 +416,8 @@ class RiverFriendsScreen(
 
         // Header: which list, and how much is in it.
         var tx = x + 12
-        if (SeasonalFx.halloween()) {
-            SeasonalFx.drawPumpkinIcon(g, x + 10, y + 11, 11)
+        if (SeasonalFx.decorated()) {
+            SeasonalFx.drawSeasonIcon(g, x + 10, y + 11, 11)
             tx = x + 26
         }
         g.drawString(font, tab.label, tx, y + 13, ClientUi.TEXT, true)

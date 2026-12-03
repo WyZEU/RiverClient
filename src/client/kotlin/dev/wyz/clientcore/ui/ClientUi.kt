@@ -26,8 +26,18 @@ object ClientUi {
     // in front of, and the whole menu sat at low contrast.
     //
     // With the Halloween theme the same ramp leans a touch toward violet, matching the
-    // launcher's Halloween surfaces, so orange sits on night rather than on grey.
+    // launcher's Halloween surfaces, so orange sits on night rather than on grey. Christmas
+    // does the same toward a cold night blue, so the candy red sits on snow light.
     private val halloweenUi: Boolean get() = RiverTheme.current.key == "halloween"
+    private val christmasUi: Boolean get() = RiverTheme.current.key == "christmas"
+    private val seasonUi: Boolean get() = halloweenUi || christmasUi
+
+    /** River's dark surface, nudged toward the season's own night. */
+    private fun seasonalDark(riverDark: Int, halloween: Int): Int = when {
+        halloweenUi -> halloween
+        christmasUi -> mix(riverDark, 0xFF0C1526.toInt(), 0.5f)
+        else -> riverDark
+    }
 
     /**
      * True while a River menu is drawing. The interface themes apply only then: HUD modules use
@@ -50,11 +60,11 @@ object ClientUi {
 
     /** The surface for this frame: River's normal one unless a menu has picked another theme. */
     private fun surface(riverDark: Int, halloween: Int, riverLight: Int, minecraftDark: Int, minecraftLight: Int): Int = when {
-        !menuFrame -> if (halloweenUi) halloween else riverDark
+        !menuFrame -> seasonalDark(riverDark, halloween)
         interfaceStyle == "river-light" -> riverLight
         interfaceStyle == "minecraft-dark" -> minecraftDark
         interfaceStyle == "minecraft-light" -> minecraftLight
-        else -> if (halloweenUi) halloween else riverDark
+        else -> seasonalDark(riverDark, halloween)
     }
 
     val BG: Int get() = surface(0xF00B0C10.toInt(), 0xF00D0B10.toInt(), 0xF2E9ECF2.toInt(), 0xF21A1A1A.toInt(), 0xF2C6C6C6.toInt())
@@ -229,10 +239,19 @@ object ClientUi {
     fun drawBackdrop(g: GuiGraphics, width: Int, height: Int) {
         // Flat scrim, like vanilla's screen dim. The panel supplies the colour; the
         // backdrop only has to push the world back.
-        g.fill(0, 0, width, height, if (halloweenUi) 0xD00B0812.toInt() else 0xC8090A0D.toInt())
+        g.fill(0, 0, width, height, when {
+            halloweenUi -> 0xD00B0812.toInt()
+            christmasUi -> 0xCC070C18.toInt()
+            else -> 0xC8090A0D.toInt()
+        })
         // Halloween: webs in the top corners, and a low violet-orange haze at the bottom.
         if (halloweenUi) {
             g.fillGradient(0, (height * 0.7f).toInt(), width, height, 0x00000000, 0x30B4500C)
+            dev.wyz.clientcore.ui.menu.SeasonalFx.drawScreenDecor(g, width, height)
+        }
+        // Christmas: garland in the top corners, and cold blue falling away from the top.
+        if (christmasUi) {
+            g.fillGradient(0, 0, width, (height * 0.4f).toInt(), 0x2E12203F, 0x00000000)
             dev.wyz.clientcore.ui.menu.SeasonalFx.drawScreenDecor(g, width, height)
         }
     }
@@ -269,8 +288,9 @@ object ClientUi {
             fillRounded(g, x, y, w, h, radius, PANEL_SOFT)
         }
         // No outline round panels (0.2.8): surfaces are told apart by their fill alone.
-        // Halloween: a faint web in the corner of every large panel (not the small cards).
-        if (w >= 300 && h >= 170 && halloweenUi) dev.wyz.clientcore.ui.menu.SeasonalFx.drawPanelWeb(g, x, y, w, h)
+        // A faint web, or a sprig of garland, in the corner of every large panel (not the
+        // small cards).
+        if (w >= 300 && h >= 170 && seasonUi) dev.wyz.clientcore.ui.menu.SeasonalFx.drawPanelWeb(g, x, y, w, h)
     }
 
     /** A card's fill, see-through when it sits on glass. */
@@ -298,7 +318,7 @@ object ClientUi {
         // No glow and no light running round the border (2026-11-14): a page with five
         // modules on was five things moving. The switch says "on"; the card only steps up
         // a shade, and the open card gets a hairline.
-        val base = if (enabled) over(alpha(ACCENT_A, if (halloweenUi) 0.05f else 0.08f), PANEL_ALT) else PANEL_ALT
+        val base = if (enabled) over(alpha(ACCENT_A, if (seasonUi) 0.05f else 0.08f), PANEL_ALT) else PANEL_ALT
         val fill = onGlass(mix(base, over(alpha(LIFT, 0.06f), base), hovered))
         fillRounded(g, x, y, w, h, RADIUS_CARD, fill)
         if (selected) drawRoundedBorder(g, x, y, w, h, RADIUS_CARD, alpha(ACCENT_B, 0.80f))

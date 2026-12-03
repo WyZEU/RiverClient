@@ -173,7 +173,7 @@ export function WhatsNewDialog({ status, refresh }) {
       <DialogContent className="max-w-lg gap-0 overflow-hidden p-0">
         {/* Banner: one of Home's own river shots, fading into the dialog. */}
         <div className="relative h-28 overflow-hidden border-b border-border">
-          <img src={document.documentElement.dataset.season === "halloween" ? "../assets/home-bg-halloween.jpg" : BANNER} alt="" className="absolute inset-0 size-full object-cover" />
+          <img src={{ halloween: "../assets/home-bg-halloween.jpg", christmas: "../assets/home-bg-christmas.jpg" }[document.documentElement.dataset.season] || BANNER} alt="" className="absolute inset-0 size-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-popover via-popover/70 to-popover/10" />
           <div className="absolute inset-x-5 bottom-3 flex items-end gap-3">
             <img src="../assets/riv3r-client.png" alt="" className="size-10 shrink-0" />

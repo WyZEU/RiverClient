@@ -79,7 +79,7 @@ object ClothCape {
      */
     @JvmStatic
     fun update(entityId: Int, worldX: Double, worldY: Double, worldZ: Double, bodyYaw: Float, crouching: Boolean): Sim {
-        val now = System.nanoTime()
+        val now = dev.wyz.clientcore.dev.DevClock.nanos()
         if (now - sweepAt > STALE_NANOS) {
             sweepAt = now
             sims.values.removeIf { now - it.lastNanos > STALE_NANOS }

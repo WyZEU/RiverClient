@@ -213,16 +213,20 @@ object RiverMainMenu {
 //? if >=1.21.11 {
     private var titleTex: Identifier? = null
     private var titleHalloweenTex: Identifier? = null
+    private var titleChristmasTex: Identifier? = null
 //?} else {
 /*    private var titleTex: ResourceLocation? = null
     private var titleHalloweenTex: ResourceLocation? = null
+    private var titleChristmasTex: ResourceLocation? = null
 *///?}
     private var titleW = 0
     private var titleH = 0
 //? if >=1.21.11 {
     private var bgHalloweenTex: Identifier? = null
+    private var bgChristmasTex: Identifier? = null
 //?} else {
 /*    private var bgHalloweenTex: ResourceLocation? = null
+    private var bgChristmasTex: ResourceLocation? = null
 *///?}
     private var bgW = 0
     private var bgH = 0
@@ -233,20 +237,37 @@ object RiverMainMenu {
 *///?}
     private var loaded = false
 
+    /** The RIVER title art for the season in use, or River's own outside a season. */
+//? if >=1.21.11 {
+    private fun seasonTitle(): Identifier? = when (SeasonalFx.seasonId()) {
+//?} else {
+/*    private fun seasonTitle(): ResourceLocation? = when (SeasonalFx.seasonId()) {
+*///?}
+        "halloween" -> titleHalloweenTex ?: titleTex
+        "christmas" -> titleChristmasTex ?: titleTex
+        else -> titleTex
+    }
+
     private fun ensureTextures() {
         if (loaded) return
         loaded = true
         loadTexture("/assets/clientcore/textures/menu_title.png", "river_menu_title")?.let { (id, w, h) ->
             titleTex = id; titleW = w; titleH = h
         }
-        // Same art recoloured for Halloween, same size, so it drops into the same rect.
+        // Same art recoloured per season, same size, so it drops into the same rect.
         loadTexture("/assets/clientcore/textures/menu_title_halloween.png", "river_menu_title_halloween")?.let { (id, _, _) ->
             titleHalloweenTex = id
         }
-        // The valley at night, moon and stars in the sky, for Halloween. The rest of the year the
-        // background is MenuSlides.
+        loadTexture("/assets/clientcore/textures/menu_title_christmas.png", "river_menu_title_christmas")?.let { (id, _, _) ->
+            titleChristmasTex = id
+        }
+        // The valley at night for Halloween, the same wood under snow for Christmas. The rest
+        // of the year the background is MenuSlides.
         loadTexture("/assets/clientcore/textures/menu_background_halloween.png", "river_menu_bg_halloween")?.let { (id, w, h) ->
             bgHalloweenTex = id; bgW = w; bgH = h
+        }
+        loadTexture("/assets/clientcore/textures/menu_background_christmas.png", "river_menu_bg_christmas")?.let { (id, w, h) ->
+            bgChristmasTex = id; bgW = w; bgH = h
         }
         loadTexture("/assets/clientcore/textures/watermark_logo.png", "river_menu_logo")?.let { (id, _, _) ->
             logoTex = id
@@ -276,7 +297,11 @@ object RiverMainMenu {
         ensureTextures()
         val w = client.window.guiScaledWidth
         val h = client.window.guiScaledHeight
-        val bg = if (SeasonalFx.halloween()) bgHalloweenTex else null
+        val bg = when (SeasonalFx.seasonId()) {
+            "halloween" -> bgHalloweenTex
+            "christmas" -> bgChristmasTex
+            else -> null
+        }
         if (dev.wyz.clientcore.RiverRuntime.config.customMenuBackground && MenuBackground.draw(g, w, h)) {
             // your own picture is drawn
         } else if (bg == null && MenuSlides.draw(g, w, h)) {
@@ -324,7 +349,7 @@ object RiverMainMenu {
         // otherwise the buttons would slide around during the entrance.
         val titleRestY = (sh * 0.11f).roundToInt()
         var titleBottom = titleRestY
-        (if (SeasonalFx.halloween()) titleHalloweenTex ?: titleTex else titleTex)?.let { tex ->
+        (seasonTitle())?.let { tex ->
             val tIn = easeOut((elapsed - 60L) / 450f)
             val drawW = (sw * 0.26f).roundToInt().coerceIn(150, 260)
             val drawH = (drawW * titleH.toFloat() / titleW.toFloat()).roundToInt()
@@ -440,7 +465,7 @@ object RiverMainMenu {
 /*    internal fun titleArt(): Triple<ResourceLocation, Int, Int>? {
 *///?}
         ensureTextures()
-        val tex = (if (SeasonalFx.halloween()) titleHalloweenTex ?: titleTex else titleTex) ?: return null
+        val tex = (seasonTitle()) ?: return null
         return Triple(tex, titleW, titleH)
     }
 
@@ -542,7 +567,7 @@ object RiverMainMenu {
         val size = 12
         val ix = x + (ICON_BTN - size) / 2
         val iy = y + (ICON_BTN - size) / 2
-        val logo = SeasonalFx.halloweenLogo() ?: logoTex
+        val logo = SeasonalFx.seasonLogo() ?: logoTex
         if (icon != null) {
             val tint = ClientUi.alpha(ClientUi.mix(0xFFD7DCE6.toInt(), 0xFFFFFFFF.toInt(), anim), fadeIn)
             RiverIcons.draw(g, icon, ix, iy, size, tint)

@@ -8,7 +8,7 @@ import java.time.LocalDate
  * (renderer-react/lib/seasons.js) - change both together.
  *
  * A window that crosses New Year (end before start) is supported. The system property
- * -Driver.season=halloween forces a season for testing, and -Driver.season=off turns them off.
+ * -Driver.season=christmas forces a season for testing, and -Driver.season=off turns them off.
  */
 object Seasons {
 
@@ -24,7 +24,9 @@ object Seasons {
     )
 
     val all: List<Season> = listOf(
-        Season("halloween", "Halloween", 10, 1, 10, 31, "halloween")
+        Season("halloween", "Halloween", 10, 1, 10, 31, "halloween"),
+        // Runs past New Year on purpose: the snow should still be there over the holidays.
+        Season("christmas", "Christmas", 12, 1, 1, 2, "christmas")
     )
 
     private var checkedAt = 0L

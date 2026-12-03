@@ -1,15 +1,16 @@
 /**
  * Seasonal themes. A season is a launcher theme that is only offered while it is on: the
- * Halloween theme exists from 1 to 31 October, and outside that window the launcher behaves
- * as if it had never been picked. The in-game client keeps the same windows (Seasons.kt) -
- * change both together. The main process applies the same window in main.js.
+ * Halloween theme exists from 1 to 31 October and the Christmas one from 1 December to 2
+ * January, and outside those windows the launcher behaves as if the theme had never been
+ * picked. The in-game client keeps the same windows (Seasons.kt) - change both together.
+ * The main process applies the same windows in main.js.
  *
  * Months are 1-12. A window that crosses New Year (to < from) is supported.
  */
 import { createContext, useContext } from "react";
 
 /**
- * The season the launcher is dressed for right now ("halloween" or null), provided by the
+ * The season the launcher is dressed for right now ("halloween", "christmas" or null), provided by the
  * shell. Read from context rather than from the root element's data-season, which the shell
  * only stamps after a render and so lags one render behind a theme switch.
  */
@@ -20,7 +21,9 @@ export function useSeasonId() {
 }
 
 export const SEASONS = [
-  { id: "halloween", label: "Halloween", from: [10, 1], to: [10, 31] }
+  { id: "halloween", label: "Halloween", from: [10, 1], to: [10, 31] },
+  // Runs past New Year on purpose: the snow should still be there over the holidays.
+  { id: "christmas", label: "Christmas", from: [12, 1], to: [1, 2] }
 ];
 
 function inWindow(season, now) {

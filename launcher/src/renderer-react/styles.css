@@ -319,6 +319,114 @@
   content: url("../assets/riv3r-client-halloween.png");
 }
 
+:root[data-season="christmas"] {
+  --primary: #c62e38;
+  --primary-foreground: #fff5f5;
+  --ring: #c62e38;
+}
+
+:root[data-season="christmas"][data-theme="dark"] {
+  --background: #080c14;
+  --card: #10161f;
+  --popover: #151c27;
+  --secondary: #151c27;
+  --muted: #151c27;
+  --accent: #1d2533;
+  --border: #2a3444;
+  --input: #2a3444;
+  --muted-foreground: #9aa4b4;
+}
+
+:root[data-season="christmas"][data-theme="light"] {
+  --primary: #b3242e;
+  --primary-foreground: #ffffff;
+  --ring: #b3242e;
+}
+
+/* The River logo turns candy red with the theme, wherever an <img> shows it. */
+:root[data-season="christmas"] img[src$="river-logo.png"] {
+  content: url("../assets/river-logo-christmas.png");
+}
+:root[data-season="christmas"] img[src$="riv3r-client.png"] {
+  content: url("../assets/riv3r-client-christmas.png");
+}
+
+/*
+ * Christmas decoration (components/seasonal-decor.jsx): snow coming down the window, a
+ * pine garland in the top corners and a candy cane on the rail. The snow is six columns of
+ * one flake, each on its own fall and drift, rather than one animation on everything: it is
+ * cheap and it never looks like a pattern repeating.
+ */
+.season-garland {
+  position: absolute;
+  top: 0;
+  width: 150px;
+  height: 150px;
+  opacity: 0.75;
+  image-rendering: auto;
+}
+.season-garland-left { left: 0; }
+.season-garland-right { right: 240px; width: 124px; height: 124px; opacity: 0.6; }
+.season-wide .season-garland { width: 112px; height: 112px; opacity: 0.6; }
+.season-wide .season-garland-right { right: 0; }
+
+.season-snow {
+  position: absolute;
+  top: -20px;
+  width: 10px;
+  height: 10px;
+  background: url("../assets/season/snow.png") 0 0 / 30px 100% no-repeat;
+  image-rendering: pixelated;
+  opacity: 0;
+  animation: season-fall 15s linear infinite, season-drift 6s ease-in-out infinite alternate;
+}
+/* Which of the three flakes in the sheet this column shows. */
+.season-snow-b { background-position-x: -10px; }
+.season-snow-c { background-position-x: -20px; }
+
+.season-snow-1 { left: 9%;  animation-duration: 15s, 6.5s; animation-delay: 0s, 0s; }
+.season-snow-2 { left: 24%; animation-duration: 19s, 5.5s; animation-delay: -4s, -1s; width: 7px; height: 7px; background-size: 21px 100%; }
+.season-snow-3 { left: 41%; animation-duration: 13s, 7s;   animation-delay: -8s, -2s; }
+.season-snow-4 { left: 58%; animation-duration: 21s, 6s;   animation-delay: -2s, -3s; width: 7px; height: 7px; background-size: 21px 100%; }
+.season-snow-5 { left: 73%; animation-duration: 16s, 8s;   animation-delay: -11s, -4s; }
+.season-snow-6 { left: 88%; animation-duration: 18s, 5s;   animation-delay: -6s, -2s; width: 7px; height: 7px; background-size: 21px 100%; }
+
+@keyframes season-fall {
+  0% { transform: translateY(0); opacity: 0; }
+  6% { opacity: 0.85; }
+  92% { opacity: 0.85; }
+  100% { transform: translateY(102vh); opacity: 0; }
+}
+
+@keyframes season-drift {
+  from { margin-left: -14px; }
+  to { margin-left: 14px; }
+}
+
+/* Candy cane where Halloween hangs its pumpkin, above the settings cog. */
+.season-candy {
+  position: absolute;
+  left: 12px;
+  bottom: 84px;
+  width: 32px;
+  height: 32px;
+}
+.season-candy img {
+  position: absolute;
+  inset: 0;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+.season-candy-glow {
+  position: absolute;
+  left: -24px;
+  top: -20px;
+  width: 80px;
+  height: 80px;
+  background: radial-gradient(circle, rgba(198, 46, 56, 0.28) 0%, rgba(198, 46, 56, 0) 68%);
+}
+
 .season-decor {
   position: fixed;
   inset: 0;
@@ -409,6 +517,7 @@
 @media (prefers-reduced-motion: reduce) {
   .season-bat { display: none; }
   .season-pumpkin-glow, .season-pumpkin-light { animation: none; }
+  .season-snow { display: none; }
 }
 
 
