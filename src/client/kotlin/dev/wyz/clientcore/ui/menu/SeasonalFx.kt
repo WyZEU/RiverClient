@@ -8,6 +8,7 @@ import net.minecraft.client.gui.GuiGraphics
 //?}
 import dev.wyz.clientcore.compat.riverBlit
 import dev.wyz.clientcore.ui.Seasons
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -259,9 +260,10 @@ object SeasonalFx {
     }
 
     /**
-     * Snow lying on the top edge of a button or a panel at Christmas: a white ridge in uneven
-     * lumps, a pale blue underside where it sits on the edge, and a drip or two hanging over.
-     * Worked out from [seed], so each button keeps its own shape from frame to frame.
+     * Snow lying on the top edge of a button or a panel at Christmas. On a button it is live
+     * (see drawPile). On a panel ([big]) it is a fixed white ridge in uneven lumps, a pale blue
+     * underside where it sits on the edge, and a drip or two hanging over, worked out from
+     * [seed] so it keeps its shape from frame to frame.
      *
      * Its pixels are about three screen pixels whatever the GUI scale (River's own screens
      * run at a smaller one than the title screen), so it is the same chunky pixel snow
@@ -272,11 +274,16 @@ object SeasonalFx {
         if (!christmas() || w < 16 || alpha <= 0.02f) return
         val window = net.minecraft.client.Minecraft.getInstance().window
         val scale = window.width.toFloat() / window.guiScaledWidth.coerceAtLeast(1)
-        val u = (3f / scale).roundToInt().coerceAtLeast(1)
+        val u = (3f / (scale * if (big) 1f else pileScale)).roundToInt().coerceAtLeast(1)
         val a = (alpha.coerceIn(0f, 1f) * 255f).roundToInt()
+        // Buttons get live snow: it settles from the snowfall and the cursor knocks it off.
+        if (!big) {
+            drawPile(g, x, y, w, seed, a, radius, u)
+            return
+        }
         val body = (a shl 24) or 0xF4F8FF
         val under = (a shl 24) or 0xC3D2E8
-        val maxUp = if (big) 3 else 2
+        val maxUp = 3
         // Kept off the rounded corners, where a straight ridge would float off the edge.
         val x0 = x + radius
         val x1 = x + w - radius
@@ -284,7 +291,7 @@ object SeasonalFx {
         var up = 1
         var i = 0
         while (cx < x1) {
-            val segW = ((if (big) 5 else 4) + (rand(seed + i * 7, 11) * if (big) 9f else 6f).toInt()) * u
+            val segW = (5 + (rand(seed + i * 7, 11) * 9f).toInt()) * u
             val segEnd = (cx + segW).coerceAtMost(x1)
             // One step up or down at most from the lump before, and down to the edge at the ends.
             val step = (rand(seed + i * 7, 12) * 3f).toInt() - 1
@@ -294,8 +301,7 @@ object SeasonalFx {
             cx = segEnd
             i++
         }
-        // A few drips over a panel's edge. None on buttons, where they ran into the label.
-        if (!big) return
+        // A few drips over the panel's edge.
         val drips = 3 + (rand(seed, 13) * 3f).toInt()
         for (d in 0 until drips) {
             val span = (x1 - x0 - 8 * u).coerceAtLeast(1)
@@ -303,6 +309,274 @@ object SeasonalFx {
             val len = (1 + (rand(seed + d * 13, 16) * 2f).toInt()) * u
             g.fill(dx, y + 1 + u, dx + 2 * u, y + 1 + u + len, body)
             g.fill(dx, y + 1 + u + len, dx + 2 * u, y + 1 + 2 * u + len, under)
+        }
+    }
+
+    /*
+      Live snow on the buttons.
+
+      Each button keeps a row of columns, one snow pixel wide, holding whole snow pixels. Flakes
+      from the snowfall that reach a button's top settle into it (drawSnowfall), rolling down
+      to a lower neighbour so the snow keeps a natural slope, and never above a few pixels, less
+      towards the rounded ends. The cursor over the snow pushes it off: every pixel it clears
+      becomes a loose chunk that hops away from the cursor and falls off the screen, drawn on
+      top of everything by drawLooseSnow. Fine snow too small to see tops a bare patch back
+      up to the level the button started with, slowly; only real flakes add more than that.
+
+      Piles live for the whole game, so snow you leave alone is still there next time.
+    */
+
+    /** Set by screens that draw their buttons scaled (the pause menu), so the snow lines up. */
+    @JvmField var pileScale = 1f
+
+    private class Pile(val cols: Int, seed: Int, val cap: Int) {
+        val h = IntArray(cols)
+        val rest: Int
+        var x0 = 0
+        var y = 0
+        var u = 1
+        var scale = 1f
+        var seed = seed
+        var seenAt = 0L
+        var fine = 0f
+
+        /** Lower towards the ends, so the snow rounds off instead of stopping in a wall. */
+        fun capAt(c: Int) = minOf(cap, 1 + minOf(c, cols - 1 - c))
+
+        init {
+            // It starts as a lumpy ridge a pixel or two under the top, leaving room for the
+            // flakes that land on it.
+            var c = 0
+            var up = 2
+            var i = 0
+            while (c < cols) {
+                val seg = 4 + (rand(seed + i * 7, 11) * 7f).toInt()
+                up = (up + (rand(seed + i * 7, 12) * 3f).toInt() - 1).coerceIn(1, cap - 1)
+                for (k in c until minOf(c + seg, cols)) h[k] = minOf(up, capAt(k))
+                c += seg
+                i++
+            }
+            rest = h.sum()
+        }
+    }
+
+    private val piles = HashMap<Long, Pile>()
+
+    // Loose chunks knocked off, in screen space: x, y, vx, vy, size.
+    private const val MAX_LOOSE = 600
+    private val loose = FloatArray(MAX_LOOSE * 5)
+    private var looseCount = 0
+    private var looseAt = 0L
+    private var chunkSalt = 0
+
+    // The cursor in screen space, and how fast it is moving sideways.
+    private var cursorX = -10_000f
+    private var cursorY = -10_000f
+    private var cursorVX = 0f
+    private var cursorAt = 0L
+    private var sweepFrom = 0L
+
+    /**
+     * Where the cursor is this frame, in the screen's own GUI coordinates. Called by the screens
+     * with snow before they draw their buttons.
+     */
+    fun mouse(x: Int, y: Int) {
+        val now = dev.wyz.clientcore.dev.DevClock.millis()
+        var mx = x.toFloat()
+        var my = y.toFloat()
+        // Devshots only: a scripted sweep "x0,x1,y,fromSec,toSec" (x and y as fractions of the
+        // screen) so a capture can show the cursor clearing snow. Off screen outside the sweep.
+        System.getProperty("river.devshot.snowsweep")?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }
+            ?.takeIf { it.size == 5 }?.let { s ->
+                // Timed from the start of a recording (-Driver.devshot.record), the only time
+                // the clock is stepped; until then the cursor stays off screen.
+                if (dev.wyz.clientcore.dev.DevClock.fixedMs == 0L) sweepFrom = 0L
+                else if (sweepFrom == 0L) sweepFrom = now
+                val win = net.minecraft.client.Minecraft.getInstance().window
+                val since = if (sweepFrom == 0L) -1f else (now - sweepFrom) / 1000f - s[3]
+                val k = if (since < 0f) -1f else since / (s[4] - s[3])
+                if (k in 0f..1f) {
+                    mx = (s[0] + (s[1] - s[0]) * k) * win.guiScaledWidth
+                    my = s[2] * win.guiScaledHeight
+                } else { mx = -10_000f; my = -10_000f }
+            }
+        val dt = (now - cursorAt) / 1000f
+        cursorVX = if (dt in 0.001f..0.25f && cursorX > -9_000f && mx > -9_000f)
+            cursorVX * 0.5f + (mx - cursorX) / dt * 0.5f else 0f
+        cursorX = mx
+        cursorY = my
+        cursorAt = now
+    }
+
+    private fun drawPile(g: GuiGraphics, x: Int, y: Int, w: Int, seed: Int, a: Int, radius: Int, u: Int) {
+        val span = w - radius * 2
+        val cols = span / u
+        if (cols < 3) return
+        val key = seed.toLong() * 1_000_003L + w * 131L + u
+        val p = piles.getOrPut(key) {
+            if (piles.size > 96) piles.clear()
+            Pile(cols, seed, if (w < 40) 2 else 4)
+        }
+        val now = dev.wyz.clientcore.dev.DevClock.millis()
+        val dt = ((now - p.seenAt) / 1000f).coerceIn(0f, 0.25f)
+        p.x0 = x + radius + (span - cols * u) / 2
+        p.y = y
+        p.u = u
+        p.scale = pileScale
+        p.seenAt = now
+
+        // Fine snow: a couple of pixels a second, never past where it started. It drifts in from
+        // the sides of a bare patch, the most sheltered spot, so a gap closes up smoothly instead
+        // of filling with lone specks.
+        p.fine += dt * 2f
+        while (p.fine >= 1f) {
+            p.fine -= 1f
+            if (p.h.sum() >= p.rest) continue
+            var best = -1
+            var bestScore = Int.MIN_VALUE
+            val jitter = (now / 7L).toInt()
+            for (c in 0 until cols) {
+                if (p.h[c] >= p.capAt(c)) continue
+                val nb = maxOf(if (c > 0) p.h[c - 1] else 0, if (c < cols - 1) p.h[c + 1] else 0)
+                val score = (nb - p.h[c]) * 8 - p.h[c] * 2 + (rand(jitter + c, 44) * 3f).toInt()
+                if (score > bestScore) { bestScore = score; best = c }
+            }
+            if (best >= 0) p.h[best]++
+        }
+
+        knock(p)
+
+        // Drawn as runs of equal height: a white top pixel row, a cooler body under it, a pale
+        // blue underside hanging just over the edge, and a shaded side wherever the snow steps
+        // down to the right, as if lit from the upper left.
+        val top = (a shl 24) or 0xF8FBFF
+        val body = (a shl 24) or 0xE3ECF8
+        val side = (a shl 24) or 0xC6D5EB
+        val under = ((a * 0.9f).roundToInt() shl 24) or 0xAFC2DE
+        var c = 0
+        while (c < cols) {
+            val n = p.h[c]
+            var e = c + 1
+            while (e < cols && p.h[e] == n) e++
+            if (n > 0) {
+                val rx0 = p.x0 + c * u
+                val rx1 = p.x0 + e * u
+                val ty = y - n * u
+                g.fill(rx0, ty, rx1, ty + u, top)
+                g.fill(rx0, ty + u, rx1, y + 1, body)
+                val prev = if (c > 0) p.h[c - 1] else 0
+                val next = if (e < cols) p.h[e] else 0
+                // A lone flake just sits on the edge; only a real layer hangs over it.
+                if (e - c > 1 || prev > 0 || next > 0) g.fill(rx0, y + 1, rx1, y + 1 + u, under)
+                if (next < n && n > 1) g.fill(rx1 - u, ty + u, rx1, y - next * u + (if (next == 0) 1 else 0), side)
+            }
+            c = e
+        }
+
+        // A glint now and then on the top of the snow, as light catches a crystal.
+        val t = (now % 3_600_000L) / 1000f
+        for (k in 0 until cols) {
+            if (p.h[k] == 0 || rand(p.seed + k, 31) > 0.05f) continue
+            val glint = sin(t * (1.2f + 2f * rand(p.seed + k, 32)) + rand(p.seed + k, 33) * 6.283f)
+            if (glint < 0.94f) continue
+            val gx = p.x0 + k * u
+            val gy = y - p.h[k] * u
+            val ga = (a * (glint - 0.94f) / 0.06f).roundToInt().coerceIn(0, 255)
+            g.fill(gx, gy, gx + u, gy + u, (a shl 24) or 0xFFFFFF)
+            g.fill(gx, gy - u, gx + u, gy, (ga shl 24) or 0xFFFFFF)
+        }
+    }
+
+    /** One pixel of snow settling at column [start], rolling to a lower neighbour first. */
+    private fun place(p: Pile, start: Int, salt: Int) {
+        var c = start.coerceIn(0, p.cols - 1)
+        for (step in 0 until 16) {
+            val here = p.h[c]
+            val full = here >= p.capAt(c)
+            val lh = if (c > 0 && p.h[c - 1] < p.capAt(c - 1)) p.h[c - 1] else Int.MAX_VALUE
+            val rh = if (c < p.cols - 1 && p.h[c + 1] < p.capAt(c + 1)) p.h[c + 1] else Int.MAX_VALUE
+            val lowest = minOf(lh, rh)
+            if (lowest != Int.MAX_VALUE && (lowest < here || (full && lowest <= here))) {
+                c = when {
+                    lh == rh -> if (rand(salt + step, 43) < 0.5f) c - 1 else c + 1
+                    lh < rh -> c - 1
+                    else -> c + 1
+                }
+            } else {
+                // A full pile takes no more: the flake just melts into it.
+                if (!full) p.h[c]++
+                return
+            }
+        }
+    }
+
+    /** The cursor over the snow pushes it off, as loose chunks thrown away from it. */
+    private fun knock(p: Pile) {
+        if (cursorX < -9_000f) return
+        val s = p.scale
+        val mx = cursorX / s
+        val my = cursorY / s
+        val u = p.u
+        if (my < p.y - (p.cap + 2) * u - 2 || my > p.y + 2 * u + 2) return
+        if (mx < p.x0 - 4 * u || mx > p.x0 + (p.cols + 4) * u) return
+        // A wider reach the faster the cursor sweeps, like a hand brushing it off.
+        val reach = 4f * u + (abs(cursorVX) / s * 0.02f).coerceAtMost(6f * u)
+        for (c in 0 until p.cols) {
+            val n = p.h[c]
+            if (n == 0) continue
+            val cx = p.x0 + (c + 0.5f) * u
+            if (abs(cx - mx) > reach) continue
+            p.h[c] = 0
+            val dir = if (cx >= mx) 1f else -1f
+            for (k in 0 until n) {
+                val i = chunkSalt++
+                spawnLoose(
+                    (p.x0 + c * u) * s, (p.y - (k + 1) * u) * s,
+                    dir * (14f + 48f * rand(i, 51)) + (cursorVX * 0.35f).coerceIn(-160f, 160f),
+                    -(18f + 46f * rand(i, 52)) - k * 6f,
+                    u * s
+                )
+            }
+        }
+    }
+
+    private fun spawnLoose(x: Float, y: Float, vx: Float, vy: Float, size: Float) {
+        if (looseCount >= MAX_LOOSE) return
+        val o = looseCount * 5
+        loose[o] = x; loose[o + 1] = y; loose[o + 2] = vx; loose[o + 3] = vy; loose[o + 4] = size
+        looseCount++
+    }
+
+    /**
+     * The chunks knocked off the buttons, falling off the screen. Called once a frame at the
+     * end of the screen's drawing, outside any scaling, so they fall in front of everything.
+     */
+    fun drawLooseSnow(g: GuiGraphics) {
+        val now = dev.wyz.clientcore.dev.DevClock.millis()
+        val dt = ((now - looseAt) / 1000f).coerceIn(0f, 0.05f)
+        looseAt = now
+        if (looseCount == 0) return
+        val sh = net.minecraft.client.Minecraft.getInstance().window.guiScaledHeight
+        var i = 0
+        while (i < looseCount) {
+            val o = i * 5
+            loose[o + 3] += 520f * dt
+            loose[o + 2] *= 1f - 0.5f * dt
+            loose[o] += loose[o + 2] * dt
+            loose[o + 1] += loose[o + 3] * dt
+            if (loose[o + 1] > sh + 8) {
+                // Gone off the bottom: the last chunk takes its place.
+                looseCount--
+                System.arraycopy(loose, looseCount * 5, loose, o, 5)
+                continue
+            }
+            val size = loose[o + 4].roundToInt().coerceAtLeast(1)
+            val x = loose[o].roundToInt()
+            val y = loose[o + 1].roundToInt()
+            g.fill(x, y, x + size, y + size, 0xFFF2F7FF.toInt())
+            // Shaded underneath, so a chunk reads as a lump of snow rather than a white dot.
+            if (size >= 2) g.fill(x, y + size - 1, x + size, y + size, 0xFFC6D5EB.toInt())
+            i++
         }
     }
 
@@ -343,16 +617,29 @@ object SeasonalFx {
         // A slow breeze over the whole fall: everything leans one way for half a minute, then
         // the other, the near flakes more than the far ones.
         val breeze = sin(t * 0.1f) * w * 0.035f
-        for (i in 0 until count) {
+        // The buttons drawn in the last moment, which the nearer flakes can land on.
+        val now = dev.wyz.clientcore.dev.DevClock.millis()
+        val targets = piles.values.filter { now - it.seenAt in 0L..300L }
+        for (i in 0 until count.coerceAtMost(MAX_FLAKES)) {
             // Three depths: far specks, middle flakes, and a few near ones drawn as little
             // crosses so they read as snowflakes rather than dust.
             val depth = rand(i, 1)
             val fall = h * (0.03f + 0.07f * depth)
             val span = h + 40f
-            val y = (((t * fall + rand(i, 2) * span) % span) - 20f).toInt()
+            val travelled = t * fall + rand(i, 2) * span
+            val cycle = (travelled / span).toInt()
+            val y = ((travelled % span) - 20f).toInt()
             // Sideways drift, each flake on its own slow wave, so nothing falls dead straight.
             val sway = sin(t * (0.35f + 0.5f * rand(i, 3)) + rand(i, 4) * 6.283f) * w * 0.012f
             val x = (rand(i, 5) * w + sway + breeze * depth).toInt()
+            // Settled on a button: gone until it comes round from the top again.
+            if (landedCycle[i] == cycle) continue
+            val before = flakeY[i]
+            flakeY[i] = y.toFloat()
+            if (depth > 0.45f && !before.isNaN() && before < y && settle(targets, i, cycle, x, before, y, if (depth > 0.86f) 3 else 2)) {
+                landedCycle[i] = cycle
+                continue
+            }
             when {
                 depth > 0.86f -> {
                     val a = 230
@@ -364,6 +651,32 @@ object SeasonalFx {
                 else -> g.fill(x, y, x + 1, y + 1, (((80 + 120 * depth).roundToInt()) shl 24) or 0xF2F8FF)
             }
         }
+    }
+
+    private const val MAX_FLAKES = 256
+    private val landedCycle = IntArray(MAX_FLAKES) { Int.MIN_VALUE }
+    private val flakeY = FloatArray(MAX_FLAKES) { Float.NaN }
+
+    /**
+     * Whether flake [i], which fell from [before] to [y] this frame at [x], came down on the snow
+     * of a button. Not every flake that crosses a button lands on it: the snow falls in depth,
+     * and some pass behind, so the lower buttons get snow too and not only the top one.
+     */
+    private fun settle(targets: List<Pile>, i: Int, cycle: Int, x: Int, before: Float, y: Int, size: Int): Boolean {
+        for (p in targets) {
+            val s = p.scale
+            val lx = x / s - p.x0
+            if (lx < 0f || lx >= p.cols * p.u) continue
+            val c = (lx / p.u).toInt()
+            val surface = (p.y - p.h[c] * p.u) * s
+            if (before >= surface || y < surface) continue
+            if (rand(i * 31 + cycle * 7 + p.y, 41) > 0.6f) continue
+            // Its own width in snow pixels, so a near flake leaves a bigger mark than a far one.
+            val wide = ((size / (p.u * s)).roundToInt()).coerceIn(1, 3)
+            for (k in 0 until wide) place(p, c - wide / 2 + k, i * 17 + cycle + k)
+            return true
+        }
+        return false
     }
 
     /** One tiling strip of a sprite across the screen, offset by [shift] pixels. */

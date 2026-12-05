@@ -339,6 +339,7 @@ object RiverMainMenu {
         ensureTextures()
         ClientUi.beginFrame()
         ClientUi.menuFrame = false
+        SeasonalFx.mouse(mouseX, mouseY)
         val sw = client.window.guiScaledWidth
         val sh = client.window.guiScaledHeight
         val font = client.font
@@ -450,6 +451,8 @@ object RiverMainMenu {
         dev.wyz.clientcore.ui.SeasonEvent.renderMainMenu(client, g)
         // Standalone mod only: a newer River is out, or this one is too old and turned off.
         dev.wyz.clientcore.net.ModUpdateCheck.renderMainMenu(client, g, sw)
+        // Snow knocked off the buttons, falling in front of everything.
+        SeasonalFx.drawLooseSnow(g)
     }
 
     /** A splash line for River's pause menu, from the same set as the title screen's. */
