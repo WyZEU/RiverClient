@@ -321,8 +321,8 @@ object SeasonalFx {
       a lower neighbour so the surface keeps a natural slope, and never above a few GUI pixels,
       lower towards the rounded ends. The cursor over the snow pushes it off: what it clears
       breaks into loose chunks that hop away from the cursor and fall off the screen, drawn on
-      top of everything by drawLooseSnow. Fine snow tops a bare patch back up to the level the
-      button started with, drifting in from the sides; only real flakes add more than that.
+      top of everything by drawLooseSnow. Snow only ever comes from flakes you can see landing:
+      a cleared patch stays bare until the snowfall covers it again.
 
       Kept cheap: the surface is drawn as runs of equal height, a few fills each; the snow keeps
       to gentle drifts so the runs stay long; nothing allocates per frame.
@@ -335,7 +335,6 @@ object SeasonalFx {
 
     private class Pile(val cols: Int, val seed: Int, val cap: Int, val dome: Boolean) {
         val h = IntArray(cols)
-        val rest: Int
         // In window pixels: the left end, the button's top edge, the size of one snow pixel,
         // the button border it covers, and window pixels per screen GUI pixel.
         var x0 = 0
@@ -344,7 +343,6 @@ object SeasonalFx {
         var edge = 1
         var gs = 1f
         var seenAt = 0L
-        var fine = 0f
 
         /** Rounded off at the ends: a slope on a long button, a dome on a small square one. */
         fun capAt(c: Int): Int {
@@ -375,7 +373,6 @@ object SeasonalFx {
                     h[c] = minOf(cur, capAt(c))
                 }
             }
-            rest = h.sum()
         }
     }
 
@@ -468,34 +465,12 @@ object SeasonalFx {
             Pile(cols, seed, cap, small)
         }
         val now = dev.wyz.clientcore.dev.DevClock.millis()
-        val dt = ((now - p.seenAt) / 1000f).coerceIn(0f, 0.25f)
         p.x0 = wx0 + ((wx1 - wx0) - cols * px) / 2
         p.y = (y * f).roundToInt()
         p.px = px
         p.edge = f.roundToInt().coerceAtLeast(1)
         p.gs = gs
         p.seenAt = now
-
-        // Fine snow, a few dozen pixels a second, never past where it started. It drifts in from
-        // the sides of a bare patch, the most sheltered spot, so a gap closes up smoothly instead
-        // of filling with lone specks.
-        p.fine += dt * 24f
-        var fineSteps = 0
-        while (p.fine >= 1f && fineSteps < 8) {
-            p.fine -= 1f
-            fineSteps++
-            if (p.h.sum() >= p.rest) { p.fine = 0f; break }
-            var best = -1
-            var bestScore = Int.MIN_VALUE
-            val jitter = (now / 7L).toInt() + fineSteps * 101
-            for (c in 0 until cols) {
-                if (p.h[c] >= p.capAt(c)) continue
-                val nb = maxOf(if (c > 0) p.h[c - 1] else 0, if (c < cols - 1) p.h[c + 1] else 0)
-                val score = (nb - p.h[c]) * 8 - p.h[c] * 2 + (rand(jitter + c, 44) * 3f).toInt()
-                if (score > bestScore) { bestScore = score; best = c }
-            }
-            if (best >= 0) p.h[best]++
-        }
 
         knock(p, f)
 
@@ -757,7 +732,7 @@ object SeasonalFx {
             val c = (wx / p.px).toInt()
             val surface = p.y - p.h[c] * p.px
             if (before * p.gs >= surface || y * p.gs < surface) continue
-            if (rand(i * 31 + cycle * 7 + p.y, 41) > 0.6f) continue
+            if (rand(i * 31 + cycle * 7 + p.y, 41) > 0.8f) continue
             // As wide as the flake was, in snow pixels, and a little heaped in the middle.
             val wide = (size * p.gs / p.px).roundToInt().coerceIn(1, 12)
             for (k in 0 until wide) place(p, c - wide / 2 + k, i * 17 + cycle + k)
