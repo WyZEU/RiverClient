@@ -643,6 +643,11 @@ object DevShot {
                 client.setScreen(net.minecraft.client.gui.screens.TitleScreen())
                 if (recordSeconds != null) startRecording(client)
             }
+            // The title screen at its own pace, for recording the season's snow and lights.
+            "title-xmas" -> {
+                client.setScreen(net.minecraft.client.gui.screens.TitleScreen())
+                if (recordSeconds != null) startRecording(client)
+            }
             "world-inventory" -> {
                 dev.wyz.clientcore.ClientCore.config.inventoryButtonList().apply { clear(); add("Pets=/pets"); add("/wardrobe"); add("Warp=/warp hub") }
                 dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.InventoryToolsModule>("inventory_tools")?.enabled = true
@@ -727,7 +732,7 @@ object DevShot {
     private var recPitch = -8f
     private var lyricsWereOn: Boolean? = null
 
-    private fun recording(spec: String) = recordSeconds != null && (spec.startsWith("world-lyrics") || spec.startsWith("world-sky") || spec == "world-timesweep" || spec == "title-slides" || spec.startsWith("world-booster-cape"))
+    private fun recording(spec: String) = recordSeconds != null && (spec.startsWith("world-lyrics") || spec.startsWith("world-sky") || spec == "world-timesweep" || spec == "title-slides" || spec == "title-xmas" || spec.startsWith("world-booster-cape"))
     private const val SWEEP_FROM = 4000
     private const val SWEEP_TO = 18000
 

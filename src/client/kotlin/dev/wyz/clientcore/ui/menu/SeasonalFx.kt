@@ -119,7 +119,7 @@ object SeasonalFx {
     fun renderBackdrop(g: GuiGraphics, w: Int, h: Int) {
         // Seconds within the hour. Milliseconds since 1970 are too large for a Float, so
         // anything moved by them only advanced every few minutes and the mist stood still.
-        val now = System.currentTimeMillis()
+        val now = dev.wyz.clientcore.dev.DevClock.millis()
         val t = (now % 3_600_000L) / 1000f
         when (seasonId()) {
             "halloween" -> halloweenBackdrop(g, w, h, now, t)
@@ -238,7 +238,7 @@ object SeasonalFx {
     fun drawPauseFx(g: GuiGraphics, w: Int, h: Int) {
         if (!christmas()) return
         ensureTextures()
-        val t = (System.currentTimeMillis() % 3_600_000L) / 1000f
+        val t = (dev.wyz.clientcore.dev.DevClock.millis() % 3_600_000L) / 1000f
         lightsTex?.let { tex ->
             val stripH = (h * 0.11f).roundToInt().coerceAtLeast(14)
             val a = (255 * (0.78f + 0.22f * sin(t * 0.9f))).roundToInt().coerceIn(0, 255)
