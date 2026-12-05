@@ -216,18 +216,94 @@ object SeasonalFx {
             g.riverBlit(tex, w / 2 - gw / 2, gy, 0f, 0f, gw, gh, 128, 128, 128, 128, (pulse.roundToInt() shl 24) or 0xBFD8FF)
         }
 
-        // String lights along the top edge, tiled, with the bulbs breathing in and out.
+        // String lights along the top edge, each bulb glowing on its own slow beat.
         lightsTex?.let { tex ->
             val stripH = (h * 0.13f).roundToInt().coerceAtLeast(16)
-            val glow = (0.78f + 0.22f * sin(t * 0.9f))
-            val a = (255 * glow).roundToInt().coerceIn(0, 255)
-            drawStrip(g, tex, w, -(stripH / 6), stripH, LIGHTS_W, LIGHTS_H, 0f, (a shl 24) or 0xFFFFFF)
+            drawLights(g, tex, w, -(stripH / 6), stripH, t)
         }
 
         // No tree, candy cane or snow bank here: the background picture is already a whole
         // village with its characters in the bottom half, and they would sit on top of it.
 
-        drawSnowfall(g, w, h, t)
+        drawSnowfall(g, w, h, t, count = 150)
+    }
+
+    // Where the four bulbs hang in one tile of lights.png (256 x 80): x, y and their colour.
+    private val BULBS = intArrayOf(32, 32, 0xFFD27A, 96, 46, 0x7BD88C, 160, 46, 0xFF6B6B, 224, 32, 0x9CCBF5)
+
+    /**
+     * The string of lights, tiled across [w]. Each bulb has a soft glow of its own colour behind
+     * it that swells and fades on its own beat, so the string twinkles instead of the whole
+     * strip dimming at once.
+     */
+    private fun drawLights(g: GuiGraphics, tex: McId, w: Int, y: Int, stripH: Int, t: Float) {
+        val tileW = (stripH * LIGHTS_W.toFloat() / LIGHTS_H).roundToInt().coerceAtLeast(1)
+        val glowSize = (stripH * 1.15f).roundToInt().coerceAtLeast(8)
+        var x = 0
+        var tile = 0
+        while (x < w) {
+            glowTex?.let { glow ->
+                for (b in 0 until 4) {
+                    val n = tile * 4 + b
+                    val bx = x + BULBS[b * 3] * tileW / LIGHTS_W
+                    val by = y + (BULBS[b * 3 + 1] + 4) * stripH / LIGHTS_H
+                    val level = 0.5f + 0.5f * sin(t * (0.5f + 0.8f * rand(n, 22)) + rand(n, 21) * 6.283f)
+                    val ga = (50 + 205 * level).roundToInt().coerceIn(0, 255)
+                    g.riverBlit(glow, bx - glowSize / 2, by - glowSize / 2, 0f, 0f, glowSize, glowSize, 128, 128, 128, 128, (ga shl 24) or BULBS[b * 3 + 2])
+                }
+            }
+            g.riverBlit(tex, x, y, 0f, 0f, tileW, stripH, LIGHTS_W, LIGHTS_H, LIGHTS_W, LIGHTS_H, 0xFFFFFFFF.toInt())
+            x += tileW
+            tile++
+        }
+    }
+
+    /**
+     * Snow lying on the top edge of a button or a panel at Christmas: a white ridge in uneven
+     * lumps, a pale blue underside where it sits on the edge, and a drip or two hanging over.
+     * Worked out from [seed], so each button keeps its own shape from frame to frame.
+     *
+     * Its pixels are about three screen pixels whatever the GUI scale (River's own screens
+     * run at a smaller one than the title screen), so it is the same chunky pixel snow
+     * everywhere, and the lumps rise and fall a step at a time so the ridge reads as snow
+     * rather than as a broken line.
+     */
+    fun drawSnowCap(g: GuiGraphics, x: Int, y: Int, w: Int, seed: Int, alpha: Float = 1f, big: Boolean = false, radius: Int = 5) {
+        if (!christmas() || w < 16 || alpha <= 0.02f) return
+        val window = net.minecraft.client.Minecraft.getInstance().window
+        val scale = window.width.toFloat() / window.guiScaledWidth.coerceAtLeast(1)
+        val u = (3f / scale).roundToInt().coerceAtLeast(1)
+        val a = (alpha.coerceIn(0f, 1f) * 255f).roundToInt()
+        val body = (a shl 24) or 0xF4F8FF
+        val under = (a shl 24) or 0xC3D2E8
+        val maxUp = if (big) 3 else 2
+        // Kept off the rounded corners, where a straight ridge would float off the edge.
+        val x0 = x + radius
+        val x1 = x + w - radius
+        var cx = x0
+        var up = 1
+        var i = 0
+        while (cx < x1) {
+            val segW = ((if (big) 5 else 4) + (rand(seed + i * 7, 11) * if (big) 9f else 6f).toInt()) * u
+            val segEnd = (cx + segW).coerceAtMost(x1)
+            // One step up or down at most from the lump before, and down to the edge at the ends.
+            val step = (rand(seed + i * 7, 12) * 3f).toInt() - 1
+            up = if (cx == x0 || segEnd >= x1) 1 else (up + step).coerceIn(1, maxUp)
+            g.fill(cx, y - up * u, segEnd, y + 1, body)
+            g.fill(cx, y + 1, segEnd, y + 1 + u, under)
+            cx = segEnd
+            i++
+        }
+        // A few drips over a panel's edge. None on buttons, where they ran into the label.
+        if (!big) return
+        val drips = 3 + (rand(seed, 13) * 3f).toInt()
+        for (d in 0 until drips) {
+            val span = (x1 - x0 - 8 * u).coerceAtLeast(1)
+            val dx = x0 + 4 * u + (rand(seed + d * 13, 15) * span).toInt() / u * u
+            val len = (1 + (rand(seed + d * 13, 16) * 2f).toInt()) * u
+            g.fill(dx, y + 1 + u, dx + 2 * u, y + 1 + u + len, body)
+            g.fill(dx, y + 1 + u + len, dx + 2 * u, y + 1 + 2 * u + len, under)
+        }
     }
 
     /**
@@ -241,10 +317,9 @@ object SeasonalFx {
         val t = (dev.wyz.clientcore.dev.DevClock.millis() % 3_600_000L) / 1000f
         lightsTex?.let { tex ->
             val stripH = (h * 0.11f).roundToInt().coerceAtLeast(14)
-            val a = (255 * (0.78f + 0.22f * sin(t * 0.9f))).roundToInt().coerceIn(0, 255)
-            drawStrip(g, tex, w, -(stripH / 6), stripH, LIGHTS_W, LIGHTS_H, 0f, (a shl 24) or 0xFFFFFF)
+            drawLights(g, tex, w, -(stripH / 6), stripH, t)
         }
-        drawSnowfall(g, w, h, t, count = 55)
+        drawSnowfall(g, w, h, t, count = 70)
     }
 
     /*
@@ -265,18 +340,29 @@ object SeasonalFx {
     }
 
     private fun drawSnowfall(g: GuiGraphics, w: Int, h: Int, t: Float, count: Int = SNOW_COUNT) {
+        // A slow breeze over the whole fall: everything leans one way for half a minute, then
+        // the other, the near flakes more than the far ones.
+        val breeze = sin(t * 0.1f) * w * 0.035f
         for (i in 0 until count) {
-            // Depth: the near flakes are bigger, brighter and fall faster.
+            // Three depths: far specks, middle flakes, and a few near ones drawn as little
+            // crosses so they read as snowflakes rather than dust.
             val depth = rand(i, 1)
-            val px = (1 + (depth * 2.6f).toInt()).coerceAtMost(3)
-            val fall = h * (0.035f + 0.075f * depth)
+            val fall = h * (0.03f + 0.07f * depth)
             val span = h + 40f
-            val y = ((t * fall + rand(i, 2) * span) % span) - 20f
+            val y = (((t * fall + rand(i, 2) * span) % span) - 20f).toInt()
             // Sideways drift, each flake on its own slow wave, so nothing falls dead straight.
             val sway = sin(t * (0.35f + 0.5f * rand(i, 3)) + rand(i, 4) * 6.283f) * w * 0.012f
-            val x = (rand(i, 5) * w + sway).toInt()
-            val a = (90 + 130 * depth).roundToInt().coerceIn(0, 255)
-            g.fill(x, y.toInt(), x + px, y.toInt() + px, (a shl 24) or 0xF2F8FF)
+            val x = (rand(i, 5) * w + sway + breeze * depth).toInt()
+            when {
+                depth > 0.86f -> {
+                    val a = 230
+                    g.fill(x - 1, y, x + 2, y + 1, (a shl 24) or 0xF2F8FF)
+                    g.fill(x, y - 1, x + 1, y, (a shl 24) or 0xF2F8FF)
+                    g.fill(x, y + 1, x + 1, y + 2, (a shl 24) or 0xF2F8FF)
+                }
+                depth > 0.45f -> g.fill(x, y, x + 2, y + 2, (((120 + 90 * depth).roundToInt()) shl 24) or 0xF2F8FF)
+                else -> g.fill(x, y, x + 1, y + 1, (((80 + 120 * depth).roundToInt()) shl 24) or 0xF2F8FF)
+            }
         }
     }
 

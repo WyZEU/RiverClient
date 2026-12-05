@@ -32,10 +32,13 @@ object ClientUi {
     private val christmasUi: Boolean get() = RiverTheme.current.key == "christmas"
     private val seasonUi: Boolean get() = halloweenUi || christmasUi
 
-    /** River's dark surface, nudged toward the season's own night. */
-    private fun seasonalDark(riverDark: Int, halloween: Int): Int = when {
+    /**
+     * River's dark surface, nudged toward the season's own night. Text colours pass
+     * [tint] = false: pulled toward pine green they turned dark and the menus went unreadable.
+     */
+    private fun seasonalDark(riverDark: Int, halloween: Int, tint: Boolean = true): Int = when {
         halloweenUi -> halloween
-        christmasUi -> mix(riverDark, 0xFF0A3423.toInt(), 0.8f)
+        christmasUi && tint -> mix(riverDark, 0xFF0A3423.toInt(), 0.8f)
         else -> riverDark
     }
 
@@ -59,12 +62,12 @@ object ClientUi {
         shadow && !((lightUi || (menuFrame && !minecraftUi)) && Minecraft.getInstance().screen?.javaClass?.name?.startsWith("dev.wyz.clientcore.") == true)
 
     /** The surface for this frame: River's normal one unless a menu has picked another theme. */
-    private fun surface(riverDark: Int, halloween: Int, riverLight: Int, minecraftDark: Int, minecraftLight: Int): Int = when {
-        !menuFrame -> seasonalDark(riverDark, halloween)
+    private fun surface(riverDark: Int, halloween: Int, riverLight: Int, minecraftDark: Int, minecraftLight: Int, tint: Boolean = true): Int = when {
+        !menuFrame -> seasonalDark(riverDark, halloween, tint)
         interfaceStyle == "river-light" -> riverLight
         interfaceStyle == "minecraft-dark" -> minecraftDark
         interfaceStyle == "minecraft-light" -> minecraftLight
-        else -> seasonalDark(riverDark, halloween)
+        else -> seasonalDark(riverDark, halloween, tint)
     }
 
     val BG: Int get() = surface(0xF00B0C10.toInt(), 0xF00D0B10.toInt(), 0xF2E9ECF2.toInt(), 0xF21A1A1A.toInt(), 0xF2C6C6C6.toInt())
@@ -74,9 +77,9 @@ object ClientUi {
     val BORDER: Int get() = surface(0xFF2F333D.toInt(), 0xFF342D3D.toInt(), 0xFFC3C8D2.toInt(), 0xFF555555.toInt(), 0xFF6F6F6F.toInt())
     // Near-white, not pure white. Pure #FFFFFF on a dark panel glares and is the
     // single fastest way to make a dark UI look like a first draft.
-    val TEXT: Int get() = surface(0xFFF0F2F5.toInt(), 0xFFF0F2F5.toInt(), 0xFF1B1E26.toInt(), 0xFFF0F0F0.toInt(), 0xFF1E1E1E.toInt())
-    val MUTED: Int get() = surface(0xFF9BA0AB.toInt(), 0xFF9BA0AB.toInt(), 0xFF565C69.toInt(), 0xFFB0B0B0.toInt(), 0xFF404040.toInt())
-    val DIM: Int get() = surface(0xFF6E7481.toInt(), 0xFF6E7481.toInt(), 0xFF7C8290.toInt(), 0xFF808080.toInt(), 0xFF5A5A5A.toInt())
+    val TEXT: Int get() = surface(0xFFF0F2F5.toInt(), 0xFFF0F2F5.toInt(), 0xFF1B1E26.toInt(), 0xFFF0F0F0.toInt(), 0xFF1E1E1E.toInt(), tint = false)
+    val MUTED: Int get() = surface(0xFF9BA0AB.toInt(), 0xFF9BA0AB.toInt(), 0xFF565C69.toInt(), 0xFFB0B0B0.toInt(), 0xFF404040.toInt(), tint = false)
+    val DIM: Int get() = surface(0xFF6E7481.toInt(), 0xFF6E7481.toInt(), 0xFF7C8290.toInt(), 0xFF808080.toInt(), 0xFF5A5A5A.toInt(), tint = false)
     const val POSITIVE = 0xFF72F1B8.toInt()
     const val DANGER = 0xFFFF8F9B.toInt()
     private const val DANGER_FILL = 0xFF3B1F26.toInt()
@@ -287,6 +290,8 @@ object ClientUi {
         // No outline round panels (0.2.8): surfaces are told apart by their fill alone.
         // A faint web in the corner of every large panel at Halloween (not the small cards).
         if (w >= 300 && h >= 170 && halloweenUi) dev.wyz.clientcore.ui.menu.SeasonalFx.drawPanelWeb(g, x, y, w, h)
+        // And snow along the top edge of every large panel at Christmas.
+        if (w >= 300 && h >= 170 && christmasUi && !lightUi) dev.wyz.clientcore.ui.menu.SeasonalFx.drawSnowCap(g, x, y, w, w * 31 + h, big = true, radius = max(radius, 6))
     }
 
     /** A card's fill, see-through when it sits on glass. */
@@ -403,6 +408,27 @@ object ClientUi {
         } else {
             fillRounded(g, x, y, trackW, trackH, trackH / 2, trackTint)
             fillRounded(g, knobX, knobY, knobSize, knobSize, knobSize / 2, 0xFFF5F7FB.toInt())
+        }
+        // At Christmas a switch that is on is a candy cane: pale stripes across the red, on the
+        // straight part between the rounded end and the knob.
+        if (christmasUi && anim > 0.01f) candyStripes(g, x + trackH / 2, y, knobX - 1, y + trackH, 0.3f * anim)
+    }
+
+    /** Diagonal pale stripes over [x0, x1) x [y0, y1), whole pixels, like a candy cane. */
+    private fun candyStripes(g: GuiGraphics, x0: Int, y0: Int, x1: Int, y1: Int, strength: Float) {
+        if (x1 - x0 < 2) return
+        val color = alpha(0xFFFFFFFF.toInt(), strength)
+        val period = 6
+        val stripe = 3
+        for (yy in y0 until y1) {
+            // Leaning like "/": each row starts its stripes one pixel further right.
+            var sx = x0 - Math.floorMod(x0 + (y1 - yy), period)
+            while (sx < x1) {
+                val a = max(sx, x0)
+                val b = min(sx + stripe, x1)
+                if (b > a) g.fill(a, yy, b, yy + 1, color)
+                sx += period
+            }
         }
     }
 

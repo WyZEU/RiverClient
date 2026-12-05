@@ -512,8 +512,15 @@ object RiverMainMenu {
           and a hairline. That resting difference is the whole point - it is what stops
           Singleplayer reading the same as Quit before the mouse goes anywhere near it.
         */
-        val restingBg = if (primary) 0xB00E1A2E.toInt() else 0xB0090C12.toInt()
-        val bg = ClientUi.mix(restingBg, 0xC0141A26.toInt(), anim)
+        // At Christmas the buttons are pine green under their red edge, not night blue.
+        val xmas = SeasonalFx.christmas()
+        val restingBg = when {
+            xmas && primary -> 0xB80E3324.toInt()
+            xmas -> 0xB0081A13.toInt()
+            primary -> 0xB00E1A2E.toInt()
+            else -> 0xB0090C12.toInt()
+        }
+        val bg = ClientUi.mix(restingBg, if (xmas) 0xC0123A2A.toInt() else 0xC0141A26.toInt(), anim)
         ClientUi.fillRounded(g, bx, y, bw, BTN_H, ClientUi.RADIUS_BUTTON, ClientUi.alpha(bg, fadeIn))
         if (primary && anim <= 0.01f) {
             ClientUi.fillRounded(g, bx, y, bw, BTN_H, ClientUi.RADIUS_BUTTON, ClientUi.alpha(ClientUi.ACCENT_A, fadeIn * 0.14f))
@@ -538,6 +545,8 @@ object RiverMainMenu {
         // translated label the way the full-width column always did.
         val shown = trimToWidth(font, label, w - 8)
         g.drawString(font, shown, x + (w - font.width(shown)) / 2, y + (BTN_H - font.lineHeight) / 2 + 1, textColor, true)
+        // Snow on the top edge at Christmas, fixed to the button's resting size so it stays put on hover.
+        SeasonalFx.drawSnowCap(g, x, y, w, label.hashCode(), fadeIn)
     }
 
     private fun trimToWidth(font: net.minecraft.client.gui.Font, text: String, maxWidth: Int): String {
@@ -559,10 +568,12 @@ object RiverMainMenu {
     ) {
         if (fadeIn <= 0.02f) return
         val anim = ClientUi.hover("mainmenu:icon:$tooltip", hovered)
-        val bg = ClientUi.mix(0xB0090C12.toInt(), 0xC0141A26.toInt(), anim)
+        val xmas = SeasonalFx.christmas()
+        val bg = ClientUi.mix(if (xmas) 0xB0081A13.toInt() else 0xB0090C12.toInt(), if (xmas) 0xC0123A2A.toInt() else 0xC0141A26.toInt(), anim)
         ClientUi.fillRounded(g, x, y, ICON_BTN, ICON_BTN, ClientUi.RADIUS_BUTTON, ClientUi.alpha(bg, fadeIn))
         val border = if (anim > 0.01f) ClientUi.alpha(ClientUi.ACCENT_B, anim * fadeIn) else ClientUi.alpha(0x40FFFFFF, fadeIn)
         ClientUi.drawRoundedBorder(g, x, y, ICON_BTN, ICON_BTN, ClientUi.RADIUS_BUTTON, border)
+        SeasonalFx.drawSnowCap(g, x, y, ICON_BTN, tooltip.hashCode(), fadeIn)
 
         val size = 12
         val ix = x + (ICON_BTN - size) / 2
