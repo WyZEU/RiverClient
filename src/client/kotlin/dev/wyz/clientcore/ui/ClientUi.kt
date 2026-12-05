@@ -35,7 +35,7 @@ object ClientUi {
     /** River's dark surface, nudged toward the season's own night. */
     private fun seasonalDark(riverDark: Int, halloween: Int): Int = when {
         halloweenUi -> halloween
-        christmasUi -> mix(riverDark, 0xFF0B2A20.toInt(), 0.62f)
+        christmasUi -> mix(riverDark, 0xFF0A3423.toInt(), 0.8f)
         else -> riverDark
     }
 

@@ -506,7 +506,7 @@ object DevShot {
                 // River's aurora over the top, and the camera low, close and looking up a little.
                 dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.SkyEffectsModule>("sky_effects")?.startDemo()
                 cmd("tp @s 0 ${y + 2} -52 0 -15")
-                client.options.hideGui = true
+                hideHud(client)
             }
             "world-clean" -> {
                 client.setScreen(null)
@@ -566,7 +566,7 @@ object DevShot {
                 if (System.getProperty("river.devshot.cape") != null) {
                     dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.CapeModule>("cape")?.setWingSlot(System.getProperty("river.devshot.wing")?.toIntOrNull() ?: 0)
                     client.player?.setYRot(System.getProperty("river.devshot.yaw")?.toFloatOrNull() ?: 90f)
-                    client.options.hideGui = true
+                    hideHud(client)
                     client.tutorial.setStep(net.minecraft.client.tutorial.TutorialSteps.NONE)
                     if (recordSeconds != null) {
                         // A recorded cape: River's night sky behind it, the camera looking up a little,
@@ -730,6 +730,15 @@ object DevShot {
     private fun recording(spec: String) = recordSeconds != null && (spec.startsWith("world-lyrics") || spec.startsWith("world-sky") || spec == "world-timesweep" || spec == "title-slides" || spec.startsWith("world-booster-cape"))
     private const val SWEEP_FROM = 4000
     private const val SWEEP_TO = 18000
+
+    /** Hides the HUD (F1): an option up to 26.1, the HUD's own toggle from 26.2. */
+    private fun hideHud(client: Minecraft) {
+//? if >=26.2 {
+/*        if (!client.gui.hud.isHidden()) client.gui.hud.toggle()
+*///?} else {
+        client.options.hideGui = true
+//?}
+    }
 
     private fun startRecording(client: Minecraft, night: Boolean = false) {
         DevClock.fixedMs = System.currentTimeMillis()

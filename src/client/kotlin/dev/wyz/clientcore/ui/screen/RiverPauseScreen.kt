@@ -220,6 +220,7 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
         val x = maxOf(layout.padding, (columnWidth * 0.07f).toInt())
         val w = minOf(RiverMainMenu.BTN_W, columnWidth - x * 2)
         drawShade(g, ((x + w) * columnScale).toInt(), ease(elapsed / 260f))
+        dev.wyz.clientcore.ui.menu.SeasonalFx.drawPauseFx(g, width, height)
 //? if >=1.21.6 {
         g.pose().pushMatrix()
         g.pose().scale(columnScale, columnScale)

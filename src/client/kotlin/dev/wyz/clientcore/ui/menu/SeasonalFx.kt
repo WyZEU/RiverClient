@@ -230,6 +230,23 @@ object SeasonalFx {
         drawSnowfall(g, w, h, t)
     }
 
+    /**
+     * The pause menu's share of the season, drawn under its buttons: at Christmas the string
+     * of lights and a lighter snowfall than the title screen's, so the world behind still
+     * reads. Nothing in other seasons, which keep the pause menu as it is.
+     */
+    fun drawPauseFx(g: GuiGraphics, w: Int, h: Int) {
+        if (!christmas()) return
+        ensureTextures()
+        val t = (System.currentTimeMillis() % 3_600_000L) / 1000f
+        lightsTex?.let { tex ->
+            val stripH = (h * 0.11f).roundToInt().coerceAtLeast(14)
+            val a = (255 * (0.78f + 0.22f * sin(t * 0.9f))).roundToInt().coerceIn(0, 255)
+            drawStrip(g, tex, w, -(stripH / 6), stripH, LIGHTS_W, LIGHTS_H, 0f, (a shl 24) or 0xFFFFFF)
+        }
+        drawSnowfall(g, w, h, t, count = 55)
+    }
+
     /*
       Falling snow. Drawn as small squares rather than from the sprite sheet: a flake has to
       be two or three pixels across to sit right behind the menu, and scaling a 16 px sprite
@@ -247,8 +264,8 @@ object SeasonalFx {
         return ((x xor (x shr 16)) and 0x7FFFFFFF) / 2147483647f
     }
 
-    private fun drawSnowfall(g: GuiGraphics, w: Int, h: Int, t: Float) {
-        for (i in 0 until SNOW_COUNT) {
+    private fun drawSnowfall(g: GuiGraphics, w: Int, h: Int, t: Float, count: Int = SNOW_COUNT) {
+        for (i in 0 until count) {
             // Depth: the near flakes are bigger, brighter and fall faster.
             val depth = rand(i, 1)
             val px = (1 + (depth * 2.6f).toInt()).coerceAtMost(3)
