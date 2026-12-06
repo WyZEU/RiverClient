@@ -394,39 +394,53 @@ object ClientUi {
             if (anim > 0.01f) RiverShapes.shadow(g, x, y, trackW, trackH, trackH / 2, alpha(ACCENT_A, 0.35f * anim), 6f)
             RiverShapes.fill(g, x, y, trackW, trackH, trackH / 2, trackTint)
             RiverShapes.outline(g, x, y, trackW, trackH, trackH / 2, alpha(LIFT, 0.08f))
+            candyTrack(g, x, y, trackW, trackH, anim)
             val kx = x + pad + (trackW - knobSize - pad * 2) * anim
             RiverShapes.shadow(g, kx.roundToInt(), knobY, knobSize, knobSize, knobSize / 2, 0x66000000, 3f)
             RiverShapes.circle(g, kx, knobY.toFloat(), knobSize.toFloat(), 0xFFF5F7FB.toInt())
         } else if (track != null && knob != null) {
 //? if >=1.21.6 {
             g.riverBlit(track, x, y, 0f, 0f, trackW, trackH, 136, 56, 136, 56, trackTint)
+            candyTrack(g, x, y, trackW, trackH, anim)
             g.riverBlit(knob, knobX, knobY, 0f, 0f, knobSize, knobSize, 48, 48, 48, 48, 0xFFFFFFFF.toInt())
 //?} else {
 /*            g.riverBlit(track, x, y, 0f, 0f, trackW, trackH, 136, 56, 136, 56, trackTint)
+            candyTrack(g, x, y, trackW, trackH, anim)
             g.riverBlit(knob, knobX, knobY, 0f, 0f, knobSize, knobSize, 48, 48, 48, 48, 0xFFFFFFFF.toInt())
 *///?}
         } else {
             fillRounded(g, x, y, trackW, trackH, trackH / 2, trackTint)
+            candyTrack(g, x, y, trackW, trackH, anim)
             fillRounded(g, knobX, knobY, knobSize, knobSize, knobSize / 2, 0xFFF5F7FB.toInt())
         }
-        // At Christmas a switch that is on is a candy cane: pale stripes across the red, on the
-        // straight part between the rounded end and the knob.
-        if (christmasUi && anim > 0.01f) candyStripes(g, x + trackH / 2, y, knobX - 1, y + trackH, 0.3f * anim)
     }
 
-    /** Diagonal pale stripes over [x0, x1) x [y0, y1), whole pixels, like a candy cane. */
-    private fun candyStripes(g: GuiGraphics, x0: Int, y0: Int, x1: Int, y1: Int, strength: Float) {
-        if (x1 - x0 < 2) return
+    /**
+     * At Christmas a switch that is on is a candy cane: pale stripes over the whole red track,
+     * rounded ends included, drawn before the knob so the knob sits on top.
+     */
+    private fun candyTrack(g: GuiGraphics, x: Int, y: Int, trackW: Int, trackH: Int, anim: Float) {
+        if (christmasUi && anim > 0.01f) candyStripes(g, x, y, trackW, trackH, 0.34f * anim)
+    }
+
+    /** Diagonal pale stripes over a pill [w] x [h] at x, y, whole pixels, clipped to its rounded ends. */
+    private fun candyStripes(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, strength: Float) {
         val color = alpha(0xFFFFFFFF.toInt(), strength)
         val period = 6
         val stripe = 3
-        for (yy in y0 until y1) {
+        val r = h / 2f
+        for (row in 0 until h) {
+            // How far the rounded end cuts into this row.
+            val dy = row + 0.5f - r
+            val inset = Math.ceil((r - kotlin.math.sqrt(max(0f, r * r - dy * dy))).toDouble()).toInt()
+            val x0 = x + inset
+            val x1 = x + w - inset
             // Leaning like "/": each row starts its stripes one pixel further right.
-            var sx = x0 - Math.floorMod(x0 + (y1 - yy), period)
+            var sx = x0 - Math.floorMod(x0 + (h - row), period)
             while (sx < x1) {
                 val a = max(sx, x0)
                 val b = min(sx + stripe, x1)
-                if (b > a) g.fill(a, yy, b, yy + 1, color)
+                if (b > a) g.fill(a, y + row, b, y + row + 1, color)
                 sx += period
             }
         }
