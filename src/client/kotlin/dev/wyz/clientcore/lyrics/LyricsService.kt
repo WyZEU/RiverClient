@@ -72,10 +72,14 @@ object LyricsService {
         readCache(key)?.let { return it }
         return try {
             val (song, singer) = tidySong(title, artist)
+            // "A, B" or "A & B": the sites often know the song by its first artist only.
+            val singers = listOf(singer, firstArtist(singer)).distinct()
             // Word-timed lyrics from NetEase or KuGou when they have the song, otherwise line-timed ones from LRCLIB.
-            val timed = runCatching { NetEaseLyrics.find(song, singer, durationSec) }.getOrNull()
-                ?: runCatching { KuGouLyrics.find(song, singer, durationSec) }.getOrNull()
-            val lines = timed ?: fetchSynced(song, singer, album, durationSec)?.let { LrcParser.parse(it) }.orEmpty()
+            val timed = singers.firstNotNullOfOrNull { s ->
+                runCatching { NetEaseLyrics.find(song, s, durationSec) }.getOrNull()
+                    ?: runCatching { KuGouLyrics.find(song, s, durationSec) }.getOrNull()
+            }
+            val lines = timed ?: fetchSynced(song, singers, album, durationSec)?.let { LrcParser.parse(it) }.orEmpty()
             if (lines.none { it.text.isNotBlank() }) {
                 writeCache(key, null)
                 Entry(LyricsState.Missing, System.currentTimeMillis() + MISSING_RETRY_MS)
@@ -91,25 +95,40 @@ object LyricsService {
     // ------------------------------------------------------------------ network
 
     /** The synced lyrics text, or null when LRCLIB has none for this song. Throws when it cannot be reached. */
-    private fun fetchSynced(title: String, artist: String, album: String, durationSec: Int): String? {
+    private fun fetchSynced(title: String, artists: List<String>, album: String, durationSec: Int): String? {
         if (album.isNotBlank() && durationSec > 0) {
             val exact = getJson(
-                API + "get?track_name=${enc(title)}&artist_name=${enc(artist)}" +
+                API + "get?track_name=${enc(title)}&artist_name=${enc(artists.first())}" +
                     "&album_name=${enc(album)}&duration=$durationSec"
             )
             synced(exact)?.takeIf { plausible(it, durationSec) }?.let { return it }
         }
         // Titles carry things lyrics sites leave out: "- Remastered 2011", "(feat. X)".
-        val search = getJson(API + "search?track_name=${enc(cleanTitle(title))}&artist_name=${enc(artist)}")
+        val song = cleanTitle(title)
+        for (artist in artists) {
+            pick(getJson(API + "search?track_name=${enc(song)}&artist_name=${enc(artist)}"), durationSec)?.let { return it }
+        }
+        // Last, a plain text search, trusted only when the length matches closely.
+        if (durationSec <= 0) return null
+        return pick(getJson(API + "search?q=${enc(song + " " + artists.last())}"), durationSec, tolerance = 2)
+    }
+
+    /** The best search result: real synced lyrics whose song length is close to this one. */
+    private fun pick(search: JsonElement?, durationSec: Int, tolerance: Int = 4): String? {
         val results = (search as? JsonArray)?.mapNotNull { it as? JsonObject }
             ?.filter { plausible(synced(it), durationSec) }.orEmpty()
         val best = if (durationSec > 0) {
-            results.filter { abs(durationOf(it) - durationSec) <= 4 }.minByOrNull { abs(durationOf(it) - durationSec) }
+            results.filter { abs(durationOf(it) - durationSec) <= tolerance }.minByOrNull { abs(durationOf(it) - durationSec) }
         } else {
             results.firstOrNull()
         }
         return synced(best)
     }
+
+    /** "A, B", "A & B", "A x B", "A feat. B" to "A". */
+    fun firstArtist(artist: String): String =
+        artist.split(Regex("\\s*(,|;|/|&|\\s+x\\s+|\\s+and\\s+|\\s+feat\\.?\\s+|\\s+ft\\.?\\s+|\\s+with\\s+)\\s*", RegexOption.IGNORE_CASE))
+            .firstOrNull { it.isNotBlank() }?.trim() ?: artist.trim()
 
     /**
      * Anyone can upload to LRCLIB, and the odd entry is a test ("probe") or lyrics for a different

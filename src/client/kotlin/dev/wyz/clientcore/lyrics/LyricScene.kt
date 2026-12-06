@@ -3,8 +3,11 @@ package dev.wyz.clientcore.lyrics
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.locale.Language
 import net.minecraft.network.chat.Component
+import net.minecraft.world.level.ClipContext
+import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 import kotlin.math.asin
@@ -38,7 +41,9 @@ class LyricScene {
         val follow: Boolean,
         val face: Int,
         /** World size of one font pixel, before Wide's sideways stretch. */
-        val unit: Float
+        val unit: Float,
+        /** Stuck flat on the walls and floors around you rather than floating in the air. */
+        val walls: Boolean = false
     )
 
     /** One word (or line) in the world, with the wall-clock time each word is sung and held until. */
@@ -51,7 +56,9 @@ class LyricScene {
         val yaw: Float, val pitch: Float, val roll: Float,
         val fit: Float,
         val halfWidth: Double, val halfHeight: Double,
-        val driftSeed: Float
+        val driftSeed: Float,
+        /** Lying on a block face: it stays where it is (no Follow, no floating). */
+        val onWall: Boolean = false
     ) {
         var fadeAt = Long.MAX_VALUE
         internal val layouts = arrayOfNulls<TextLayout>(LyricFonts.NAMES.size)
@@ -183,7 +190,7 @@ class LyricScene {
     fun worldPos(piece: Piece, follow: Boolean): Vec3 {
         val base = Vec3(piece.x, piece.y, piece.z)
         val f = followPos
-        return if (follow && f != null) base.add(f.subtract(piece.anchor)) else base
+        return if (follow && f != null && !piece.onWall) base.add(f.subtract(piece.anchor)) else base
     }
 
     // ------------------------------------------------------------------ a new line
@@ -232,7 +239,9 @@ class LyricScene {
         when {
             config.lines -> {
                 val target = if (config.center) centerPos(eye, pitch, yaw, config) else scatter(client, eye, pitch, yaw, words, 0, times[0], 4000L, config, lineBase = true)
-                addPiece(words, times, ends, inFront(client, eye, target), eye, yaw, tilt = !config.center, config = config, fitLimit = 1f)
+                val wall = if (config.walls) wallHit(client, eye, target.subtract(eye).normalize(), wallRange(config)) else null
+                if (wall != null) addPiece(words, times, ends, wall.pos, eye, yaw, tilt = false, config = config, fitLimit = 1f, wall = wall)
+                else addPiece(words, times, ends, inFront(client, eye, target), eye, yaw, tilt = !config.center, config = config, fitLimit = 1f)
             }
             !config.center -> {
                 // Words scattered round the crosshair: each waits until it is sung (see frame).
@@ -252,15 +261,19 @@ class LyricScene {
                 val space = measured.getValue(" ")[config.face * 2].width.toFloat()
                 val widths = words.map { measured.getValue(it)[config.face * 2].width.toFloat() }
                 val total = widths.sum() + space * (words.size - 1)
-                val center = inFront(client, eye, centerPos(eye, pitch, yaw, config))
-                val right = Vec3.directionFromRotation(0f, yaw + 90f)
+                val ahead = centerPos(eye, pitch, yaw, config)
+                // On a wall the row runs along the wall, each word lying on it.
+                val wall = if (config.walls) wallHit(client, eye, ahead.subtract(eye).normalize(), wallRange(config)) else null
+                val center = wall?.pos ?: inFront(client, eye, ahead)
+                val right = if (wall != null) wallAxes(wall.normal, yaw).first else Vec3.directionFromRotation(0f, yaw + 90f)
                 var unit = config.unit * stretch
                 val fit = min(1.0, 2.0 * center.distanceTo(eye) * tan(Math.toRadians(horizontalFov(client) * 0.38)) / max(total * unit.toDouble(), 0.001)).toFloat()
                 unit *= fit
                 var x = -total / 2f
                 for (i in words.indices) {
                     val pos = center.add(right.scale(((x + widths[i] / 2f) * unit).toDouble()))
-                    addPiece(arrayOf(words[i]), longArrayOf(times[i]), longArrayOf(ends[i]), pos, eye, yaw, tilt = false, config = config, fitLimit = fit)
+                    val onWall = wall?.let { Wall(pos, it.normal) }
+                    addPiece(arrayOf(words[i]), longArrayOf(times[i]), longArrayOf(ends[i]), pos, eye, yaw, tilt = false, config = config, fitLimit = fit, wall = onWall, square = true)
                     x += widths[i] + space
                 }
             }
@@ -285,6 +298,11 @@ class LyricScene {
                 if (now < p.sungAt - 60) continue
                 it.remove()
                 if (now > p.fadeAt) continue
+                val wall = if (config.walls) scatterOnWall(client, eye, pitch, yaw, p.word, p.index, p.sungAt, p.fadeAt - p.sungAt, config) else null
+                if (wall != null) {
+                    addPiece(arrayOf(p.word), longArrayOf(p.sungAt), longArrayOf(p.heldUntil), wall.pos, eye, yaw, tilt = false, config = config, fitLimit = 1f, wall = wall).fadeAt = p.fadeAt
+                    continue
+                }
                 val target = scatter(client, eye, pitch, yaw, arrayOf(p.word), p.index, p.sungAt, p.fadeAt - p.sungAt, config, lineBase = false)
                 val placed = inFront(client, eye, target)
                 // Pulled in front of a wall: shrink it so it looks the size it would have been.
@@ -312,8 +330,11 @@ class LyricScene {
 
     // ------------------------------------------------------------------ placing
 
-    private fun addPiece(words: Array<String>, times: LongArray, ends: LongArray, pos: Vec3, eye: Vec3, camYaw: Float, tilt: Boolean, config: Config, fitLimit: Float): Piece {
+    private fun addPiece(words: Array<String>, times: LongArray, ends: LongArray, at: Vec3, eye: Vec3, camYaw: Float, tilt: Boolean, config: Config, fitLimit: Float,
+                         wall: Wall? = null, square: Boolean = false): Piece {
         val client = Minecraft.getInstance()
+        // On a wall: lifted a hair off the face, more the further away, so it never sinks into it.
+        val pos = wall?.let { at.add(normalOf(it.normal).scale(0.02 + at.distanceTo(eye) * 0.0015)) } ?: at
         val dist = pos.distanceTo(eye)
         val width = textWidth(client, words, config.face) * config.unit * LyricFonts.stretch(config.face).toDouble()
         val fit = min(fitLimit.toDouble(), 2.0 * dist * tan(Math.toRadians(horizontalFov(client) * 0.38)) / max(width, 0.001)).toFloat()
@@ -323,7 +344,12 @@ class LyricScene {
         val yaw: Float
         val pitch: Float
         val roll: Float
-        if (tilt) {
+        if (wall != null) {
+            // Flat on the face, reading upright from where you stand; a lone word a little off square.
+            yaw = when (wall.normal) { Direction.UP, Direction.DOWN -> camYaw; else -> yawOf(normalOf(wall.normal).scale(-1.0)) }
+            pitch = when (wall.normal) { Direction.UP -> 90f; Direction.DOWN -> -90f; else -> 0f }
+            roll = if (words.size > 1 || square) 0f else (rng.nextFloat() - 0.5f) * 12f
+        } else if (tilt) {
             // Turned to face you; a single word is also knocked a little off square so it does not
             // look pasted on. A whole line stays square, or its far end smears away from you.
             val k = if (words.size > 1) 0f else 1f
@@ -337,9 +363,88 @@ class LyricScene {
             roll = 0f
         }
         val anchor = followPos ?: client.player?.position() ?: eye
-        val piece = Piece(words, times, ends, pos.x, pos.y, pos.z, anchor, yaw, pitch, roll, fit, halfWidth, halfHeight, rng.nextFloat() * 100f)
+        val piece = Piece(words, times, ends, pos.x, pos.y, pos.z, anchor, yaw, pitch, roll, fit, halfWidth, halfHeight, rng.nextFloat() * 100f, onWall = wall != null)
         pieces += piece
         return piece
+    }
+
+    // ------------------------------------------------------------------ on walls
+
+    /** A spot on a block face, and the way that face points. */
+    private class Wall(val pos: Vec3, val normal: Direction)
+
+    /** How far away a wall can be and still get the words: twice Farthest, 12 to 32 blocks. */
+    private fun wallRange(config: Config): Double = (config.far * 2.0).coerceIn(12.0, 32.0)
+
+    private fun normalOf(d: Direction) = Vec3(d.stepX.toDouble(), d.stepY.toDouble(), d.stepZ.toDouble())
+
+    /** The first solid block face along [dir], or null when there is none in range (or it is right against you). */
+    private fun wallHit(client: Minecraft, eye: Vec3, dir: Vec3, range: Double): Wall? {
+        val level = client.level ?: return null
+        val player = client.player ?: return null
+        val hit = level.clip(ClipContext(eye, eye.add(dir.scale(range)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player))
+        if (hit.type != HitResult.Type.BLOCK || hit.location.distanceTo(eye) < 0.8) return null
+        return Wall(hit.location, hit.direction)
+    }
+
+    /** Across and up on a face, as the words are laid out on it: up the wall, or away from you on a floor. */
+    private fun wallAxes(normal: Direction, camYaw: Float): Pair<Vec3, Vec3> = when (normal) {
+        Direction.UP -> Pair(Vec3.directionFromRotation(0f, camYaw + 90f), Vec3.directionFromRotation(0f, camYaw))
+        Direction.DOWN -> Pair(Vec3.directionFromRotation(0f, camYaw + 90f), Vec3.directionFromRotation(0f, camYaw).scale(-1.0))
+        else -> Pair(Vec3.directionFromRotation(0f, yawOf(normalOf(normal).scale(-1.0)) + 90f), Vec3(0.0, 1.0, 0.0))
+    }
+
+    /** 0 to 1: how much of a word this wide and tall would lie on the face rather than hang off its edge. */
+    private fun coverage(client: Minecraft, wall: Wall, halfW: Double, halfH: Double, camYaw: Float): Double {
+        val level = client.level ?: return 0.0
+        val n = normalOf(wall.normal)
+        val (right, up) = wallAxes(wall.normal, camYaw)
+        var on = 0
+        for (dx in doubleArrayOf(-halfW, 0.0, halfW)) for (dy in doubleArrayOf(-halfH, halfH)) {
+            val q = wall.pos.add(right.scale(dx)).add(up.scale(dy))
+            val behind = q.subtract(n.scale(0.05))
+            val front = q.add(n.scale(0.05))
+            val b = BlockPos.containing(behind.x, behind.y, behind.z)
+            val f = BlockPos.containing(front.x, front.y, front.z)
+            if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty && level.getBlockState(f).getCollisionShape(level, f).isEmpty) on++
+        }
+        return on / 6.0
+    }
+
+    /**
+     * Like [scatter], but each of the tries is a spot on a wall or floor in that direction: kept
+     * where the word stays clear of the others, near its column and whole on the surface. Null
+     * when no direction meets a wall in range, so the word floats as usual.
+     */
+    private fun scatterOnWall(client: Minecraft, eye: Vec3, pitch: Float, yaw: Float, word: String, index: Int, sungAt: Long, life: Long, config: Config): Wall? {
+        val hFov = horizontalFov(client)
+        val vFov = client.options.fov().get().toDouble()
+        val spanH = min(hFov * 0.21, 18.0)
+        val spanV = min(vFov * 0.17, 10.0)
+        val baseH = -spanH + (index % 4) * (2 * spanH / 3)
+        val baseV = (if (index % 2 == 0) 0.5 else -0.3) * spanV
+        val range = wallRange(config)
+        val width = textWidth(client, arrayOf(word), config.face) * config.unit * LyricFonts.stretch(config.face).toDouble()
+        var best: Wall? = null
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (i in 0 until 28) {
+            val spread = 3.0 + i * 0.6
+            val dh = (baseH + rng.nextGaussian() * spread).coerceIn(-spanH * 1.25, spanH * 1.25)
+            val dv = (baseV + rng.nextGaussian() * spread * 0.6).coerceIn(-spanV * 1.25, spanV * 1.25)
+            val wall = wallHit(client, eye, Vec3.directionFromRotation((pitch + dv).toFloat(), (yaw + dh).toFloat()), range) ?: continue
+            val dist = wall.pos.distanceTo(eye)
+            val fit = min(1.0, 2.0 * dist * tan(Math.toRadians(hFov * 0.38)) / max(width, 0.001))
+            val halfW = Math.toDegrees(atan(width * fit / (2.0 * dist))) + 2.0
+            val halfH = Math.toDegrees(atan(GLYPH_HEIGHT * config.unit * fit / (2.0 * dist))) + 2.0
+            val gap = nearestGap(eye, wall.pos, halfW, halfH, sungAt, sungAt + life, config.follow)
+            val whole = coverage(client, wall, width * fit / 2.0, GLYPH_HEIGHT * config.unit * fit / 2.0, yaw)
+            val score = min(gap, 6.0) * 10.0 - hypot(dh - baseH, dv - baseV) * 0.3 + whole * 25.0
+            if (score > bestScore) {
+                bestScore = score
+                best = wall
+            }
+        }
+        return best
     }
 
     /**

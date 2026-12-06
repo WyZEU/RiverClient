@@ -301,11 +301,20 @@ object DevShot {
             )
             //?}
             // A made-up song's lyrics hanging in the world, with no player or network needed.
-            "world-lyrics", "world-lyrics-lines", "world-lyrics-screen" -> {
+            "world-lyrics", "world-lyrics-lines", "world-lyrics-screen", "world-lyrics-walls" -> {
                 client.setScreen(null)
+                if (name == "world-lyrics-walls") {
+                    // A wall ahead and the ground below, for lyrics placed On walls.
+                    // Looking at it from the side, so it shows the words lie on the wall.
+                    client.player?.setYRot(System.getProperty("river.devshot.wallYaw")?.toFloatOrNull() ?: 40f)
+                    client.player?.setXRot(10f)
+                    client.player?.connection?.sendCommand("fill ~-16 ~-1 ~2 ~16 ~-1 ~6 minecraft:smooth_stone")
+                    client.player?.connection?.sendCommand("fill ~-16 ~ ~6 ~16 ~7 ~6 minecraft:stone_bricks")
+                }
                 if (recordSeconds != null) startRecording(client)
                 dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.LyricsModule>("lyrics")
-                    ?.startDemo(lines = name == "world-lyrics-lines", screen = name == "world-lyrics-screen", song = System.getProperty("river.devshot.song"))
+                    ?.startDemo(lines = name == "world-lyrics-lines", screen = name == "world-lyrics-screen", song = System.getProperty("river.devshot.song"),
+                        walls = name == "world-lyrics-walls")
             }
             // The aurora and shooting stars forced on, with the view tilted up toward them.
             "world-jam" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverMusicJamScreen(null))
