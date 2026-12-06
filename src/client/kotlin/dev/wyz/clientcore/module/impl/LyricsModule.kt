@@ -57,6 +57,7 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
         const val BASE_UNIT = 0.05f
         val SHOW = listOf("Words", "Lines")
         val LAYOUTS = listOf("Scatter", "Center")
+        val PLACES = listOf("In the air", "On walls")
     }
 
     /** The words in the world; LyricsWorldRenderer draws them. */
@@ -97,6 +98,7 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
     private fun near() = scalar("ly_near", 4).coerceIn(2, 12)
     private fun far() = scalar("ly_far", 8).coerceIn(2, 16)
     fun follow() = flag("ly_follow", false)
+    private fun onWalls() = scalar("ly_place", 0).coerceIn(0, 1) == 1
     fun throughWalls(): Boolean = flag("ly_walls", false)
     fun flicker() = flag("ly_flicker", false)
     fun textColor() = scalar("ly_wcolor", 0xFFFFFF) and 0xFFFFFF
@@ -105,7 +107,7 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
     /** World size of one font pixel for the chosen size and font. */
     fun unit(): Float = BASE_UNIT * sizePercent() / 100f * LyricFonts.sizeFactor(face())
 
-    fun sceneConfig() = LyricScene.Config(lineMode(), centered(), uppercase(), near().toFloat(), far().toFloat(), follow(), face(), unit())
+    fun sceneConfig() = LyricScene.Config(lineMode(), centered(), uppercase(), near().toFloat(), far().toFloat(), follow(), face(), unit(), onWalls())
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Lyrics"))
@@ -139,9 +141,11 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
             list.add(BoolSetting("Flicker", { flicker() }, { setFlag("ly_flicker", it) }))
 
             list.add(SectionSetting("Lyric placement"))
+            list.add(ChoiceSetting("Place", PLACES, { PLACES[if (onWalls()) 1 else 0] }, { setScalar("ly_place", PLACES.indexOf(it).coerceAtLeast(0)) })
+                .hint("Floats when no block is in range."))
             list.add(IntSetting("Closest", 2, 12, { near() }, { setScalar("ly_near", it); if (far() < it) setScalar("ly_far", it) }, " blocks"))
             list.add(IntSetting("Farthest", 2, 16, { far() }, { setScalar("ly_far", it); if (near() > it) setScalar("ly_near", it) }, " blocks"))
-            list.add(BoolSetting("Follow you", { follow() }, { setFlag("ly_follow", it) }))
+            if (!onWalls()) list.add(BoolSetting("Follow you", { follow() }, { setFlag("ly_follow", it) }))
             list.add(BoolSetting("Through walls", { throughWalls() }, { setFlag("ly_walls", it) }))
         }
 
@@ -212,8 +216,9 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
     // ------------------------------------------------------------------ dev screenshots
 
     /** Starts a made-up song with its lyrics, for the hidden screenshot runs. Never used in a normal game. */
-    fun startDemo(lines: Boolean = false, screen: Boolean = false, song: String? = null) {
+    fun startDemo(lines: Boolean = false, screen: Boolean = false, song: String? = null, walls: Boolean = false) {
         setScalar("ly_show", if (lines) 1 else 0)
+        setScalar("ly_place", if (walls) 1 else 0)
         setFlag("ly_in_bar", screen)
         setFlag("ly_screen", false)
         scene.clear()

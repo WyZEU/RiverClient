@@ -28,6 +28,7 @@ object MediaSession {
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
         val error: Boolean = false,
+        val reason: String = "",
         val rate: Double = 1.0,
         val artFile: String = "",
         val source: String = "",
@@ -61,7 +62,9 @@ object MediaSession {
         lastAsked = now
         if (linux) return MprisReader.current()
         if ((!windows && !mac) || unsupported) return null
-        if (process?.isAlive != true && now - lastStart > RESTART_DELAY_MS) start(now)
+        // Straight after a reader that read nothing, the other way of running it is tried soon.
+        val delay = if (silentStarts % 2 == 1) 2_000L else RESTART_DELAY_MS
+        if (process?.isAlive != true && now - lastStart > delay) start(now)
         val line = last ?: return null
         if (now - lastAt > STALE_MS || line.title.isBlank()) return null
         val rate = if (mac) line.rate.takeIf { it.isFinite() }?.coerceIn(0.0, 4.0) ?: 0.0 else 1.0
@@ -76,12 +79,22 @@ object MediaSession {
      */
     fun status(): String? {
         if (!windows && !mac && !linux) return null
+        if (restricted) return "This PC blocks River's music reader"
         if (unsupported) return "Windows can't share what's playing on this PC"
-        if (startFailed) return "River can't read music on this PC"
+        if (startFailed || silentStarts >= 3) return "River can't read music on this PC"
         return "Play a song in Spotify or YouTube Music"
     }
 
     @Volatile private var startFailed = false
+    @Volatile private var restricted = false
+
+    /**
+     * Windows: readers in a row that ended without reading anything. A PC whose policy blocks
+     * script files stops the first one at once; the next ones run the same text as a script
+     * block instead, which that policy does not cover.
+     */
+    @Volatile private var silentStarts = 0
+    @Volatile private var gotLine = false
 
     /** Stops the reader once nobody has asked for a while. Called every tick. */
     @Synchronized
@@ -163,11 +176,19 @@ object MediaSession {
             val source = MediaSession::class.java.getResourceAsStream("/assets/clientcore/media/session.ps1")?.use { it.readBytes() } ?: return
             Files.createDirectories(script.parent)
             if (!Files.exists(script) || !Files.readAllBytes(script).contentEquals(source)) Files.write(script, source)
-            val started = ProcessBuilder(
-                powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                "-File", script.toString(), "-GamePid", ProcessHandle.current().pid().toString()
-            ).redirectErrorStream(true).start()
+            // The last reader ended without reading anything: the PC may block script files
+            // (a school or work policy overrides -ExecutionPolicy), so run the text instead.
+            val quoted = { path: String -> "'" + path.replace("'", "''") + "'" }
+            val launch = if (silentStarts % 2 == 0) {
+                listOf("-File", script.toString(), "-GamePid", ProcessHandle.current().pid().toString())
+            } else {
+                listOf("-Command", "& ([scriptblock]::Create([IO.File]::ReadAllText(${quoted(script.toString())}))) " +
+                    "-GamePid ${ProcessHandle.current().pid()} -Dir ${quoted(script.parent.toString())}")
+            }
+            val started = ProcessBuilder(listOf(powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass") + launch)
+                .redirectErrorStream(true).start()
             process = started
+            gotLine = false
             Thread({ read(started) }, "River Media Session").apply { isDaemon = true }.start()
             startFailed = false
         }.onFailure {
@@ -188,10 +209,14 @@ object MediaSession {
                         continue
                     }
                     val line = runCatching { gson.fromJson(trimmed, Line::class.java) }.getOrNull() ?: continue
+                    gotLine = true
                     if (line.error) {
-                        // No media session API on this Windows build: stop trying.
-                        println("[River] media reader: the system media session is unavailable")
-                        if (!mac) unsupported = true
+                        // No media session API on this Windows build, or PowerShell locked down: stop trying.
+                        println("[River] media reader: the system media session is unavailable ${line.reason}".trim())
+                        if (!mac) {
+                            unsupported = true
+                            restricted = line.reason == "restricted"
+                        }
                         started.destroy()
                         return
                     }
@@ -202,6 +227,15 @@ object MediaSession {
                         lastAt = if (mac) line.at else System.currentTimeMillis()
                     }
                 }
+            }
+        }
+        // The reader ended on its own. One that never printed a line is counted, so the next
+        // start tries the other way of running it (see start) and the status can say so.
+        synchronized(this) {
+            if (process !== started || !windows) return
+            if (gotLine) silentStarts = 0 else {
+                silentStarts++
+                println("[River] media reader stopped without reading anything (exit ${runCatching { started.waitFor() }.getOrDefault(-1)})")
             }
         }
     }

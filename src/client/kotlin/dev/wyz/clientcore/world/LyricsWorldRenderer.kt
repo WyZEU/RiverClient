@@ -200,8 +200,9 @@ object LyricsWorldRenderer {
 
         val blur = look.blur * maxOf(1f - appear, fade)
         val pop = (1f - 0.6f * look.bounce * (1f - easeOutBack(appear, 2f))) * (1f - 0.15f * fade)
-        val rise = -0.4 * look.bounce * (1f - easeOutCubic(appear))
-        val drift = sin(now / 700.0 + piece.driftSeed) * 0.05 * look.bounce
+        // Words on a wall stay flat on it: no rising into place, no bobbing.
+        val rise = if (piece.onWall) 0.0 else -0.4 * look.bounce * (1f - easeOutCubic(appear))
+        val drift = if (piece.onWall) 0.0 else sin(now / 700.0 + piece.driftSeed) * 0.05 * look.bounce
 
         val pos = scene.worldPos(piece, look.follow)
         poseStack.pushPose()

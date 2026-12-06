@@ -3,9 +3,18 @@
 # session's last update so synced lyrics line up. Also runs media keys the game asks for
 # (a command.txt next to this script: next, prev or playpause). Exits on its own once the
 # game is gone.
-param([int]$GamePid)
+#
+# The game may also run this text as a script block instead of a file (when a PC's policy
+# blocks script files), so the folder for command.txt is passed as -Dir.
+param([int]$GamePid, [string]$Dir = $PSScriptRoot)
 $ErrorActionPreference = "Stop"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
+# A locked-down PC (Constrained Language Mode) can't reach the media session at all.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    Write-Output ("PowerShell is restricted on this PC: " + $ExecutionContext.SessionState.LanguageMode)
+    Write-Output '{"error":true,"reason":"restricted"}'
+    exit 0
+}
 try {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() |
@@ -14,21 +23,31 @@ try {
             $_.GetParameters().Count -eq 1 -and
             $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
         } | Select-Object -First 1
-    function Await($op, $t) {
+    function Await($op, $t, $ms = 1500) {
         $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op))
-        if (-not $task.Wait(3000)) { throw "timed out" }
+        if (-not $task.Wait($ms)) { throw "timed out" }
         $task.Result
     }
     $mgrT = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
-    $mgr = Await ($mgrT::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 } catch {
+    # No media session API on this Windows (older than 1809, or an N edition without the Media Feature Pack).
     Write-Output ("Could not open the media session: " + $_.Exception.Message)
     Write-Output '{"error":true}'
     exit 0
 }
+# The first time after a boot Windows can take a while to answer; a slow answer is not "unsupported".
+$mgr = $null
+for ($try = 0; $try -lt 4 -and -not $mgr; $try++) {
+    try { $mgr = Await ($mgrT::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]) 10000 }
+    catch { Write-Output ("Waiting for the media session: " + $_.Exception.Message) }
+}
+if (-not $mgr) { exit 0 }
 
-$commandFile = Join-Path $PSScriptRoot 'command.txt'
-$jamFile = Join-Path $PSScriptRoot 'jam-command.json'
+$commandFile = Join-Path $Dir 'command.txt'
+$jamFile = Join-Path $Dir 'jam-command.json'
+# The last song details read from each app, for when an app is slow to answer (a browser tab
+# that went to sleep): the song stays up rather than blinking out.
+$propsCache = @{}
 $lastTrack = ''
 $chosenApp = ''
 # For players that report no timeline: how long this song has been playing, as far as can be seen.
@@ -71,7 +90,13 @@ while ($true) {
         }
 
         if ($session) {
-            $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+            try {
+                $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+                $propsCache[$chosenApp] = $props
+            } catch {
+                $props = $propsCache[$chosenApp]
+                if (-not $props) { throw }
+            }
             $timeline = $session.GetTimelineProperties()
             $playing = $session.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'
             $now = [DateTimeOffset]::UtcNow
