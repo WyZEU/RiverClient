@@ -1,17 +1,12 @@
 {
-  "version": "0.3.3",
-  "title": "River Client 0.3.3",
-  "summary": "Hurt Cam, a Next profile key, server icons and a launcher pass.",
+  "version": "0.3.4",
+  "title": "River Client 0.3.4",
+  "summary": "The Christmas theme, lyrics on walls and nicer dropdowns.",
   "items": [
-    "Added: Hurt Cam, a new module.",
-    "Added: a key that switches to your next profile.",
-    "Added: the server's icon next to its address in the Server Address module.",
-    "Added: your own picture for the main menu.",
-    "Added: Corners, Blur and Accent colour in the launcher settings.",
-    "Added: wings now show in the cosmetics preview from the main menu.",
-    "Fixed the Discord status switch in the launcher. You can choose whether it shows the server and your name.",
-    "Fixed the world behind you going missing in the pause menu when you turn.",
-    "Fixed the Spotify module showing nothing when no song plays. It now says why.",
-    "Improved: the launcher no longer shows a progress strip along the bottom while a game is launching."
+    "Added: the Christmas theme, in the game and the launcher until 2 January. Snow on the buttons, lights, candy cane switches. Pick it in the settings.",
+    "Added: lyrics can sit on walls. Choose On walls in the Layout setting and the words lie flat on the blocks in front of you.",
+    "Improved: dropdowns in module settings open over the page instead of pushing everything down.",
+    "Fixed lyrics not working on some Windows PCs that block scripts, or when the music app starts slowly.",
+    "Fixed lyrics for songs with more than one artist."
   ]
 }
