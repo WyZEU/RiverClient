@@ -56,8 +56,7 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
         /** World size of one font pixel at 100%. */
         const val BASE_UNIT = 0.05f
         val SHOW = listOf("Words", "Lines")
-        val LAYOUTS = listOf("Scatter", "Center")
-        val PLACES = listOf("In the air", "On walls")
+        val LAYOUTS = listOf("Scatter", "Center", "On walls")
     }
 
     /** The words in the world; LyricsWorldRenderer draws them. */
@@ -86,7 +85,8 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
     fun inSpotifyBar() = flag("ly_in_bar", false) || flag("ly_screen", false)
     fun offsetMs() = scalar("ly_offset", 0).coerceIn(-3000, 3000)
     private fun lineMode() = scalar("ly_show", 0).coerceIn(0, 1) == 1
-    private fun centered() = scalar("ly_layout", 0).coerceIn(0, 1) == 1
+    private fun layout() = scalar("ly_layout", 0).coerceIn(0, LAYOUTS.size - 1)
+    private fun centered() = layout() == 1
     fun face() = scalar("ly_font", LyricFonts.WIDE).coerceIn(0, LyricFonts.NAMES.size - 1)
     private fun uppercase() = flag("ly_upper", false)
     private fun sizePercent() = scalar("ly_size", 100).coerceIn(50, 250)
@@ -98,7 +98,7 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
     private fun near() = scalar("ly_near", 4).coerceIn(2, 12)
     private fun far() = scalar("ly_far", 8).coerceIn(2, 16)
     fun follow() = flag("ly_follow", false)
-    private fun onWalls() = scalar("ly_place", 0).coerceIn(0, 1) == 1
+    private fun onWalls() = layout() == 2
     fun throughWalls(): Boolean = flag("ly_walls", false)
     fun flicker() = flag("ly_flicker", false)
     fun textColor() = scalar("ly_wcolor", 0xFFFFFF) and 0xFFFFFF
@@ -123,7 +123,8 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
         if (showWorld()) {
             list.add(SectionSetting("Lyric text"))
             list.add(ChoiceSetting("Show", SHOW, { SHOW[if (lineMode()) 1 else 0] }, { setScalar("ly_show", SHOW.indexOf(it).coerceAtLeast(0)) }))
-            list.add(ChoiceSetting("Layout", LAYOUTS, { LAYOUTS[if (centered()) 1 else 0] }, { setScalar("ly_layout", LAYOUTS.indexOf(it).coerceAtLeast(0)) }))
+            list.add(ChoiceSetting("Layout", LAYOUTS, { LAYOUTS[layout()] }, { setScalar("ly_layout", LAYOUTS.indexOf(it).coerceAtLeast(0)) })
+                .hint("On walls floats the words when no block is in range."))
             list.add(ChoiceSetting("Font", LyricFonts.NAMES, { LyricFonts.NAMES[face()] }, { setScalar("ly_font", LyricFonts.NAMES.indexOf(it).coerceAtLeast(0)) }))
             list.add(BoolSetting("Uppercase", { uppercase() }, { setFlag("ly_upper", it) }))
             list.add(IntSetting("Lyric size", 50, 250, { sizePercent() }, { setScalar("ly_size", it) }, "%"))
@@ -141,8 +142,6 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
             list.add(BoolSetting("Flicker", { flicker() }, { setFlag("ly_flicker", it) }))
 
             list.add(SectionSetting("Lyric placement"))
-            list.add(ChoiceSetting("Place", PLACES, { PLACES[if (onWalls()) 1 else 0] }, { setScalar("ly_place", PLACES.indexOf(it).coerceAtLeast(0)) })
-                .hint("Floats when no block is in range."))
             list.add(IntSetting("Closest", 2, 12, { near() }, { setScalar("ly_near", it); if (far() < it) setScalar("ly_far", it) }, " blocks"))
             list.add(IntSetting("Farthest", 2, 16, { far() }, { setScalar("ly_far", it); if (near() > it) setScalar("ly_near", it) }, " blocks"))
             if (!onWalls()) list.add(BoolSetting("Follow you", { follow() }, { setFlag("ly_follow", it) }))
@@ -218,7 +217,7 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
     /** Starts a made-up song with its lyrics, for the hidden screenshot runs. Never used in a normal game. */
     fun startDemo(lines: Boolean = false, screen: Boolean = false, song: String? = null, walls: Boolean = false) {
         setScalar("ly_show", if (lines) 1 else 0)
-        setScalar("ly_place", if (walls) 1 else 0)
+        setScalar("ly_layout", if (walls) 2 else 0)
         setFlag("ly_in_bar", screen)
         setFlag("ly_screen", false)
         scene.clear()

@@ -21,6 +21,7 @@ import net.minecraft.client.gui.GuiGraphics
 *///?} else {
 import org.lwjgl.glfw.GLFW
 //?}
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -41,6 +42,19 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
     private var openChoiceLabel: String? = null
     private var activeSlider: ((Double) -> Unit)? = null
 
+    // The open dropdown, filled in while the rows draw and painted on top afterwards.
+    private var popSetting: ChoiceSetting? = null
+    private var popBoxX = 0
+    private var popBoxY = 0
+    private var popBoxW = 0
+    // Where the popup sat last frame, so rows under it do not light up.
+    private var popX1 = 0
+    private var popY1 = 0
+    private var popX2 = 0
+    private var popY2 = 0
+    private val popHits = ArrayList<Hit>()
+    private var devOpened = false
+
     private class Hit(val x1: Int, val y1: Int, val x2: Int, val y2: Int, val onClick: (Double, Double) -> Unit)
 
     private val hits = ArrayList<Hit>()
@@ -60,11 +74,22 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
         activeSlider = null
     }
 
-    fun render(g: GuiGraphics, font: Font, x: Int, y: Int, w: Int, h: Int, mouseX: Int, mouseY: Int) {
+    fun render(g: GuiGraphics, font: Font, x: Int, y: Int, w: Int, h: Int, mouseXRaw: Int, mouseYRaw: Int) {
         hits.clear()
         sliderHits.clear()
+        popHits.clear()
+        popSetting = null
         viewHeight = h
+        // Hidden screenshot runs open one dropdown by name; never set in a normal game.
+        if (!devOpened) {
+            devOpened = true
+            System.getProperty("river.devshot.openChoice")?.let { openChoiceLabel = it }
+        }
         val settings = settingsProvider()
+        // Rows under the open popup ignore the pointer.
+        val underPopup = openChoiceLabel != null && mouseXRaw in popX1..popX2 && mouseYRaw in popY1..popY2
+        val mouseX = if (underPopup) -10000 else mouseXRaw
+        val mouseY = if (underPopup) -10000 else mouseYRaw
 
         val maxScroll = (contentHeight - h).coerceAtLeast(0)
         if (scroll > maxScroll) scroll = maxScroll
@@ -87,6 +112,62 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
             val maxScroll = (contentHeight - h).coerceAtLeast(1)
             val thumbY = y + ((h - thumbH) * scroll / maxScroll)
             g.fill(x + w - 5, thumbY, x + w - 3, thumbY + thumbH, ClientUi.alpha(ClientUi.MUTED, 0.5f))
+        }
+        drawPopup(g, font, x, y, h, mouseXRaw, mouseYRaw)
+    }
+
+    private fun drawPopup(g: GuiGraphics, font: Font, panelX: Int, panelY: Int, panelH: Int, mouseX: Int, mouseY: Int) {
+        val setting = popSetting
+        if (setting == null) {
+            // Closed (or scrolled out): let the reveal rewind for the next open.
+            ClientUi.animate("choice:pop", 0f, 40f)
+            popX2 = -1
+            popY2 = -1
+            popX1 = 0
+            popY1 = 0
+            return
+        }
+        val rowH = 18
+        val options = setting.options
+        var widest = 0
+        for (o in options) widest = max(widest, font.width(o))
+        val pw = max(popBoxW, widest + 30)
+        val ph = options.size * rowH + 6
+        val px = max(panelX + 4, popBoxX + popBoxW - pw)
+        // Below the box; above it when the bottom of the page would cut it off.
+        val below = popBoxY + 21
+        val up = below + ph > panelY + panelH - 2 && popBoxY - 3 - ph >= panelY
+        val py = if (up) popBoxY - 3 - ph else below
+        popX1 = px
+        popY1 = py
+        popX2 = px + pw
+        popY2 = py + ph
+
+        // A short wipe from the box edge. One float and one scissor; nothing is allocated.
+        val p = ClientUi.animate("choice:pop", 1f, 22f)
+        val t = 1f - (1f - p).let { it * it * it }
+        val shown = max(1, (ph * t).toInt())
+        val clipY0 = if (up) py + ph - shown else py
+        ClientUi.withScissor(g, px - 1, clipY0, px + pw + 1, clipY0 + shown) {
+            ClientUi.fillRounded(g, px, py, pw, ph, ClientUi.RADIUS_CARD, ClientUi.PANEL_ALT)
+            ClientUi.drawRoundedBorder(g, px, py, pw, ph, ClientUi.RADIUS_CARD, ClientUi.alpha(ClientUi.BORDER_STRONG, 0.55f))
+            val current = setting.get()
+            options.forEachIndexed { i, option ->
+                val oy = py + 3 + i * rowH
+                val selected = option == current
+                val hovered = mouseX in px..(px + pw) && mouseY in oy until (oy + rowH) && t >= 0.99f
+                if (selected) {
+                    ClientUi.fillRounded(g, px + 3, oy, pw - 6, rowH, ClientUi.RADIUS_CARD, ClientUi.over(ClientUi.alpha(ClientUi.ACCENT_A, 0.24f), ClientUi.PANEL_ALT))
+                } else if (hovered) {
+                    ClientUi.fillRounded(g, px + 3, oy, pw - 6, rowH, ClientUi.RADIUS_CARD, ClientUi.over(ClientUi.alpha(ClientUi.LIFT, 0.08f), ClientUi.PANEL_ALT))
+                }
+                g.drawString(font, trim(font, option, pw - 30), px + 9, oy + 5, if (selected || hovered) ClientUi.TEXT else ClientUi.MUTED, false)
+                if (selected) RiverIcons.draw(g, "check", px + pw - 18, oy + 5, 9, ClientUi.ACCENT_B)
+                popHits.add(Hit(px + 3, oy, px + pw - 3, oy + rowH) { _, _ ->
+                    setting.set(option)
+                    openChoiceLabel = null
+                })
+            }
         }
     }
 
@@ -138,23 +219,15 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
                 hits.add(Hit(boxX, y, boxX + boxW, y + 18) { _, _ ->
                     openChoiceLabel = if (open) null else setting.label
                 })
-                var used = 22
+                // The options are drawn after the list as a floating popup, so opening one
+                // never moves the rows below it.
                 if (open) {
-                    setting.options.forEach { option ->
-                        val oy = y + used
-                        val selected = option == setting.get()
-                        val optHover = mouseY in oy..(oy + 16) && mouseX in boxX..(boxX + boxW)
-                        ClientUi.drawListRow(g, boxX, oy, boxW, 16, if (optHover) 1f else 0f, selected)
-                        g.drawString(font, trim(font, option, boxW - 12), boxX + 6, oy + 4, if (selected) ClientUi.TEXT else ClientUi.MUTED, false)
-                        hits.add(Hit(boxX, oy, boxX + boxW, oy + 16) { _, _ ->
-                            setting.set(option)
-                            openChoiceLabel = null
-                        })
-                        used += 18
-                    }
-                    used += 2
+                    popSetting = setting
+                    popBoxX = boxX
+                    popBoxY = y
+                    popBoxW = boxW
                 }
-                used
+                22
             }
             is ColorSetting -> {
                 val hovered = mouseY in y..(y + 18) && mouseX in x..(x + w)
@@ -221,6 +294,12 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
             capturingKeybind = null
             capturingLabel = null
         }
+        if (openChoiceLabel != null) {
+            // The popup sits on top: an option picks, anything else just closes it.
+            val hit = popHits.firstOrNull { mx >= it.x1 && mx <= it.x2 && my >= it.y1 && my <= it.y2 }
+            if (hit != null) hit.onClick(mx, my) else openChoiceLabel = null
+            return true
+        }
         sliderHits.forEach { s ->
             if (mx >= s.x1 && mx <= s.x2 && my >= s.y1 && my <= s.y2) {
                 activeSlider = s.drag
@@ -251,13 +330,18 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
     }
 
     fun mouseScrolled(deltaY: Double): Boolean {
+        openChoiceLabel = null
         val maxScroll = (contentHeight - viewHeight).coerceAtLeast(0)
         scroll = (scroll - (deltaY * 18).roundToInt()).coerceIn(0, maxScroll)
         return true
     }
 
-    /** Returns true when the key press was consumed by keybind capture. */
+    /** Returns true when the key press was consumed by keybind capture or an open dropdown. */
     fun keyPressed(keyCode: Int): Boolean {
+        if (openChoiceLabel != null && keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            openChoiceLabel = null
+            return true
+        }
         val capture = capturingKeybind ?: return false
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             capture.set(-1)
