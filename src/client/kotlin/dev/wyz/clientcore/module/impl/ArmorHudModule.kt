@@ -67,9 +67,9 @@ class ArmorHudModule : Module("armor_hud", "Armor HUD", "Armor, held items and d
         list.add(BoolSetting("Show max durability", { mutableArmorHud().showMaxDurability }, { mutableArmorHud().showMaxDurability = it }))
         list.add(ChoiceSetting(
             "Number style",
-            listOf("Gold", "Durability"),
-            { if (mutableArmorHud().numberStyle == "gold") "Gold" else "Durability" },
-            { mutableArmorHud().numberStyle = if (it == "Gold") "gold" else "durability" }
+            listOf("Gold", "Durability", "Gradient"),
+            { when (mutableArmorHud().numberStyle) { "gold" -> "Gold"; "gradient" -> "Gradient"; else -> "Durability" } },
+            { mutableArmorHud().numberStyle = when (it) { "Gold" -> "gold"; "Gradient" -> "gradient"; else -> "durability" } }
         ))
         list.add(ChoiceSetting(
             "Number side",
@@ -256,6 +256,8 @@ class ArmorHudModule : Module("armor_hud", "Armor HUD", "Armor, held items and d
                     shownRatio <= warnRatio -> CRITICAL
                     else -> GOLD
                 }
+            } else if (ah.numberStyle == "gradient") {
+                gradientColor(shownRatio)
             } else {
                 when {
                     shownRatio >= 0.999f -> 0xFFFFFFFF.toInt()
@@ -271,6 +273,16 @@ class ArmorHudModule : Module("armor_hud", "Armor HUD", "Armor, held items and d
         if (warn && stack.isEmpty.not()) {
             graphics.drawString(font, "!", ax + size - 2, ay + 1, 0xFFFFD166.toInt(), false)
         }
+    }
+
+    /** Green when full, through yellow and orange, to red when nearly broken. */
+    private fun gradientColor(ratio: Float): Int {
+        val stops = intArrayOf(0xFFFF5555.toInt(), 0xFFFF9F43.toInt(), 0xFFFFE066.toInt(), 0xFF7CE38B.toInt())
+        val t = ratio.coerceIn(0f, 1f) * (stops.size - 1)
+        val i = t.toInt().coerceAtMost(stops.size - 2)
+        val f = t - i
+        fun ch(shift: Int) = (((stops[i] shr shift) and 0xFF) * (1f - f) + ((stops[i + 1] shr shift) and 0xFF) * f).toInt()
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     private fun ghostStack(slot: EquipmentSlot): ItemStack = when (slot) {
