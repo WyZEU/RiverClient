@@ -195,7 +195,10 @@ object LyricsWorldRenderer {
         if (now < start) return
         val appear = ((now - start) / LyricScene.APPEAR_MS.toFloat()).coerceIn(0f, 1f)
         val fade = if (now < piece.fadeAt) 0f else ((now - piece.fadeAt) / LyricScene.FADE_MS.toFloat()).coerceIn(0f, 1f)
-        val alpha = easeOutCubic(appear) * (1f - fade) * look.opacity
+        val pos = scene.worldPos(piece, look.follow)
+        // A word you walk into fades out before it can fill the screen.
+        val close = ((pos.distanceTo(cameraPos).toFloat() - 0.9f) / 0.9f).coerceIn(0f, 1f)
+        val alpha = easeOutCubic(appear) * (1f - fade) * look.opacity * close
         if (alpha < 0.02f) return
 
         val blur = look.blur * maxOf(1f - appear, fade)
@@ -204,7 +207,6 @@ object LyricsWorldRenderer {
         val rise = if (piece.onWall) 0.0 else -0.4 * look.bounce * (1f - easeOutCubic(appear))
         val drift = if (piece.onWall) 0.0 else sin(now / 700.0 + piece.driftSeed) * 0.05 * look.bounce
 
-        val pos = scene.worldPos(piece, look.follow)
         poseStack.pushPose()
         poseStack.translate((pos.x - cameraPos.x).toFloat(), (pos.y - cameraPos.y + rise + drift).toFloat(), (pos.z - cameraPos.z).toFloat())
 //? if >=26.3 {

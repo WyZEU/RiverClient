@@ -301,7 +301,7 @@ object DevShot {
             )
             //?}
             // A made-up song's lyrics hanging in the world, with no player or network needed.
-            "world-lyrics", "world-lyrics-lines", "world-lyrics-screen", "world-lyrics-walls" -> {
+            "world-lyrics", "world-lyrics-lines", "world-lyrics-screen", "world-lyrics-walls", "world-lyrics-walk" -> {
                 client.setScreen(null)
                 if (name == "world-lyrics-walls") {
                     // A wall ahead and the ground below, for lyrics placed On walls.
@@ -314,7 +314,7 @@ object DevShot {
                 if (recordSeconds != null) startRecording(client)
                 dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.LyricsModule>("lyrics")
                     ?.startDemo(lines = name == "world-lyrics-lines", screen = name == "world-lyrics-screen", song = System.getProperty("river.devshot.song"),
-                        walls = name == "world-lyrics-walls")
+                        walls = name == "world-lyrics-walls" || name == "world-lyrics-walk")
             }
             // The aurora and shooting stars forced on, with the view tilted up toward them.
             "world-jam" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverMusicJamScreen(null))
@@ -793,9 +793,13 @@ object DevShot {
                     ?.setTimeForDevShot((SWEEP_FROM + (SWEEP_TO - SWEEP_FROM) * eased).toInt())
             }
             client.player?.let {
-                val yaw = recYaw + recFrame * 1.5f / REC_FPS
-                it.yRot = yaw; it.yRotO = yaw
-                it.xRot = recPitch; it.xRotO = recPitch
+                if (spec == "world-lyrics-walk") {
+                    walkStep(client, it, recFrame)
+                } else {
+                    val yaw = recYaw + recFrame * 1.5f / REC_FPS
+                    it.yRot = yaw; it.yRotO = yaw
+                    it.xRot = recPitch; it.xRotO = recPitch
+                }
             }
             recDrawn = true
             return false
@@ -806,6 +810,118 @@ object DevShot {
         recFrame++
         recDrawn = false
         return false
+    }
+
+    private var walkYaw = Float.NaN
+    private var walkDx = 0
+    private var walkDz = 0
+    private var walkX = 0.0
+    private var walkY = 0.0
+    private var walkZ = 0.0
+    private var walkProfile = DoubleArray(0)
+    private var walkStartX = 0.0
+    private var walkStartZ = 0.0
+    private const val WALK_WAIT = 20
+
+    /**
+     * A walking recording: the player walks straight ahead over the ground at a steady pace.
+     * At the start it picks the compass direction with the longest run of ground that is
+     * not water and not too steep, and cuts a clear lane through the trees along it so the camera
+     * never clips a trunk. Positions are set directly because the world is frozen for the take.
+     */
+    private fun walkStep(client: Minecraft, p: net.minecraft.world.entity.player.Player, frame: Int) {
+        val level = client.level ?: return
+        val stride = 0.145
+        // Trunks and leaves count as passable: the lane is cut through them.
+        fun see(x: Int, y: Int, z: Int): Boolean {
+            val pos = net.minecraft.core.BlockPos(x, y, z)
+            val state = level.getBlockState(pos)
+            return state.getCollisionShape(level, pos).isEmpty || state.`is`(net.minecraft.tags.BlockTags.LEAVES) || state.`is`(net.minecraft.tags.BlockTags.LOGS)
+        }
+        fun ground(x: Double, z: Double, fromY: Double): Double? {
+            val bx = Math.floor(x).toInt(); val bz = Math.floor(z).toInt()
+            var y = Math.floor(fromY).toInt() + 2
+            val low = y - 6
+            while (y >= low) {
+                if (!level.getFluidState(net.minecraft.core.BlockPos(bx, y, bz)).isEmpty) return null
+                if (!see(bx, y, bz)) return y + 1.0
+                y--
+            }
+            return null
+        }
+        if (walkYaw.isNaN()) {
+            hideHud(client)
+            // Spectator: no collision and no server position checks, so the server never pulls the camera back.
+            client.player?.connection?.sendCommand("gamemode spectator")
+            // The spawn can be high above the trees: drop to the first solid ground below it.
+            run {
+                val bx = Math.floor(p.x).toInt(); val bz = Math.floor(p.z).toInt()
+                var y = Math.floor(p.y).toInt()
+                while (y > -60 && see(bx, y, bz)) y--
+                p.setPos(p.x, y + 1.0, p.z)
+            }
+            val dirs = arrayOf(intArrayOf(1, 0), intArrayOf(-1, 0), intArrayOf(0, 1), intArrayOf(0, -1))
+            var best = 0
+            var bestLen = -1
+            for ((i, d) in dirs.withIndex()) {
+                var y = p.y
+                var len = 0
+                for (step in 1..75) {
+                    val g = ground(p.x + d[0] * step, p.z + d[1] * step, y) ?: break
+                    if (Math.abs(g - y) > 1.05) break
+                    y = g
+                    len = step
+                }
+                if (len > bestLen) { bestLen = len; best = i }
+            }
+            walkDx = dirs[best][0]; walkDz = dirs[best][1]
+            walkYaw = Math.toDegrees(Math.atan2(-walkDx.toDouble(), walkDz.toDouble())).toFloat()
+            walkX = p.x; walkY = p.y; walkZ = p.z
+            walkStartX = p.x; walkStartZ = p.z
+            println("[river] devshot walk dir=($walkDx,$walkDz) run=$bestLen")
+            // Ground height every quarter block along the path, so the walk can glide over steps
+            // instead of snapping to whatever block is nearest.
+            val samples = DoubleArray(80 * 4 + 1)
+            var yy = p.y
+            for (k in samples.indices) {
+                val u = k / 4.0
+                val g = ground(p.x + walkDx * u, p.z + walkDz * u, yy)
+                if (g != null && Math.abs(g - yy) <= 1.05) yy = g
+                samples[k] = yy
+            }
+            walkProfile = samples
+            val x0 = Math.floor(p.x).toInt(); val z0 = Math.floor(p.z).toInt()
+            val y0 = Math.floor(p.y).toInt() - 1; val y1 = y0 + 16
+            val x1 = x0 + walkDx * 80; val z1 = z0 + walkDz * 80
+            // Trunks go from a narrow lane; leaves from a wider strip, so no cut tree leaves a canopy hanging.
+            for ((tag, half) in arrayOf(Pair("logs", 5), Pair("leaves", 8))) {
+                val (ax, bx) = if (walkDx != 0) Pair(x0, x1) else Pair(x0 - half, x0 + half)
+                val (az, bz) = if (walkDz != 0) Pair(z0, z1) else Pair(z0 - half, z0 + half)
+                client.player?.connection?.sendCommand("fill ${minOf(ax, bx)} $y0 ${minOf(az, bz)} ${maxOf(ax, bx)} $y1 ${maxOf(az, bz)} air replace #minecraft:$tag")
+            }
+        }
+        if (frame >= WALK_WAIT) {
+            val travelled = (frame - WALK_WAIT) * stride
+            walkX = walkStartX + walkDx * travelled
+            walkZ = walkStartZ + walkDz * travelled
+            // Smooth the height over about three blocks: a one-block step becomes a gentle slope.
+            val centre = (travelled * 4).toInt()
+            var sum = 0.0
+            var count = 0
+            for (k in centre - 6..centre + 6) {
+                sum += walkProfile[k.coerceIn(0, walkProfile.size - 1)]
+                count++
+            }
+            walkY = sum / count
+        }
+        val t = (frame - WALK_WAIT).coerceAtLeast(0)
+        // A slight bob and sway while walking: small enough to read as steps, not shaking.
+        val bob = Math.abs(Math.sin(t * 0.17)).toFloat()
+        p.setPos(walkX, walkY + bob * 0.025, walkZ)
+        p.xo = p.x; p.yo = p.y; p.zo = p.z
+        val yaw = walkYaw + Math.sin(t * 0.021).toFloat() * 0.8f
+        p.yRot = yaw; p.yRotO = yaw
+        p.xRot = -7f + bob * 0.3f; p.xRotO = p.xRot
     }
 
     private fun capture(client: Minecraft, spec: String, out: java.io.File? = null, quiet: Boolean = false) {
@@ -1066,9 +1182,12 @@ object DevShot {
                     constructor.newInstance(name, creative, difficulty.newInstance(peaceful, false, false), true, data)
                 }
                 val optionsClass = Class.forName("net.minecraft.world.level.levelgen.WorldOptions")
-                val options = optionsClass.getConstructor(Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).newInstance(1L, false, false)
+                val options = optionsClass.getConstructor(Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).newInstance(System.getProperty("river.devshot.seed")?.toLongOrNull() ?: 1L, false, false)
                 val presets = Class.forName("net.minecraft.world.level.levelgen.presets.WorldPresets")
-                val dimensions = presets.methods.firstOrNull { it.name == "createFlatWorldDimensions" && it.parameterCount == 1 }
+                // -Driver.devshot.terrain=normal builds real terrain (default: flat where the version has it).
+                val wantNormal = System.getProperty("river.devshot.terrain") == "normal"
+                val dimensions = presets.methods.firstOrNull { wantNormal && it.name == "createNormalWorldDimensions" && it.parameterCount == 1 }
+                    ?: presets.methods.firstOrNull { it.name == "createFlatWorldDimensions" && it.parameterCount == 1 }
                     ?: presets.methods.first { it.name == "createNormalWorldDimensions" && it.parameterCount == 1 }
                 val factory = java.util.function.Function<Any, Any> { dimensions.invoke(null, it) }
                 flows.javaClass.methods.first { it.name == "createFreshLevel" && it.parameterCount == 5 }.invoke(flows, name, settings, options, factory, null)
