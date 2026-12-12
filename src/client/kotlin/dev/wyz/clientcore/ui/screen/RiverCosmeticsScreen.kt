@@ -61,7 +61,7 @@ import dev.wyz.clientcore.compat.riverBlit
 
 /**
  * The Cosmetics popup: a live 3D preview of YOUR player (real skin) wearing the selected
- * cape, cape cards with texture previews, and the River badge toggle. Opened from the
+ * cape and cape cards with texture previews. Opened from the
  * River menu sidebar or the main menu. Everything here is purely visual.
  *
  * The preview reuses vanilla's skin-widget render path (submitSkinRenderState) with a
@@ -449,10 +449,7 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
 /*            // No world (opened from the main menu) - no live entity to render through the
             // helper above, so just show the styled name where the 3D preview would be.
 *///?}
-            var name: Component = Component.literal(mcClient.user.name)
-            if (RiverBadgeState.visible()) {
-                name = Component.empty().append(RiverBadgeState.badgeComponent()).append(Component.literal(" ")).append(name)
-            }
+            val name = Component.empty().append(RiverBadgeState.badgeComponent()).append(Component.literal(" ")).append(Component.literal(mcClient.user.name))
 //? if >=1.21.9 {
             g.drawString(font, name, x + (w - font.width(name)) / 2, y + 8, -1, true)
 //?} else {

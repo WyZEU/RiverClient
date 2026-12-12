@@ -248,7 +248,6 @@ data class ArmorHudSettings(
 )
 
 data class NameTagSettings(
-    var showRiverBadge: Boolean = true,
     var textShadow: Boolean = false
 )
 

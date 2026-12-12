@@ -14,12 +14,12 @@ import java.util.UUID
 
 /**
  * Lets River users see each other's badges. While you're on a multiplayer server
- * with the River badge cosmetic enabled, this announces "I'm here" to the River
+ * this announces "I'm here" to the River
  * presence backend (sending only your UUID, name, badge/cape, and a HASH of the
  * server address — never the raw address) and fetches the other River users on the
  * same server, which populates [EffectRoster] so their badges render.
  *
- * Nothing is sent in singleplayer, or when the badge cosmetic is off. All network
+ * Nothing is sent in singleplayer. All network
  * work happens on a background daemon thread so it never touches the render/tick loop.
  */
 object PresenceService {
@@ -77,7 +77,7 @@ object PresenceService {
         val ip = server?.ip
 
         // Announce presence if the player is showing anything others should see.
-        if (server == null || level == null || (!badgeOn && capeStyle.isEmpty()) || ip.isNullOrBlank()) {
+        if (server == null || level == null || ip.isNullOrBlank()) {
             if (snapshot != null) {
                 snapshot = null
                 EffectRoster.clearRemoteRoster()
