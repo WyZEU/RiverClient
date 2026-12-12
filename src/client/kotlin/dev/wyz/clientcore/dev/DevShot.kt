@@ -46,7 +46,7 @@ object DevShot {
       Recording of the measured stretch next to plain frame-rate figures in bench/, and quits.
     */
     private val benchSeconds: Int? = System.getProperty("river.bench")?.toIntOrNull()
-    private val benchWorld: String = System.getProperty("river.bench.world") ?: "New World"
+    private val benchWorld: String = System.getProperty("river.bench.world") ?: "RiverDevShot"
 
     val active: Boolean get() = shots.isNotEmpty() || benchSeconds != null
 
@@ -1165,7 +1165,7 @@ object DevShot {
     private fun openWorld(client: Minecraft, name: String) {
         runCatching {
             val flows = Minecraft::class.java.methods.first { it.name == "createWorldOpenFlows" && it.parameterCount == 0 }.invoke(client)
-            if (java.lang.Boolean.getBoolean("river.devshot.createWorld") && !java.io.File(client.gameDirectory, "saves/$name/level.dat").exists()) {
+            if ((name == "RiverDevShot" || java.lang.Boolean.getBoolean("river.devshot.createWorld")) && !java.io.File(client.gameDirectory, "saves/$name/level.dat").exists()) {
                 val settingsClass = Class.forName("net.minecraft.world.level.LevelSettings")
                 val constructor = settingsClass.constructors.first { it.parameterCount == 7 || it.parameterCount == 5 }
                 val types = constructor.parameterTypes

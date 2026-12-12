@@ -105,14 +105,14 @@ object RiverMainMenu {
 
     private val iconButtons: List<IconButton>
         get() = buildList {
-            add(IconButton("River Settings", null) { _ -> Minecraft.getInstance().let { ClientKeybinds.openMenu(it) } })
+            add(IconButton("Modules", null) { _ -> Minecraft.getInstance().let { ClientKeybinds.openMenu(it) } })
             add(IconButton("Cosmetics", "shirt") { p -> Minecraft.getInstance().setScreen(RiverCosmeticsScreen(p)) })
             add(IconButton("Servers", "server") { p -> Minecraft.getInstance().setScreen(dev.wyz.clientcore.ui.screen.RiverServerBrowserScreen(p)) })
-            add(IconButton("Download content", "box") { p -> Minecraft.getInstance().setScreen(RiverContentBrowserScreen(p)) })
+            add(IconButton("Content", "box") { p -> Minecraft.getInstance().setScreen(RiverContentBrowserScreen(p)) })
             // Only surface Flashback when the mod is actually loaded; it just opens the
             // mod's own replay browser.
             if (flashbackAvailable()) add(IconButton("Flashback", "camera") { p -> openFlashback(p) })
-            if (replayModAvailable()) add(IconButton("Replay Viewer", "camera") { p -> openReplayViewer(p) })
+            if (replayModAvailable()) add(IconButton("Replays", "camera") { p -> openReplayViewer(p) })
         }
 
     private fun replayModAvailable(): Boolean =
@@ -143,10 +143,10 @@ object RiverMainMenu {
     internal const val BTN_H = 22
     internal const val BTN_GAP = 5
     internal const val QUIT_EXTRA_GAP = 10
-    internal const val ICON_BTN = 22
+    internal const val ICON_BTN = 32
 
     /** Horizontal gap between the icon buttons. */
-    internal const val ICON_GAP = 6
+    internal const val ICON_GAP = 4
 
     /** Vertical gap between Quit and the icon row under it. */
     internal const val ICON_ROW_GAP = 10
@@ -415,16 +415,18 @@ object RiverMainMenu {
         // River's own destinations: a centred icon row under Quit.
         val iconRowY = startY + (rows.size - 1) * (BTN_H + BTN_GAP) + QUIT_EXTRA_GAP +
             BTN_H + ICON_ROW_GAP
-        val iconRowW = iconButtons.size * ICON_BTN + (iconButtons.size - 1) * ICON_GAP
+        val shortcuts = iconButtons
+        val cell = minOf(56, (sw - 12 + ICON_GAP) / shortcuts.size - ICON_GAP)
+        val iconRowW = shortcuts.size * (cell + ICON_GAP) - ICON_GAP
         val iconRowX = (sw - iconRowW) / 2
-        iconButtons.forEachIndexed { i, button ->
+        shortcuts.forEachIndexed { i, button ->
             val bIn = easeOut((elapsed - 140L - buttons.size * 45L) / 380f)
-            val bx = iconRowX + i * (ICON_BTN + ICON_GAP)
+            val bx = iconRowX + i * (cell + ICON_GAP)
             val by = iconRowY + ((1f - bIn) * 8f).roundToInt()
             iconRects[i * 4] = bx; iconRects[i * 4 + 1] = by
-            iconRects[i * 4 + 2] = ICON_BTN; iconRects[i * 4 + 3] = ICON_BTN
-            val hovered = mouseX in bx..(bx + ICON_BTN) && mouseY in by..(by + ICON_BTN)
-            drawIconButton(g, font, button, bx, by, hovered, bIn)
+            iconRects[i * 4 + 2] = cell; iconRects[i * 4 + 3] = ICON_BTN
+            val hovered = mouseX in bx..(bx + cell) && mouseY in by..(by + ICON_BTN)
+            drawIconButton(g, font, button.tooltip, button.icon, bx, by, hovered, bIn, cell)
         }
 
         // Corner labels: accent tick + dimmed text.
@@ -559,28 +561,22 @@ object RiverMainMenu {
         return "$cut…"
     }
 
-    private fun drawIconButton(
-        g: GuiGraphics, font: net.minecraft.client.gui.Font, button: IconButton,
-        x: Int, y: Int, hovered: Boolean, fadeIn: Float
-    ) = drawIconButton(g, font, button.tooltip, button.icon, x, y, hovered, fadeIn)
-
-    /** One square icon button with its tooltip; a null [icon] is the River logo. */
     internal fun drawIconButton(
         g: GuiGraphics, font: net.minecraft.client.gui.Font, tooltip: String, icon: String?,
-        x: Int, y: Int, hovered: Boolean, fadeIn: Float
+        x: Int, y: Int, hovered: Boolean, fadeIn: Float, cell: Int
     ) {
         if (fadeIn <= 0.02f) return
         val anim = ClientUi.hover("mainmenu:icon:$tooltip", hovered)
         val xmas = SeasonalFx.christmas()
         val bg = ClientUi.mix(if (xmas) 0xB0081A13.toInt() else 0xB0090C12.toInt(), if (xmas) 0xC0123A2A.toInt() else 0xC0141A26.toInt(), anim)
-        ClientUi.fillRounded(g, x, y, ICON_BTN, ICON_BTN, ClientUi.RADIUS_BUTTON, ClientUi.alpha(bg, fadeIn))
+        ClientUi.fillRounded(g, x, y, cell, ICON_BTN, ClientUi.RADIUS_BUTTON, ClientUi.alpha(bg, fadeIn))
         val border = if (anim > 0.01f) ClientUi.alpha(ClientUi.ACCENT_B, anim * fadeIn) else ClientUi.alpha(0x40FFFFFF, fadeIn)
-        ClientUi.drawRoundedBorder(g, x, y, ICON_BTN, ICON_BTN, ClientUi.RADIUS_BUTTON, border)
-        SeasonalFx.drawSnowCap(g, x, y, ICON_BTN, tooltip.hashCode(), fadeIn)
+        ClientUi.drawRoundedBorder(g, x, y, cell, ICON_BTN, ClientUi.RADIUS_BUTTON, border)
+        SeasonalFx.drawSnowCap(g, x, y, cell, tooltip.hashCode(), fadeIn)
 
         val size = 12
-        val ix = x + (ICON_BTN - size) / 2
-        val iy = y + (ICON_BTN - size) / 2
+        val ix = x + (cell - size) / 2
+        val iy = y + 4
         val logo = SeasonalFx.seasonLogo() ?: logoTex
         if (icon != null) {
             val tint = ClientUi.alpha(ClientUi.mix(0xFFD7DCE6.toInt(), 0xFFFFFFFF.toInt(), anim), fadeIn)
@@ -597,14 +593,9 @@ object RiverMainMenu {
             RiverIcons.draw(g, "sparkle", ix, iy, size, ClientUi.alpha(0xFFD7DCE6.toInt(), fadeIn))
         }
 
-        // Tooltip under the button, centred on it and clamped to the screen.
-        if (anim > 0.5f) {
-            val tw = font.width(tooltip)
-            val tx = (x + (ICON_BTN - tw) / 2).coerceIn(4, (g.guiWidth() - tw - 4).coerceAtLeast(4))
-            val ty = y + ICON_BTN + 4
-            ClientUi.fillRounded(g, tx - 4, ty - 3, tw + 8, font.lineHeight + 5, ClientUi.RADIUS_CARD, ClientUi.alpha(0xE0090C12.toInt(), anim))
-            g.drawString(font, tooltip, tx, ty, ClientUi.alpha(0xFFFFFFFF.toInt(), anim), true)
-        }
+        val caption = trimToWidth(font, tooltip, cell - 4)
+        g.drawString(font, caption, x + (cell - font.width(caption)) / 2, y + 20,
+            ClientUi.alpha(if (hovered) -1 else 0xFFE0E7F3.toInt(), fadeIn), true)
     }
 
     /** Where the "Get River Plus" line was drawn: x, y, width, height (width 0 = not shown). */

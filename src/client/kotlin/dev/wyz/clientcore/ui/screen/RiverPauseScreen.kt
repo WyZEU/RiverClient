@@ -210,7 +210,7 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
         val rows = buttonRows()
         val buttonsH = rows.size * RiverMainMenu.BTN_H + (rows.size - 1) * RiverMainMenu.BTN_GAP
         val tailH = (if (disconnect != null) RiverMainMenu.QUIT_EXTRA_GAP + RiverMainMenu.BTN_H else 0) +
-            RiverMainMenu.ICON_ROW_GAP + RiverMainMenu.ICON_BTN
+            RiverMainMenu.ICON_ROW_GAP + RiverMainMenu.ICON_BTN * 2 + RiverMainMenu.ICON_GAP
         val layout = PauseMenuSizing.layout(width, height, client.window.guiScale.toDouble(), buttonsH + tailH + 34)
         columnScale = layout.scale
         val columnWidth = layout.width
@@ -296,20 +296,21 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
         // River's own places, as the title screen's icon row: the River menu, Wardrobe, Friends, and More.
         y += RiverMainMenu.ICON_ROW_GAP
         val icons = listOf<Triple<String, String?, () -> Unit>>(
-            Triple("River Client", null) { client.setScreen(RiverMenuScreen(this)) },
-            Triple("Wardrobe", "shirt") { client.setScreen(RiverCosmeticsScreen(this)) },
+            Triple("Modules", null) { client.setScreen(RiverMenuScreen(this)) },
+            Triple("Cosmetics", "shirt") { client.setScreen(RiverCosmeticsScreen(this)) },
             Triple("Friends", "users") { client.setScreen(RiverFriendsScreen(this)) },
             Triple("Music Jam", "music") { client.setScreen(RiverMusicJamScreen(this)) },
             Triple("Servers", "server") { client.setScreen(RiverServerBrowserScreen(this)) },
-            Triple("More options", "more") { showVanillaMenu() }
+            Triple("More", "more") { showVanillaMenu() }
         )
         val iconIn = ease((elapsed - 120L - index * 35L) / 340f)
         icons.forEachIndexed { i, (tooltip, icon, open) ->
-            val bx = x + i * (RiverMainMenu.ICON_BTN + RiverMainMenu.ICON_GAP)
-            val by = y + ((1f - iconIn) * 8f).toInt()
-            val hovered = columnMouseX in bx..(bx + RiverMainMenu.ICON_BTN) && columnMouseY in by..(by + RiverMainMenu.ICON_BTN)
-            RiverMainMenu.drawIconButton(g, font, tooltip, icon, bx, by, hovered, iconIn)
-            hits += Hit(bx, by, bx + RiverMainMenu.ICON_BTN, by + RiverMainMenu.ICON_BTN, onClick = open)
+            val cell = (w - 2 * RiverMainMenu.ICON_GAP) / 3
+            val bx = x + (i % 3) * (cell + RiverMainMenu.ICON_GAP)
+            val by = y + (i / 3) * (RiverMainMenu.ICON_BTN + RiverMainMenu.ICON_GAP) + ((1f - iconIn) * 8f).toInt()
+            val hovered = columnMouseX in bx..(bx + cell) && columnMouseY in by..(by + RiverMainMenu.ICON_BTN)
+            RiverMainMenu.drawIconButton(g, font, tooltip, icon, bx, by, hovered, iconIn, cell)
+            hits += Hit(bx, by, bx + cell, by + RiverMainMenu.ICON_BTN, onClick = open)
         }
 //? if >=1.21.6 {
         g.pose().popMatrix()
