@@ -2536,21 +2536,29 @@ function readBundledPartnerServers() {
 }
 
 async function fetchPartnerServers() {
+  const pinned = readBundledPartnerServers();
   try {
     const res = await fetch(partnerDataUrl, {
+      signal: AbortSignal.timeout(4000),
       headers: { "Accept": "application/json", "User-Agent": `RiverClientLauncher/${app.getVersion()} (WyZ_EU)` }
     });
     if (!res.ok) throw new Error(`partner feed responded ${res.status}`);
     const data = await res.json();
     const list = Array.isArray(data) ? data : (data.partners || []);
-    const remote = list.map(normalizePartnerServer).filter(Boolean);
-    // An empty remote feed means the site has not been redeployed yet, not that the
-    // partnerships ended - fall back so a stale deploy never blanks the list.
-    if (remote.length) return remote;
-    return readBundledPartnerServers();
+    // Keep the shipped partners in order, even when the feed is stale.
+    return pinned.map((server) => {
+      const match = list.find((item) => String(item?.ip || "").trim().toLowerCase().replace(/:25565$/, "").replace(/\.$/, "") === server.ip);
+      if (!match) return server;
+      const remote = normalizePartnerServer({ ...match, name: server.name });
+      return {
+        ...server,
+        icon: remote.icon || server.icon,
+        description: remote.description || server.description,
+        discord: remote.discord || server.discord
+      };
+    });
   } catch {
-    // Offline, or the site is down: the bundled copy still lists our partners.
-    return readBundledPartnerServers();
+    return pinned;
   }
 }
 
@@ -7464,14 +7472,12 @@ ipcMain.handle("launcher:get-river-cosmetics", async () => {
   });
 
   const cape = source?.modules?.cape;
-  const badge = source?.modules?.nametag;
   const styleIndex = Number(cape?.scalars?.style || 0);
   return {
     ok: true,
     hasProfile: Boolean(source),
     capes,
     capeStyle: cape?.enabled ? (RIVER_CAPES[styleIndex]?.id || "river") : "",
-    badge: Boolean(badge?.enabled && badge?.nameTag?.showRiverBadge !== false),
     playerName: String(readAuth()?.profile?.name || ""),
     plus
   };
@@ -7479,7 +7485,7 @@ ipcMain.handle("launcher:get-river-cosmetics", async () => {
 
 ipcMain.handle("launcher:set-river-cosmetics", (_event, request = {}) => {
   const hasCape = typeof request.capeStyle === "string";
-  const hasBadge = typeof request.badge === "boolean";
+  if (!hasCape) return { ok: false, message: "Choose a cape." };
   const styleIndex = hasCape && request.capeStyle ? RIVER_CAPES.findIndex((cape) => cape.id === request.capeStyle) : 0;
   if (styleIndex < 0) return { ok: false, message: "Unknown cape." };
 
@@ -7495,12 +7501,6 @@ ipcMain.handle("launcher:set-river-cosmetics", (_event, request = {}) => {
       // "builtins" tells the mod how many built-in capes the number was counted against.
       if (request.capeStyle) cape.scalars = { ...(cape.scalars || {}), style: styleIndex, builtins: RIVER_CAPES.length };
       profile.modules.cape = cape;
-    }
-    if (hasBadge) {
-      const nametag = profile.modules.nametag || { enabled: false };
-      nametag.enabled = request.badge;
-      nametag.nameTag = { ...(nametag.nameTag || {}), showRiverBadge: request.badge };
-      profile.modules.nametag = nametag;
     }
     const file = riverProfilePath(instance.path);
     try {
@@ -9003,11 +9003,7 @@ ipcMain.handle("launcher:get-partners", async () => {
   if (!partners.length) return [];
   // Resolve live status too: the raw feed carries no online/player data, so without
   // this every partner renders as "Offline" no matter what the server is doing.
-  const results = (await mapWithConcurrency(partners, SERVER_STATUS_CONCURRENCY, fetchServerStatus))
-    .map((value) => ({ status: "fulfilled", value }));
-  return results.map((result, index) =>
-    result.status === "fulfilled" ? result.value : partners[index]
-  );
+  return mapWithConcurrency(partners, SERVER_STATUS_CONCURRENCY, fetchServerStatus);
 });
 
 async function autoSetupOnBoot() {

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import { Ban, Check, Loader2 } from "lucide-react";
 import { api } from "../lib/useStatus";
 import { cn } from "../lib/utils";
-import { Switch } from "./ui/switch";
 import { CapeFront } from "./skin-art";
 import { useT } from "../i18n/context.jsx";
 
@@ -31,7 +30,7 @@ function CapeCard({ label, active, disabled, onClick, children }) {
 }
 
 /**
- * River's own cape and badge, the same ones as the in-game Cosmetics screen. They live in each
+ * River's own capes, the same ones as the in-game Cosmetics screen. They live in each
  * instance's River profile, so a change here is written to every instance that has one; a game
  * that is open picks it up by itself.
  */
@@ -90,13 +89,6 @@ export function RiverCosmetics({ notify }) {
             <CapeFront src={`../assets/capes/${cape.id}.png`} scale={6} smooth={HD_CAPES.has(cape.id)} />
           </CapeCard>
         ))}
-      </div>
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card px-4 py-3">
-        <div className="min-w-0">
-          <div className="text-sm font-semibold">{t("River badge")}</div>
-          <div className="text-[11px] text-muted-foreground">{t("Shows next to your name in game.")}</div>
-        </div>
-        <Switch checked={Boolean(state.badge)} disabled={busy} onCheckedChange={(badge) => save({ badge })} aria-label={t("River badge")} />
       </div>
       <p className="text-[11px] text-muted-foreground">{t("Capes from a code are redeemed in game, in Cosmetics.")}</p>
       {state.plus || !PLUS_LAUNCHED ? null : (
