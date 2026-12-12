@@ -8,6 +8,8 @@
     "ScreenFontAccessor",
     "BorderlessFullscreenMixin",
     "JoinMultiplayerScreenMixin",
+    "ServerSelectionListMixin",
+    "OnlineServerEntryMixin",
     "DevShotShowWindowMixin",
     "GlassCaptureMixin",
     "AbstractContainerScreenAccessor",

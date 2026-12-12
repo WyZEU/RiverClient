@@ -33,8 +33,14 @@ object ServerDirectory {
 
     private const val LIST_URL = "https://updates.riverclient.xyz/servers.json"
 
+    val partner = Entry("Nostalgia SMP", "nostalgiasmp.net", "Survival multiplayer", listOf("SMP"), true)
+
+    @JvmStatic
+    fun addressKey(address: String) = address.trim().lowercase().removeSuffix(":25565").trimEnd('.')
+
     /** What ships with River, used until (or unless) the live list arrives. */
     private val BUNDLED = listOf(
+        partner,
         Entry("Hypixel", "mc.hypixel.net", "Bed Wars, SkyBlock, Duels and the biggest minigame network there is.", listOf("Minigames", "PvP", "Skyblock")),
         Entry("Minemen Club", "minemen.club", "Competitive PvP: ranked duels, practice and events.", listOf("PvP")),
         Entry("CubeCraft", "play.cubecraft.net", "Egg Wars, Sky Wars, parkour and more minigames.", listOf("Minigames", "PvP")),
@@ -69,7 +75,9 @@ object ServerDirectory {
             try {
                 if (now - fetchedAt > 10 * 60_000L) {
                     fetchedAt = now
-                    fetchList()?.let { entries = it }
+                    fetchList()?.let { list ->
+                        entries = listOf(partner) + list.filterNot { addressKey(it.address) == partner.address }
+                    }
                 }
                 pingAll()
             } finally { refreshing.set(false) }

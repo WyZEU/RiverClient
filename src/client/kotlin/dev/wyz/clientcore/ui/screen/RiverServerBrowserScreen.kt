@@ -79,7 +79,7 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
         ServerDirectory.refresh()
         savedAddresses = runCatching {
             val list = ServerList(mcClient).apply { load() }
-            (0 until list.size()).map { list.get(it).ip.lowercase() }.toSet()
+            (0 until list.size()).map { ServerDirectory.addressKey(list.get(it).ip) }.toSet()
         }.getOrDefault(emptySet())
     }
 
@@ -89,7 +89,8 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
             .filter { tag == "All" || it.tags.any { t -> t.equals(tag, true) } }
             .filter { q.isEmpty() || it.name.lowercase().contains(q) || it.address.lowercase().contains(q) || it.description.lowercase().contains(q) }
             .sortedWith(
-                compareByDescending<ServerDirectory.Entry> { it.featured }
+                compareByDescending<ServerDirectory.Entry> { it === ServerDirectory.partner }
+                    .thenByDescending { it.featured }
                     .thenByDescending { (ServerDirectory.status(it) as? ServerDirectory.Status.Online)?.result?.online ?: -1 }
             )
     }
@@ -229,7 +230,7 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
         ClientUi.drawFlatButton(g, font, bx, by, joinW, buttonH, "Join", joinHovered, true)
         if (inView) hit(bx, by, joinW, buttonH) { join(entry) }
 
-        val alreadySaved = entry.address.lowercase() in savedAddresses || entry.address in added
+        val alreadySaved = ServerDirectory.addressKey(entry.address) in savedAddresses || entry.address in added
         val ax = bx - 6 - addW
         val addHovered = inView && !alreadySaved && mouseX in ax..(ax + addW) && mouseY in by..(by + buttonH)
         ClientUi.drawFlatButton(g, font, ax, by, addW, buttonH, "", addHovered, false)
@@ -255,7 +256,7 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
         val textX = ix + iconSize + 10
         val textW = ax - 10 - textX
         val nameW = statusRight - font.width(statusText) - 10 - textX
-        g.drawString(font, trim(entry.name, nameW), textX, y + 11, ClientUi.TEXT, true)
+        g.drawString(font, trim(if (entry === ServerDirectory.partner) "★ Nostalgia SMP" else entry.name, nameW), textX, y + 11, ClientUi.TEXT, true)
         g.drawString(font, trim(entry.address, textW), textX, y + 24, ClientUi.DIM, false)
         val line = online?.result?.motd?.lineSequence()?.map(::cleanMotd)?.firstOrNull { it.isNotEmpty() }
             ?: entry.description
@@ -326,7 +327,7 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
     private fun addToList(entry: ServerDirectory.Entry) {
         runCatching {
             val list = ServerList(mcClient).apply { load() }
-            val exists = (0 until list.size()).any { list.get(it).ip.equals(entry.address, true) }
+            val exists = (0 until list.size()).any { ServerDirectory.addressKey(list.get(it).ip) == ServerDirectory.addressKey(entry.address) }
             if (!exists) {
                 list.add(ServerData(entry.name, entry.address, ServerData.Type.OTHER), false)
                 list.save()
