@@ -1267,7 +1267,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
             g.drawString(font, trim(profileFlash, x + w - Metrics.PAD - (importX + 72)), importX + 72, cy + 6, ClientUi.POSITIVE, false)
         } else {
             val host = ServerProfiles.currentHost()
-            val hint = if (host != null) "Signal icon: load a profile on $host" else "Share a profile via clipboard."
+            val hint = if (host != null) "Signal icon: use on $host" else "Uses the clipboard."
             g.drawString(font, trim(hint, x + w - Metrics.PAD - (importX + 72)), importX + 72, cy + 6, ClientUi.DIM, false)
         }
         cy += 24
@@ -1454,7 +1454,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         cy = noteLine(
             g, x, cy, w,
             dev.wyz.clientcore.ui.SeasonEvent.menuLine()
-                ?: if (Seasons.active() != null) "Accent color for menus and the HUD. Halloween is October, Christmas is December."
+                ?: if (Seasons.active() != null) "Accent color for menus and the HUD. Seasonal colors only in their month."
             else "Accent color for menus and the HUD."
         )
 

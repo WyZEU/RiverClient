@@ -74,3 +74,38 @@ test("the Halloween cape is only gated once the event is over, and a grant unloc
   await grant();
   assert.deepEqual(await cosmetics.ownedBy(PLAYER.uuid), ["halloween"]);
 });
+
+test("Christmas: a December world counts toward Christmas, not Halloween, and grants its cape", async () => {
+  const { CHRISTMAS_EVENT } = await import("../src/events.js");
+  let clock = Date.UTC(2026, 11, 12, 18, 0, 0);
+  const grants = [];
+  const store = new SocialStore(new MemoryStorage(), {
+    now: () => clock,
+    grantCosmetic: async (uuid, cosmetic) => { grants.push(cosmetic); return true; }
+  });
+  // Finished Halloween already: that must not count as Christmas done.
+  await store.storage.put(`u:${PLAYER.uuid}`, { events: { [HALLOWEEN_EVENT.id]: { ms: HALLOWEEN_EVENT.goalMs, last: 0, done: true } } });
+  let result = await store.heartbeat(PLAYER, { playing: true });
+  assert.equal(result.event.id, CHRISTMAS_EVENT.id);
+  assert.equal(result.event.cosmetic, "christmas");
+  assert.equal(result.event.done, false);
+  for (let beat = 0; beat <= CHRISTMAS_EVENT.goalMs / 10_000; beat++) {
+    clock += 10_000;
+    result = await store.heartbeat(PLAYER, { playing: true });
+  }
+  assert.equal(result.event.done, true);
+  assert.deepEqual(grants, ["christmas"]);
+});
+
+test("Christmas cape is free in December and gated after the event", async () => {
+  const { CHRISTMAS_EVENT } = await import("../src/events.js");
+  assert.equal(gatedCosmetics(Date.UTC(2026, 11, 20)).has("christmas"), false);
+  assert.equal(gatedCosmetics(CHRISTMAS_EVENT.endsAt + 1).has("christmas"), true);
+  assert.equal(gatedCosmetics(CHRISTMAS_EVENT.endsAt + 1).has("halloween"), true);
+});
+
+test("after Christmas ends the game is still told about it, so finished players see it kept", async () => {
+  const { CHRISTMAS_EVENT, currentEvent } = await import("../src/events.js");
+  assert.equal(currentEvent(CHRISTMAS_EVENT.endsAt + 1).id, CHRISTMAS_EVENT.id);
+  assert.equal(currentEvent(Date.UTC(2026, 10, 15)).id, HALLOWEEN_EVENT.id);
+});

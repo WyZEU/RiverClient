@@ -897,7 +897,10 @@ class RiverContentBrowserScreen(private val parent: Screen?) : Screen(Component.
         if (text.isBlank() || maxWidth <= 0) return emptyList()
         val lines = font.split(Component.literal(text), maxWidth)
         if (lines.size <= maxLines) return lines
-        return lines.take(maxLines)
+        // End the last kept line with "..." so a cut description doesn't stop mid-sentence.
+        val last = buildString { lines[maxLines - 1].accept { _, _, cp -> appendCodePoint(cp); true } }.trimEnd()
+        val cut = font.plainSubstrByWidth(last, maxWidth - font.width("...")).trimEnd()
+        return lines.take(maxLines - 1) + Component.literal("$cut...").visualOrderText
     }
 
     private fun stripMarkdown(source: String): String = source

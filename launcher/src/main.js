@@ -7410,7 +7410,9 @@ const RIVER_CAPES = [
   { id: "custom", label: "My Cape", local: true },
   { id: "fox", label: "Fox" },
   // For people boosting the River Discord, while they boost: claimed with /boostercape.
-  { id: "booster", label: "Booster" }
+  { id: "booster", label: "Booster" },
+  // December to 2 January, or for good after the Christmas event (like Halloween).
+  { id: "christmas", label: "Christmas" }
 ];
 
 function riverProfilePath(instancePath) {
@@ -7449,12 +7451,15 @@ ipcMain.handle("launcher:get-river-cosmetics", async () => {
   const uuid = String(readAuth()?.profile?.id || "");
   const gated = [...((await fetchCosmeticList(`${base}/gated`, "gated")) || []), "axie", "casaeullo", "galaxy", "booster"];
   const owned = (uuid && await fetchCosmeticList(`${base}/owned?uuid=${encodeURIComponent(uuid)}`, "owned")) || [];
-  const october = new Date().getMonth() === 9;
+  const today = new Date();
+  const october = today.getMonth() === 9;
+  const christmas = today.getMonth() === 11 || (today.getMonth() === 0 && today.getDate() <= 2);
   const plus = Boolean(uuid && await fetch(`https://updates.riverclient.xyz/plus/status?uuid=${encodeURIComponent(uuid)}`).then((r) => r.json()).then((b) => b?.plus === true).catch(() => false));
   const capes = RIVER_CAPES.filter((cape) => {
     if (cape.local || cape.retired) return false;
     if (cape.plus) return plus;
     if (gated.includes(cape.id) && !owned.includes(cape.id)) return false;
+    if (cape.id === "christmas") return christmas || owned.includes(cape.id);
     return cape.id !== "halloween" || october || owned.includes(cape.id);
   });
 
@@ -7487,7 +7492,8 @@ ipcMain.handle("launcher:set-river-cosmetics", (_event, request = {}) => {
     if (hasCape) {
       const cape = profile.modules.cape || { enabled: false };
       cape.enabled = Boolean(request.capeStyle);
-      if (request.capeStyle) cape.scalars = { ...(cape.scalars || {}), style: styleIndex };
+      // "builtins" tells the mod how many built-in capes the number was counted against.
+      if (request.capeStyle) cape.scalars = { ...(cape.scalars || {}), style: styleIndex, builtins: RIVER_CAPES.length };
       profile.modules.cape = cape;
     }
     if (hasBadge) {

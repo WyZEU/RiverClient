@@ -35,14 +35,17 @@ object RiverCape {
     private val BUILTIN_STYLES = listOf(
         "river", "axie", "hardcore", "eclipse", "eightball", "halloween", "casaeullo", "plus", "gilded",
         "ember", "forest", "sunset", "storm", "galaxy",
-        "royal", "prism", "custom", "fox", "booster"
+        "royal", "prism", "custom", "fox", "booster", "christmas"
     )
 
     private val BUILTIN_LABELS = listOf(
         "River", "Axie", "Hardcore", "Eclipse", "8-Ball", "Halloween", "Casaeullo", "Plus", "Gilded",
         "Ember", "Forest", "Sunset", "Storm", "Galaxy",
-        "Royal", "Prism", "My Cape", "Fox", "Booster"
+        "Royal", "Prism", "My Cape", "Fox", "Booster", "Christmas"
     )
+
+    /** How many built-in capes there are; server capes are numbered after them (see CapeModule). */
+    val BUILTIN_COUNT: Int get() = BUILTIN_STYLES.size
 
     /**
      * Every style, aligned by index with [LABELS]: the built-in ones, then the server capes
@@ -125,7 +128,7 @@ object RiverCape {
     private val RETIRED = setOf("axie")
 
     /** Capes that only exist during their season (see Seasons): style id to season id. */
-    private val SEASONAL = mapOf("halloween" to "halloween")
+    private val SEASONAL = mapOf("halloween" to "halloween", "christmas" to "christmas")
 
     /**
      * False for a seasonal cape outside its season, unless this player earned it for good

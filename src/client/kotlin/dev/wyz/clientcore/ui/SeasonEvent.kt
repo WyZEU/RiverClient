@@ -18,8 +18,9 @@ import java.time.Instant
 import kotlin.math.roundToInt
 
 /**
- * The Halloween 2026 event: play ten hours in a world with River, on a server or in
- * singleplayer, before Halloween is over and the Halloween theme and cape stay after October.
+ * The season events (Halloween 2026, Christmas 2026): play ten hours in a world with River,
+ * on a server or in singleplayer, before the season is over and its theme and cape stay.
+ * The server says which event is on; progress is stored per event (see [Rewards.eventId]).
  *
  * River's server counts the time from the signed-in heartbeat (RiverSocial), which carries
  * whether a world is open, and answers each heartbeat with the progress. This shows it:
@@ -39,10 +40,25 @@ object SeasonEvent {
     private const val HOUR_MS = 3_600_000L
     private const val ORANGE = 0xFFE0702B.toInt()
     private const val ORANGE_LIGHT = 0xFFF29A45.toInt()
+    private const val RED = 0xFFD8434F.toInt()
+    private const val RED_LIGHT = 0xFFF0767F.toInt()
     private const val TRACK = 0xFF2A2E37.toInt()
 
-    /** Until the server says otherwise. 31 October is over in every time zone by then. */
+    /** Until the server says otherwise. The last day is over in every time zone by then. */
     private val DEFAULT_ENDS_AT = Instant.parse("2026-11-01T12:00:00Z").toEpochMilli()
+    private val CHRISTMAS_ENDS_AT = Instant.parse("2027-01-03T12:00:00Z").toEpochMilli()
+
+    /** How one season's event is worded and coloured. */
+    private data class Look(val name: String, val after: String, val deadline: String, val color: Int, val light: Int)
+
+    private val HALLOWEEN_LOOK = Look("Halloween", "after October", "November 1", ORANGE, ORANGE_LIGHT)
+    private val CHRISTMAS_LOOK = Look("Christmas", "after the holidays", "January 3", RED, RED_LIGHT)
+
+    /** The event being shown: the server's, else the last one stored, else today's season. */
+    private fun look(): Look = when (status?.cosmetic ?: storedCosmetic() ?: Seasons.active()?.id) {
+        "christmas" -> CHRISTMAS_LOOK
+        else -> HALLOWEEN_LOOK
+    }
     private const val DEFAULT_GOAL_MS = 10 * HOUR_MS
 
     data class Status(
@@ -57,6 +73,9 @@ object SeasonEvent {
 
     private data class Rewards(
         var keptSeasons: MutableList<String> = mutableListOf(),
+        /** Which event the progress below belongs to. Missing in files from Halloween 2026. */
+        var eventId: String? = null,
+        var cosmetic: String? = null,
         var playedMs: Long = 0,
         var goalMs: Long = DEFAULT_GOAL_MS,
         var endsAt: Long = 0,
@@ -93,6 +112,12 @@ object SeasonEvent {
         }
     }
 
+    /** The event the stored progress is for. Files from before it was recorded are Halloween's. */
+    private fun storedCosmetic(): String? {
+        val r = rewards()
+        return r.cosmetic ?: if (r.endsAt > 0 || r.done) "halloween" else null
+    }
+
     /** True when this season's theme and cape were earned for good. Cheap: asked every frame. */
     fun kept(seasonId: String): Boolean = runCatching { seasonId in rewards().keptSeasons }.getOrDefault(false)
 
@@ -117,7 +142,9 @@ object SeasonEvent {
 
     internal fun devPreview(playedMs: Long, done: Boolean) {
         preview = true
-        status = Status("halloween2026", "Halloween 2026", "halloween", playedMs, DEFAULT_GOAL_MS, DEFAULT_ENDS_AT, done)
+        status = if (Seasons.active()?.id == "christmas")
+            Status("christmas2026", "Christmas 2026", "christmas", playedMs, DEFAULT_GOAL_MS, CHRISTMAS_ENDS_AT, done)
+        else Status("halloween2026", "Halloween 2026", "halloween", playedMs, DEFAULT_GOAL_MS, DEFAULT_ENDS_AT, done)
     }
 
     fun tick(client: Minecraft) {
@@ -125,12 +152,23 @@ object SeasonEvent {
         val current = status
         if (current != null) {
             val stored = rewards()
+            // A new event starts from nothing; what an earlier one earned stays in keptSeasons.
+            if ((stored.eventId ?: "halloween2026") != current.id) {
+                stored.eventId = current.id
+                stored.cosmetic = current.cosmetic
+                stored.done = false
+                stored.playedMs = 0
+                stored.goalMs = current.goalMs
+                stored.endsAt = current.endsAt
+                toldProgress = false
+                save()
+            }
             if (current.done && !stored.done) {
                 stored.done = true
                 if (current.cosmetic !in stored.keptSeasons) stored.keptSeasons.add(current.cosmetic)
                 dev.wyz.clientcore.cosmetic.CapeEntitlements.grantLocal(current.cosmetic)
                 save()
-                pendingMessage = "${current.label} event complete. The Halloween theme and cape stay after October."
+                pendingMessage = "${current.label} event complete. The ${look().name} theme and cape stay ${look().after}."
             }
 
             // Kept for the main menu. Written when something changes that it shows, at most
@@ -146,8 +184,8 @@ object SeasonEvent {
 
             if (!current.done && !toldProgress && System.currentTimeMillis() < current.endsAt) {
                 toldProgress = true
-                pendingMessage = "${current.label} event: play ${duration(current.goalMs - current.playedMs)} more before November 1 " +
-                    "to keep the Halloween theme and cape."
+                pendingMessage = "${current.label} event: play ${duration(current.goalMs - current.playedMs)} more before ${look().deadline} " +
+                    "to keep the ${look().name} theme and cape."
             }
         }
         val message = pendingMessage ?: return
@@ -164,15 +202,17 @@ object SeasonEvent {
 
     private fun playedMs() = status?.playedMs ?: rewards().playedMs
     private fun goalMs() = status?.goalMs ?: rewards().goalMs
-    private fun endsAt() = status?.endsAt ?: rewards().endsAt.takeIf { it > 0 } ?: DEFAULT_ENDS_AT
+    private fun endsAt() = status?.endsAt ?: rewards().endsAt.takeIf { it > 0 }
+        ?: if (Seasons.active()?.id == "christmas") CHRISTMAS_ENDS_AT else DEFAULT_ENDS_AT
     private fun done() = status?.done ?: rewards().done
     private fun running() = System.currentTimeMillis() < endsAt()
 
     /** One line for the theme card in River's menu, or null when there is nothing to say. */
     fun menuLine(): String? {
-        if (done()) return "Halloween theme and cape unlocked."
+        val look = look()
+        if (done()) return "${look.name} theme and cape unlocked."
         if (!running()) return null
-        return "Play ${duration(goalMs() - playedMs())} more before November 1 to keep Halloween."
+        return "Play ${duration(goalMs() - playedMs())} more before ${look.deadline} to keep ${look.name}."
     }
 
     // ------------------------------------------------------------------ drawing
@@ -189,10 +229,10 @@ object SeasonEvent {
         val w = anchor.width
         val y = anchor.y + anchor.height + 10
 
-        val left = "Halloween event"
+        val left = "${look().name} event"
         val right = "${duration(playedMs())} / ${duration(goalMs())}"
         SeasonalFx.drawSeasonIcon(g, x, y - 2, 10)
-        g.drawString(font, left, x + 13, y, ORANGE_LIGHT, true)
+        g.drawString(font, left, x + 13, y, look().light, true)
         g.drawString(font, right, x + w - font.width(right), y, ClientUi.MUTED, true)
         drawBar(g, x, y + 12, w, 5, playedMs().toFloat() / goalMs())
     }
@@ -207,9 +247,10 @@ object SeasonEvent {
         val font = client.font
         val x = 8
         val y = 8
-        val title = if (finished) "Halloween unlocked" else "Halloween"
+        val look = look()
+        val title = if (finished) "${look.name} unlocked" else look.name
         val right = if (finished) "" else shortCountdown(endsAt() - System.currentTimeMillis())
-        val note = if (finished) "Theme and cape stay after October" else "${duration(goalMs() - playedMs())} left to keep it"
+        val note = if (finished) "Theme and cape stay ${look.after}" else "${duration(goalMs() - playedMs())} left to keep it"
         // As wide as what it holds, so nothing runs past the edge.
         val w = maxOf(RiverText.boldWidth(font, title) + 16 + (if (right.isEmpty()) 0 else font.width(right) + 12), font.width(note)) + 20
         val h = if (finished) 34 else 42
@@ -218,7 +259,7 @@ object SeasonEvent {
         ClientUi.drawRoundedBorder(g, x, y, w, h, 6, ClientUi.alpha(ClientUi.BORDER, 0.7f))
         SeasonalFx.drawSeasonIcon(g, x + 10, y + 8, 10)
         RiverText.drawBold(g, font, title, x + 24, y + 9, ClientUi.TEXT)
-        if (right.isNotEmpty()) g.drawString(font, right, x + w - 10 - font.width(right), y + 9, ORANGE_LIGHT, false)
+        if (right.isNotEmpty()) g.drawString(font, right, x + w - 10 - font.width(right), y + 9, look.light, false)
 
         if (finished) {
             g.drawString(font, note, x + 10, y + 21, ClientUi.MUTED, false)
@@ -244,7 +285,7 @@ object SeasonEvent {
     private fun drawBar(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, filled: Float) {
         g.fill(x, y, x + w, y + h, TRACK)
         val fw = (w * filled.coerceIn(0f, 1f)).roundToInt()
-        if (fw > 0) g.fill(x, y, x + fw, y + h, ORANGE)
+        if (fw > 0) g.fill(x, y, x + fw, y + h, look().color)
     }
 
     /** Ten blocks, one per hour, the current one part-filled. */
@@ -257,7 +298,7 @@ object SeasonEvent {
             val bx = x + i * (bw + gap)
             g.fill(bx, y, bx + bw, y + h, ClientUi.alpha(TRACK, alpha))
             val part = (amount - i).coerceIn(0f, 1f)
-            if (part > 0f) g.fill(bx, y, bx + (bw * part).roundToInt().coerceAtLeast(1), y + h, ClientUi.alpha(ORANGE, alpha))
+            if (part > 0f) g.fill(bx, y, bx + (bw * part).roundToInt().coerceAtLeast(1), y + h, ClientUi.alpha(look().color, alpha))
         }
     }
 

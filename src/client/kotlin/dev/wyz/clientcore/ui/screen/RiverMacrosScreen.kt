@@ -83,10 +83,12 @@ class RiverMacrosScreen(private val parent: Screen?) : Screen(Component.literal(
         // Header
         RiverIcons.draw(g, "keyboard", px + 12, py + 11, 13, ClientUi.ACCENT_B)
         g.drawString(font, "Command Keys", px + 31, py + 12, ClientUi.TEXT, true)
+        // Start after the title's real width: River's font is wider than vanilla's.
+        val afterTitle = px + 31 + font.width("Command Keys") + 8
         if (System.currentTimeMillis() - flashAt < 2500) {
-            g.drawString(font, trim(flash, pw - 150), px + 84, py + 12, ClientUi.POSITIVE, true)
+            g.drawString(font, trim(flash, px + pw - 30 - afterTitle), afterTitle, py + 12, ClientUi.POSITIVE, true)
         } else if (!module.enabled) {
-            ClientUi.drawTag(g, font, px + 84, py + 9, "module off", ClientUi.WARNING)
+            ClientUi.drawTag(g, font, afterTitle, py + 9, "module off", ClientUi.WARNING)
         }
         val closeX = px + pw - 24
         val closeHovered = mouseX in closeX..(closeX + 18) && mouseY in (py + 8)..(py + 26)

@@ -21,7 +21,7 @@
  * Storage-backed rather than in-memory: a grant is permanent and has to survive eviction.
  */
 
-import { HALLOWEEN_EVENT } from "./events.js";
+import { EVENTS } from "./events.js";
 import { finishWingCheckout, ownedWings, PLUS_WING, recordWingPayment, reserveWingCheckout, WING_COSMETICS, wingOrderStatus } from "./store.js";
 
 /** Cosmetics that require a redemption. Anything not listed is free to everyone. */
@@ -59,7 +59,8 @@ export function plusActive(record, now = Date.now()) {
  */
 export function gatedCosmetics(now = Date.now()) {
   const gated = new Set([...GATED_COSMETICS, ...PLUS_COSMETICS, ...BOOSTER_COSMETICS]);
-  if (now >= HALLOWEEN_EVENT.endsAt) gated.add(HALLOWEEN_EVENT.cosmetic);
+  // A season cape is free while its event runs and only for those who earned it after.
+  for (const event of EVENTS) if (now >= event.endsAt) gated.add(event.cosmetic);
   return gated;
 }
 

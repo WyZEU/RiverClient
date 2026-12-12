@@ -19,12 +19,32 @@ class CapeModule : Module("cape", "River Cape", "Wear a River cape", ModuleCateg
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false
 
-    fun styleIndex(): Int = scalar("style", 0).coerceIn(0, RiverCape.STYLES.size - 1)
+    fun styleIndex(): Int {
+        shiftServerCapeSlots()
+        return scalar("style", 0).coerceIn(0, RiverCape.STYLES.size - 1)
+    }
+
+    /**
+     * Server capes are numbered after the built-in ones, so adding a built-in cape moves them
+     * all up. "builtins" is how many built-in capes there were when "style" was saved (19
+     * before it was recorded); a saved server cape is moved up by the difference, once.
+     */
+    private fun shiftServerCapeSlots() {
+        val now = RiverCape.BUILTIN_COUNT
+        val saved = scalar("builtins", 19)
+        if (saved == now) return
+        val style = scalar("style", 0)
+        if (style >= saved) setScalar("style", style + (now - saved))
+        setScalar("builtins", now)
+    }
 
     /** The selected style id (e.g. "river"). */
     fun selectedStyle(): String = RiverCape.STYLES[styleIndex()]
 
-    fun setStyleIndex(index: Int) = setScalar("style", index.coerceIn(0, RiverCape.STYLES.size - 1))
+    fun setStyleIndex(index: Int) {
+        setScalar("builtins", RiverCape.BUILTIN_COUNT)
+        setScalar("style", index.coerceIn(0, RiverCape.STYLES.size - 1))
+    }
 
     fun wingSlot(): Int = scalar("wingStyle", WingCosmetics.defaultSlot())
 

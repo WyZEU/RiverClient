@@ -24,7 +24,7 @@
 
 import { MOJANG_PLAYER_CERTIFICATE_KEYS } from "./mojang-keys.js";
 import { BLOCKED_MESSAGE, isBlocked } from "./blocklist.js";
-import { HALLOWEEN_EVENT, advanceEventPlay, eventStatus } from "./events.js";
+import { EVENTS, advanceEventPlay, currentEvent, eventStatus } from "./events.js";
 import { grantCosmetic, plusOf } from "./cosmetics.js";
 import { MusicJams } from "./music-jam.js";
 
@@ -424,14 +424,20 @@ export class SocialStore {
     const user = await this.get(KEY.user(session.uuid), {});
     const now = this.now();
 
-    // Halloween event play time. [playing] is sent by the game while a world is open.
+    // Season event play time. [playing] is sent by the game while a world is open.
+    // Only an event that is running counts anything (advanceEventPlay checks the dates).
     const events = { ...(user.events || {}) };
-    const play = advanceEventPlay(events[HALLOWEEN_EVENT.id], now, playing);
-    let record = play.record;
-    if (play.completed && await this.grantCosmetic(session.uuid, HALLOWEEN_EVENT.cosmetic)) {
-      record = { ...record, done: true };
+    for (const event of EVENTS) {
+      if (now < event.startsAt || now >= event.endsAt) continue;
+      const play = advanceEventPlay(events[event.id], now, playing, event);
+      let record = play.record;
+      if (play.completed && await this.grantCosmetic(session.uuid, event.cosmetic)) {
+        record = { ...record, done: true };
+      }
+      events[event.id] = record;
     }
-    events[HALLOWEEN_EVENT.id] = record;
+    const shown = currentEvent(now);
+    const record = events[shown.id];
 
     // Availability travels with the heartbeat so idle/do-not-disturb reach friends
     // instead of everyone simply reading as "online".
@@ -454,7 +460,7 @@ export class SocialStore {
     if (inbox.length) await this.put(KEY.inbox(session.uuid), []);
 
     const roster = await this.friendList(session);
-    return { ...roster, inbox, event: eventStatus(record) };
+    return { ...roster, inbox, event: eventStatus(record, shown) };
   }
 
   // ------------------------------------------------------------------ moderation

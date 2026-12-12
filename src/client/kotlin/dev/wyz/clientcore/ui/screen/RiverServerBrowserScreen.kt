@@ -257,9 +257,26 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
         val nameW = statusRight - font.width(statusText) - 10 - textX
         g.drawString(font, trim(entry.name, nameW), textX, y + 11, ClientUi.TEXT, true)
         g.drawString(font, trim(entry.address, textW), textX, y + 24, ClientUi.DIM, false)
-        val line = online?.result?.motd?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
-            ?.takeIf { it.isNotEmpty() } ?: entry.description
+        val line = online?.result?.motd?.lineSequence()?.map(::cleanMotd)?.firstOrNull { it.isNotEmpty() }
+            ?: entry.description
         g.drawString(font, trim(line, textW), textX, y + 40, ClientUi.MUTED, false)
+    }
+
+    /**
+     * Servers decorate their MOTD with resource-pack glyphs (private-use characters) and
+     * bars of block/box characters; River's font draws those as empty boxes. Drop them.
+     */
+    private fun cleanMotd(raw: String): String {
+        val sb = StringBuilder()
+        var i = 0
+        while (i < raw.length) {
+            val cp = raw.codePointAt(i)
+            val privateUse = cp in 0xE000..0xF8FF || cp >= 0xF0000
+            val boxOrBlock = cp in 0x2500..0x25AB
+            if (!privateUse && !boxOrBlock) sb.appendCodePoint(cp)
+            i += Character.charCount(cp)
+        }
+        return sb.toString().replace(Regex("\\s+"), " ").trim()
     }
 
     private fun drawPingBars(g: GuiGraphics, x: Int, y: Int, pingMs: Long?) {

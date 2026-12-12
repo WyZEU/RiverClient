@@ -12,9 +12,39 @@ export const HALLOWEEN_EVENT = {
   label: "Halloween 2026",
   cosmetic: "halloween",
   goalMs: 10 * 60 * 60 * 1000,
+  startsAt: Date.UTC(2026, 9, 1, 0, 0, 0),
   // 31 October is over in every time zone by noon UTC on 1 November.
   endsAt: Date.UTC(2026, 10, 1, 12, 0, 0)
 };
+
+/*
+  Christmas 2026, the same deal: ten hours before the Christmas season ends (2 January) and
+  the Christmas cape and theme stay.
+*/
+export const CHRISTMAS_EVENT = {
+  id: "christmas2026",
+  label: "Christmas 2026",
+  cosmetic: "christmas",
+  goalMs: 10 * 60 * 60 * 1000,
+  // The cape went out mid-December, so the count starts when this is deployed.
+  startsAt: Date.UTC(2026, 11, 1, 0, 0, 0),
+  // 2 January is over in every time zone by noon UTC on 3 January.
+  endsAt: Date.UTC(2027, 0, 3, 12, 0, 0)
+};
+
+/** Every event, oldest first. */
+export const EVENTS = [HALLOWEEN_EVENT, CHRISTMAS_EVENT];
+
+/**
+ * The event the game is told about: the one running now, else the last one that ended
+ * (so a finished player still sees "yours for good" until the next one starts).
+ */
+export function currentEvent(now) {
+  const running = EVENTS.find((e) => now >= e.startsAt && now < e.endsAt);
+  if (running) return running;
+  const ended = EVENTS.filter((e) => now >= e.endsAt);
+  return ended.length ? ended[ended.length - 1] : EVENTS[0];
+}
 
 /*
   The game sends a heartbeat every ten seconds while you play. A longer gap means it was
@@ -35,7 +65,7 @@ export function advanceEventPlay(record, now, playing, event = HALLOWEEN_EVENT) 
   const prev = record || {};
   if (prev.done) return { record: prev, completed: false };
   const ms = Number(prev.ms) || 0;
-  if (!playing || now >= event.endsAt) return { record: { ms, last: 0 }, completed: false };
+  if (!playing || now >= event.endsAt || now < (event.startsAt || 0)) return { record: { ms, last: 0 }, completed: false };
   const last = Number(prev.last) || 0;
   const gained = last ? Math.max(0, Math.min(now - last, MAX_HEARTBEAT_GAP_MS)) : 0;
   const total = ms + gained;
