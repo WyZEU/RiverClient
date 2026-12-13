@@ -12,7 +12,7 @@ import net.fabricmc.api.Environment;
 @Environment(EnvType.CLIENT)
 final class FindView extends View {
    private final FindView.Mode mode;
-   private final TextInput query = new TextInput("Username or phone number");
+   private final TextInput query = new TextInput("Friend's name");
    private List<Model.Profile> results = new ArrayList<>();
    private String searched = "";
    private long editedAt;
