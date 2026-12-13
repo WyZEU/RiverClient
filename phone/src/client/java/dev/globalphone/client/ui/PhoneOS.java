@@ -487,6 +487,22 @@ public final class PhoneOS {
 
          float by = y + bh - 32.0F;
          g.rect(x, by, bw, 0.5F, t.separator);
+         // With nothing to decline there is one button, across the whole box.
+         if (this.no == null) {
+            if (g.hover(x, by, bw, 32.0F)) {
+               g.rect(x, by + 0.5F, bw, 31.5F, Theme.alpha(t.text, 0.06F));
+            }
+
+            g.boldCentered(this.yes, x + bw / 2.0F, by + 12.0F, -16087809, 0.85F);
+            g.hit(x, by, bw, 32.0F, () -> {
+               os.sheet = null;
+               if (this.onYes != null) {
+                  this.onYes.run();
+               }
+            });
+            return;
+         }
+
          g.rect(x + bw / 2.0F, by, 0.5F, 32.0F, t.separator);
          boolean hn = g.hover(x, by, bw / 2.0F, 32.0F);
          boolean hy = g.hover(x + bw / 2.0F, by, bw / 2.0F, 32.0F);

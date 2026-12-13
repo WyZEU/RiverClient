@@ -124,7 +124,7 @@ final class ContactView extends View {
                this.busy = false;
                Throwable cause = e instanceof java.util.concurrent.CompletionException && e.getCause() != null ? e.getCause() : e;
                this.os.showSheet(new PhoneOS.Sheet(Textures.Glyph.INFO, cause == null ? "Report Sent" : "Not Sent",
-                  cause == null ? "River's team can now read this chat." : cause.getMessage(), "OK", "Close", null, null));
+                  cause == null ? "River's team can now read this chat." : cause.getMessage(), "OK", null, null, null));
             });
          },
          null
