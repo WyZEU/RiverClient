@@ -1,0 +1,421 @@
+package dev.globalphone.client.ui;
+
+import dev.globalphone.client.Battery;
+import dev.globalphone.client.Gfx;
+import dev.globalphone.client.Textures;
+import dev.globalphone.client.Theme;
+import dev.globalphone.core.BackendClient;
+import dev.globalphone.core.Phone;
+import dev.globalphone.core.PhoneConfig;
+import dev.globalphone.core.TimeFmt;
+import dev.globalphone.core.call.CallManager;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.util.FormattedCharSequence;
+
+@Environment(EnvType.CLIENT)
+public final class PhoneOS {
+   public static final float SW = 190.0F;
+   public static final float SH = 410.0F;
+   public static final float STATUS = 24.0F;
+   public static final float BEZEL = 7.0F;
+   public static final float RADIUS = 30.0F;
+   private static final long TRANSITION_MS = 200L;
+   private static PhoneOS instance;
+   public final Phone phone;
+   private final HomeView home;
+   private final Deque<View> stack = new ArrayDeque<>();
+   private View leaving;
+   private boolean leavingBack;
+   private long transitionAt;
+   private CallView callView;
+   private boolean callMinimized;
+   private String lastCallId;
+   private PhoneOS.Sheet sheet;
+
+   public static PhoneOS get(Phone phone) {
+      if (instance == null || instance.phone != phone) {
+         instance = new PhoneOS(phone);
+      }
+
+      return instance;
+   }
+
+   private PhoneOS(Phone phone) {
+      this.phone = phone;
+      this.home = new HomeView(this);
+   }
+
+   public Theme theme() {
+      return this.phone.config.darkMode ? Theme.DARK : Theme.LIGHT;
+   }
+
+   public View top() {
+      return (View)(this.stack.isEmpty() ? this.home : this.stack.peek());
+   }
+
+   public void push(View v) {
+      View from = this.top();
+      from.onHide();
+      this.stack.push(v);
+      this.startTransition(from, false);
+      v.onShow();
+   }
+
+   public void back() {
+      if (this.sheet != null) {
+         this.sheet = null;
+      } else if (!this.stack.isEmpty()) {
+         View from = this.stack.pop();
+         from.onHide();
+         this.startTransition(from, true);
+         this.top().onShow();
+      }
+   }
+
+   public void home() {
+      if (this.showingCall()) {
+         this.callMinimized = true;
+      } else if (!this.stack.isEmpty()) {
+         View from = this.stack.peek();
+         from.onHide();
+         this.stack.clear();
+         this.startTransition(from, true);
+         this.home.onShow();
+      }
+   }
+
+   public void openApp(Textures.AppIcon app) {
+      this.stack.clear();
+
+      View v = (View)(switch (app) {
+         case FACETIME -> new FaceTimeView(this);
+         case MESSAGES -> new MessagesView(this);
+         case CONTACTS -> new ContactsView(this);
+         case PHONE -> new RecentsView(this);
+         case SETTINGS -> new SettingsView(this);
+      });
+      this.push(v);
+   }
+
+   private void startTransition(View from, boolean back) {
+      if (!this.phone.config.animations) {
+         this.leaving = null;
+      } else {
+         this.leaving = from;
+         this.leavingBack = back;
+         this.transitionAt = System.currentTimeMillis();
+      }
+   }
+
+   public boolean showingCall() {
+      return this.callView != null && !this.callMinimized && this.phone.calls.phase() != CallManager.Phase.IDLE;
+   }
+
+   public void restoreCall() {
+      this.callMinimized = false;
+   }
+
+   public void onClosed() {
+      this.top().onHide();
+      this.phone.viewingConversation = null;
+   }
+
+   public void onOpened() {
+      this.top().onShow();
+   }
+
+   public void call(String uuid, boolean video) {
+      if (this.phone.calls.inCall()) {
+         this.restoreCall();
+      } else if (!this.phone.blocks.contains(uuid)) {
+         this.withPermissions(video, () -> {
+            this.phone.calls.startCall(uuid, video);
+            this.callMinimized = false;
+         });
+      }
+   }
+
+   public void acceptCall() {
+      this.withPermissions(this.phone.calls.video(), this.phone.calls::accept);
+   }
+
+   private void withPermissions(boolean video, Runnable then) {
+      PhoneConfig cfg = this.phone.config;
+      if (!cfg.microphonePermission) {
+         this.sheet = new PhoneOS.Sheet(
+            Textures.Glyph.MIC,
+            "“Global Phone” Would Like to Access the Microphone",
+            "Your voice is sent only to the player you are calling, only while a call is active. Nothing is recorded.",
+            "Allow",
+            "Don't Allow",
+            () -> {
+               cfg.microphonePermission = true;
+               cfg.save();
+               this.withPermissions(video, then);
+            },
+            null
+         );
+      } else {
+         if (video && cfg.cameraOnForCalls) {
+            boolean webcam = "webcam".equals(cfg.videoSource);
+            if (webcam && !cfg.cameraPermission) {
+               this.sheet = new PhoneOS.Sheet(
+                  Textures.Glyph.CAMERA,
+                  "“Global Phone” Would Like to Access the Camera",
+                  "Your webcam is shown only to the player you are calling, only during the call. You can turn it off at any time.",
+                  "Allow",
+                  "Don't Allow",
+                  () -> {
+                     cfg.cameraPermission = true;
+                     cfg.save();
+                     then.run();
+                  },
+                  then
+               );
+               return;
+            }
+
+            if (!webcam && !cfg.gameCapturePermission) {
+               this.sheet = new PhoneOS.Sheet(
+                  Textures.Glyph.CUBE,
+                  "Share Your Minecraft View?",
+                  "During video calls, the other player sees what you see in game (without your HUD or chat). You can switch it off at any time.",
+                  "Share View",
+                  "Not Now",
+                  () -> {
+                     cfg.gameCapturePermission = true;
+                     cfg.save();
+                     then.run();
+                  },
+                  then
+               );
+               return;
+            }
+         }
+
+         then.run();
+      }
+   }
+
+   public void showSheet(PhoneOS.Sheet s) {
+      this.sheet = s;
+   }
+
+   public void render(Gfx g) {
+      CallManager.Phase p = this.phone.calls.phase();
+      String id = this.phone.calls.callId();
+      if (p == CallManager.Phase.IDLE) {
+         this.callView = null;
+         this.callMinimized = false;
+      } else {
+         if (this.callView == null) {
+            this.callView = new CallView(this);
+         }
+
+         if (p == CallManager.Phase.INCOMING && (id == null || !id.equals(this.lastCallId))) {
+            this.callMinimized = false;
+         }
+
+         if (p == CallManager.Phase.DIALING && this.lastCallId == null) {
+            this.callMinimized = false;
+         }
+
+         this.lastCallId = id;
+      }
+
+      float w = 190.0F;
+      float h = 410.0F;
+      if (this.showingCall()) {
+         this.callView.render(g, w, h);
+      } else {
+         long age = System.currentTimeMillis() - this.transitionAt;
+         if (this.leaving != null && age < 200L) {
+            float k = ease((float)age / 200.0F);
+            g.interactive = false;
+            View under = this.leavingBack ? this.top() : this.leaving;
+            View over = this.leavingBack ? this.leaving : this.top();
+            float overX = this.leavingBack ? k * w : (1.0F - k) * w;
+            g.translate(-(this.leavingBack ? 1.0F - k : k) * w * 0.3F, 0.0F);
+            under.render(g, w, h);
+            g.untranslate();
+            g.rect(0.0F, 0.0F, w, h, Theme.alpha(-16777216, 0.25F * (1.0F - overX / w)));
+            g.translate(overX, 0.0F);
+            g.shadow(0.0F, 0.0F, 0.1F, h, 6.0F, 1073741824);
+            over.render(g, w, h);
+            g.untranslate();
+            g.interactive = true;
+         } else {
+            this.leaving = null;
+            this.top().render(g, w, h);
+         }
+
+         if (this.callView != null && this.callMinimized && this.phone.calls.inCall()) {
+            float by = 26.0F;
+            g.round(8.0F, by, w - 16.0F, 18.0F, 9.0F, -13577896);
+            g.boldCentered("Touch to return to call", w / 2.0F, by + 5.0F, -1, 0.75F);
+            g.hit(8.0F, by, w - 16.0F, 18.0F, this::restoreCall);
+         }
+      }
+
+      if (this.sheet != null) {
+         this.sheet.render(g, w, h, this);
+      }
+
+      this.statusBar(g, w);
+   }
+
+   private void statusBar(Gfx g, float w) {
+      boolean light = this.showingCall() || this.sheet != null || this.top().darkStatusBar();
+      int c = light ? -1 : -16777216;
+      g.bold(TimeFmt.clock(System.currentTimeMillis()), 20.0F, 9.0F, c, 0.8F);
+      g.round(w / 2.0F - 26.0F, 6.0F, 52.0F, 14.0F, 7.0F, -16777216);
+      if (this.phone.calls.inCall() && !this.showingCall()) {
+         g.circle(w / 2.0F + 18.0F, 13.0F, 2.4F, -13577896);
+      }
+      int q = switch (this.phone.status) {
+         case ONLINE -> 4;
+         case CONNECTING -> 1;
+         default -> 0;
+      };
+      float sx = w - 56.0F;
+
+      for (int i = 0; i < 4; i++) {
+         float bh = 2.5F + i * 1.6F;
+         g.rect(sx + i * 3, 13.5F - bh, 2.0F, bh, i < q ? c : Theme.alpha(c, 0.3F));
+      }
+
+      if (this.phone.status != BackendClient.Status.ONLINE) {
+         g.text("!", sx - 5.0F, 7.0F, -47814, 0.8F);
+      }
+
+      int pct = Battery.percent();
+      float bx = w - 38.0F;
+      float by = 8.0F;
+      g.round(bx, by, 19.0F, 9.0F, 2.5F, Theme.alpha(c, 0.4F));
+      g.round(bx + 0.8F, by + 0.8F, 17.4F, 7.4F, 2.0F, light ? -16777216 : -1);
+      float fill = pct < 0 ? 1.0F : pct / 100.0F;
+      int fc = pct >= 0 && pct <= 20 && !Battery.charging() ? -47814 : (pct >= 0 && !Battery.charging() ? c : -13577896);
+      g.round(bx + 1.6F, by + 1.6F, 15.8F * fill, 5.8F, 1.5F, fc);
+      g.rect(bx + 19.5F, by + 3.0F, 1.2F, 3.0F, Theme.alpha(c, 0.4F));
+      if (pct >= 0 && pct < 100) {
+         g.textCentered(String.valueOf(pct), bx + 9.5F, by + 2.4F, light ? -16777216 : -1, 0.45F);
+      }
+   }
+
+   public boolean scroll(double amount) {
+      if (this.sheet != null) {
+         return true;
+      } else {
+         return this.showingCall() ? this.callView.scroll(amount) : this.top().scroll(amount);
+      }
+   }
+
+   public boolean key(int key, int scancode, int mods) {
+      if (this.sheet != null) {
+         return false;
+      } else {
+         return this.showingCall() ? this.callView.key(key, scancode, mods) : this.top().key(key, scancode, mods);
+      }
+   }
+
+   public boolean chr(char c, int mods) {
+      return this.sheet == null && !this.showingCall() ? this.top().chr(c, mods) : false;
+   }
+
+   public void tick() {
+      this.top().tick();
+   }
+
+   public boolean hasSheet() {
+      return this.sheet != null;
+   }
+
+   static float ease(float x) {
+      x = Math.max(0.0F, Math.min(1.0F, x));
+      return 1.0F - (1.0F - x) * (1.0F - x) * (1.0F - x);
+   }
+
+   @Environment(EnvType.CLIENT)
+   public static final class Sheet {
+      final Textures.Glyph icon;
+      final String title;
+      final String message;
+      final String yes;
+      final String no;
+      final Runnable onYes;
+      final Runnable onNo;
+
+      public Sheet(Textures.Glyph icon, String title, String message, String yes, String no, Runnable onYes, Runnable onNo) {
+         this.icon = icon;
+         this.title = title;
+         this.message = message;
+         this.yes = yes;
+         this.no = no;
+         this.onYes = onYes;
+         this.onNo = onNo;
+      }
+
+      void render(Gfx g, float w, float h, PhoneOS os) {
+         Theme t = os.theme();
+         g.rect(0.0F, 0.0F, w, h, -1728053248);
+         g.hit(0.0F, 0.0F, w, h, () -> {});
+         float bw = w - 40.0F;
+         float x = 20.0F;
+         List<FormattedCharSequence> titleLines = g.wrap(this.title, bw - 24.0F, 0.85F);
+         List<FormattedCharSequence> msgLines = g.wrap(this.message, bw - 24.0F, 0.72F);
+         float bh = 44 + titleLines.size() * 11 + msgLines.size() * 9.5F + 36.0F;
+         float y = (h - bh) / 2.0F;
+         g.round(x, y, bw, bh, 12.0F, t.dark ? -232446681 : -135073033);
+         float cy = y + 12.0F;
+         if (this.icon != null) {
+            g.glyph(this.icon, w / 2.0F - 9.0F, cy, 18.0F, -16087809);
+            cy += 26.0F;
+         }
+
+         for (FormattedCharSequence l : titleLines) {
+            g.text(l, w / 2.0F - g.width(l, 0.85F) / 2.0F, cy, t.text, 0.85F);
+            g.text(l, w / 2.0F - g.width(l, 0.85F) / 2.0F + 0.3F, cy, t.text, 0.85F);
+            cy += 11.0F;
+         }
+
+         cy += 3.0F;
+
+         for (FormattedCharSequence l : msgLines) {
+            g.text(l, w / 2.0F - g.width(l, 0.72F) / 2.0F, cy, t.text2, 0.72F);
+            cy += 9.5F;
+         }
+
+         float by = y + bh - 32.0F;
+         g.rect(x, by, bw, 0.5F, t.separator);
+         g.rect(x + bw / 2.0F, by, 0.5F, 32.0F, t.separator);
+         boolean hn = g.hover(x, by, bw / 2.0F, 32.0F);
+         boolean hy = g.hover(x + bw / 2.0F, by, bw / 2.0F, 32.0F);
+         if (hn) {
+            g.rect(x, by + 0.5F, bw / 2.0F, 31.5F, Theme.alpha(t.text, 0.06F));
+         }
+
+         if (hy) {
+            g.rect(x + bw / 2.0F, by + 0.5F, bw / 2.0F, 31.5F, Theme.alpha(t.text, 0.06F));
+         }
+
+         g.textCentered(this.no, x + bw / 4.0F, by + 12.0F, -16087809, 0.85F);
+         g.boldCentered(this.yes, x + bw * 3.0F / 4.0F, by + 12.0F, -16087809, 0.85F);
+         g.hit(x, by, bw / 2.0F, 32.0F, () -> {
+            os.sheet = null;
+            if (this.onNo != null) {
+               this.onNo.run();
+            }
+         });
+         g.hit(x + bw / 2.0F, by, bw / 2.0F, 32.0F, () -> {
+            os.sheet = null;
+            if (this.onYes != null) {
+               this.onYes.run();
+            }
+         });
+      }
+   }
+}

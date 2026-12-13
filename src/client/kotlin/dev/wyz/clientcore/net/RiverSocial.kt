@@ -256,6 +256,33 @@ object RiverSocial {
         }
     }
 
+    // ------------------------------------------------------------------ phone
+
+    /** Set by Global Phone (beta builds): it shares this sign-in and this socket. */
+    @Volatile var phoneListener: ((JsonObject) -> Unit)? = null
+    @Volatile private var phoneSocket: WebSocket? = null
+
+    /** One signed-in request; the reply, or null if River was unreachable, on the client thread. */
+    fun request(route: String, body: JsonObject, onDone: (JsonObject?) -> Unit) {
+        val bearer = token
+        if (bearer.isEmpty()) return onDone(null)
+        pool.submit {
+            val payload = runCatching { post(route, body, bearer) }.getOrNull()
+            Minecraft.getInstance().execute { onDone(payload) }
+        }
+    }
+
+    /** Keeps the socket up outside a world too, and tells River once per connection that this game can ring. */
+    fun keepPhoneSocket() {
+        openSocket()
+        pingSocket()
+        val current = socket ?: return
+        if (current === phoneSocket) return
+        phoneSocket = current
+        runCatching { current.sendText("phone", true).whenComplete { _, error -> if (error != null) phoneSocket = null } }
+            .onFailure { phoneSocket = null }
+    }
+
     fun closeSocket() {
         socketClosed = true
         val current = socket
@@ -331,7 +358,17 @@ object RiverSocial {
         } catch (_: Throwable) {
             return
         }
-        when (payload.get("type")?.asString) {
+        val type = payload.get("type")?.asString.orEmpty()
+        val phone = phoneListener
+        if (phone != null && (type == "dm" || type.startsWith("call."))) {
+            Minecraft.getInstance().execute {
+                // The phone shows the message itself, so River only counts it.
+                if (type == "dm") payload.getAsJsonObject("message")?.get("from")?.asString?.let { unreadCounts.merge(it, 1, Int::plus); messageSignal++ }
+                phone(payload)
+            }
+            return
+        }
+        when (type) {
             "jam", "jam-invite", "jam-ended" -> Minecraft.getInstance().execute {
                 dev.wyz.clientcore.media.MusicJam.receive(payload)
             }
@@ -476,8 +513,14 @@ object RiverSocial {
             )
         } ?: emptyList()
         if (notices.isNotEmpty()) {
-            pendingNotices = notices + pendingNotices
-            noteIncoming(notices)
+            val phone = phoneListener
+            // With the phone on, one the socket already delivered is not announced twice.
+            if (phone == null) {
+                pendingNotices = notices + pendingNotices
+                noteIncoming(notices)
+            } else notices.map { it.from }.distinct().forEach { from ->
+                phone(JsonObject().apply { addProperty("type", "dm.missed"); addProperty("from", from) })
+            }
         }
     }
 

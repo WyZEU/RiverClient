@@ -164,6 +164,40 @@ kotlin {
     jvmToolchain(javaVersion)
 }
 
+/*
+  Global Phone (beta): texts and calls with River friends. It lives in phone/, outside the
+  versioned tree, and is compiled into the 1.21.11 jar only while river.phone is true.
+  It carries WebRTC and its native libraries, which is why it is left out otherwise.
+*/
+val phoneBundle: Configuration by configurations.creating
+val withPhone = minecraftVersion == "1.21.11" && providers.gradleProperty("river.phone").orNull == "true"
+if (withPhone) {
+    sourceSets.named("client") {
+        java.srcDir(rootProject.file("phone/src/client/java"))
+        resources.srcDir(rootProject.file("phone/src/client/resources"))
+    }
+    kotlin.sourceSets.named("client") {
+        kotlin.srcDir(rootProject.file("phone/src/client/kotlin"))
+    }
+    dependencies {
+        val webrtc = "dev.onvoid.webrtc:webrtc-java:1.0.2"
+        "clientImplementation"(webrtc)
+        phoneBundle(webrtc)
+        listOf("windows-x86_64", "linux-x86_64", "macos-x86_64", "macos-aarch64").forEach {
+            "clientRuntimeOnly"("$webrtc:$it")
+            phoneBundle("$webrtc:$it")
+        }
+    }
+    tasks.named<org.gradle.jvm.tasks.Jar>("jar") {
+        from(rootProject.file("phone/LICENSE")) { rename { "LICENSE_global-phone" } }
+        from({ phoneBundle.map { zipTree(it) } }) {
+            exclude("META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/versions/**", "module-info.class")
+            eachFile { if (path.startsWith("META-INF/")) path = "META-INF/licenses/webrtc-java/" + path.removePrefix("META-INF/") }
+            includeEmptyDirs = false
+        }
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
 }

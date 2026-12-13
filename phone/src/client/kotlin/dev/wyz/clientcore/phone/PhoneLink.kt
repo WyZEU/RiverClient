@@ -1,0 +1,435 @@
+package dev.wyz.clientcore.phone
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonNull
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import dev.globalphone.core.BackendClient
+import dev.globalphone.core.Phone
+import dev.wyz.clientcore.net.RiverSocial
+import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.client.Minecraft
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+
+/**
+ * Global Phone's "server" is River: contacts are River friends, texts are the friend DMs,
+ * and calls are rung through River's social socket. Everything here runs on the client thread.
+ */
+class PhoneLink(private val phone: Phone) : BackendClient {
+    private var status = BackendClient.Status.OFFLINE
+    private var running = false
+    private var loading = false
+    private var nextTry = 0L
+    private var ice = JsonArray()
+    private var roster = emptyMap<String, Boolean>()
+    private var call: Call? = null
+    private var history = mutableListOf<JsonObject>()
+    private val signals = ArrayDeque<Pair<JsonObject, CompletableFuture<JsonElement>>>()
+    private var signalBusy = false
+
+    private class Call(var id: String, val peer: String, val outgoing: Boolean, val video: Boolean) {
+        val createdAt = System.currentTimeMillis()
+        var acceptedAt = 0L
+        var lastPing = 0L
+    }
+
+    override fun status(): BackendClient.Status = status
+
+    override fun start() {
+        running = true
+        RiverSocial.phoneListener = ::onSocket
+        setStatus(BackendClient.Status.CONNECTING, null)
+    }
+
+    override fun stop() {
+        if (call != null) finishCall("/phone/call/end", JsonObject())
+        running = false
+        RiverSocial.phoneListener = null
+        setStatus(BackendClient.Status.STOPPED, null)
+    }
+
+    override fun reconnectNow() {
+        nextTry = 0L
+        if (running && status != BackendClient.Status.ONLINE) setStatus(BackendClient.Status.CONNECTING, null)
+    }
+
+    private fun setStatus(next: BackendClient.Status, detail: String?) {
+        status = next
+        phone.onStatus(next, detail)
+    }
+
+    fun tick() {
+        if (!running) return
+        val now = System.currentTimeMillis()
+        if (!RiverSocial.signedIn) {
+            if (status == BackendClient.Status.ONLINE) setStatus(BackendClient.Status.CONNECTING, null)
+            if (now >= nextTry) {
+                nextTry = now + 60_000
+                RiverSocial.ensureSession { ok ->
+                    if (ok) nextTry = 0L else if (running) setStatus(BackendClient.Status.AUTH_ERROR, "Could not sign in to River.")
+                }
+            }
+            return
+        }
+        if (status == BackendClient.Status.REJECTED) return
+        if (status != BackendClient.Status.ONLINE) {
+            if (!loading && now >= nextTry) connect()
+            return
+        }
+        RiverSocial.keepPhoneSocket()
+        watchFriends()
+        watchCall(now)
+    }
+
+    private fun connect() {
+        loading = true
+        if (status != BackendClient.Status.CONNECTING) setStatus(BackendClient.Status.CONNECTING, null)
+        fun failed(payload: JsonObject?) {
+            loading = false
+            nextTry = System.currentTimeMillis() + 30_000
+            if (payload?.string("code") == "not_tester") setStatus(BackendClient.Status.REJECTED, "Global Phone is in beta testing.")
+            else setStatus(BackendClient.Status.OFFLINE, payload?.string("message") ?: "River is unreachable.")
+        }
+        RiverSocial.request("/phone/access", JsonObject()) { access ->
+            if (!access.ok()) return@request failed(access)
+            ice = access!!.getAsJsonArray("ice") ?: JsonArray()
+            RiverSocial.request("/friends", JsonObject()) friends@{ friends ->
+                if (!friends.ok()) return@friends failed(friends)
+                RiverSocial.request("/blocked", JsonObject()) blocked@{ blocked ->
+                    if (!blocked.ok()) return@blocked failed(blocked)
+                    RiverSocial.request("/phone/recent", JsonObject()) recent@{ recent ->
+                        if (!recent.ok()) return@recent failed(recent)
+                        RiverSocial.refresh(force = true)
+                        ready(friends!!, blocked!!, recent!!)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun ready(friends: JsonObject, blocked: JsonObject, recent: JsonObject) {
+        loading = false
+        if (!running) return
+        history = loadHistory()
+        val list = friends.objects("friends")
+        roster = list.associate { it.string("uuid").orEmpty() to (it.get("online")?.asBoolean == true) }
+        val byUuid = list.associateBy { it.string("uuid").orEmpty() }
+        val me = profile(RiverSocial.selfUuid, RiverSocial.selfName, true, "").apply { add("settings", JsonObject()) }
+        val ready = JsonObject().apply {
+            add("me", me)
+            add("ice", ice)
+            add("contacts", array(list.map { profileOf(it) }))
+            add("blocks", array(blocked.objects("blocked").map { profile(it.string("uuid").orEmpty(), it.string("name").orEmpty(), false, "") }))
+            add("conversations", array(recent.objects("conversations").mapNotNull { entry ->
+                val uuid = entry.string("uuid") ?: return@mapNotNull null
+                val friend = byUuid[uuid] ?: return@mapNotNull null
+                JsonObject().apply {
+                    add("with", profileOf(friend))
+                    addProperty("unread", RiverSocial.unread(uuid))
+                    add("last", message(entry.getAsJsonObject("last")))
+                }
+            }))
+            add("missedCalls", array(history.filter { it.string("status") == "missed" && it.get("seen")?.asBoolean != true }))
+        }
+        setStatus(BackendClient.Status.ONLINE, null)
+        phone.onReady(ready)
+    }
+
+    private fun watchFriends() {
+        val current = RiverSocial.friends
+        // Empty until River's first refresh, which is not the same as having no friends.
+        if (current.isEmpty()) return
+        val next = current.associate { it.uuid to it.online }
+        if (next == roster) return
+        val changedList = next.keys != roster.keys
+        for (friend in current) {
+            if (roster[friend.uuid] == friend.online) continue
+            event("presence", JsonObject().apply { add("user", profile(friend.uuid, friend.name, friend.online, friend.server)) })
+        }
+        roster = next
+        if (changedList) event("contacts.changed", JsonObject())
+    }
+
+    // ------------------------------------------------------------------ requests
+
+    override fun request(op: String, args: JsonObject?): CompletableFuture<JsonElement> {
+        val out = CompletableFuture<JsonElement>()
+        val body = args ?: JsonObject()
+        if (status != BackendClient.Status.ONLINE && !(op == "call.end" || op == "call.decline")) {
+            out.completeExceptionally(BackendClient.RequestException("offline", "Not connected."))
+            return out
+        }
+        when (op) {
+            "user.get" -> out.complete(friendProfile(body.string("uuid").orEmpty()))
+            "presence.watch" -> out.complete(JsonArray())
+            "presence.server", "typing", "msg.ack", "settings.set" -> out.complete(JsonObject().apply { add("settings", JsonObject()) })
+            "contacts.list" -> out.complete(array(RiverSocial.friends.map { profile(it.uuid, it.name, it.online, it.server) }))
+            "search" -> {
+                val query = body.string("q").orEmpty()
+                out.complete(array(RiverSocial.friends.filter { it.name.contains(query, ignoreCase = true) }
+                    .map { profile(it.uuid, it.name, it.online, it.server) }))
+            }
+            // Friends are added in River's friends screen; a friend is already a contact.
+            "contacts.add" -> out.complete(friendProfile(body.string("uuid").orEmpty()))
+            "contacts.remove" -> social("/friends/remove", uuidBody(body), out) { JsonObject() }
+            "block" -> social("/block", uuidBody(body), out) { JsonObject() }
+            "unblock" -> social("/unblock", uuidBody(body), out) { JsonObject() }
+            "blocks.list" -> social("/blocked", JsonObject(), out) { reply ->
+                array(reply.objects("blocked").map { profile(it.string("uuid").orEmpty(), it.string("name").orEmpty(), false, "") })
+            }
+            "msg.read" -> {
+                RiverSocial.markRead(body.string("with").orEmpty())
+                out.complete(JsonObject())
+            }
+            "msg.history" -> {
+                // River hands over the whole conversation at once, so there is never an older page.
+                if (body.has("before")) out.complete(JsonArray())
+                else social("/dm/history", JsonObject().apply { addProperty("uuid", body.string("with")); addProperty("limit", 200) }, out) { reply ->
+                    array(reply.objects("messages").map { message(it) })
+                }
+            }
+            "msg.send" -> social("/dm/send", JsonObject().apply { addProperty("uuid", body.string("to")); addProperty("text", body.string("body")) }, out) { reply ->
+                message(reply.getAsJsonObject("sent")).apply { addProperty("clientId", body.string("clientId")) }
+            }
+            "calls.history" -> out.complete(array(history))
+            "calls.seen" -> {
+                history.forEach { it.addProperty("seen", true) }
+                saveHistory()
+                out.complete(JsonObject())
+            }
+            "call.start" -> startCall(body, out)
+            "call.accept" -> social("/phone/call/accept", callBody(body), out) { reply ->
+                call?.let { it.acceptedAt = System.currentTimeMillis(); it.lastPing = it.acceptedAt }
+                reply
+            }
+            "call.decline" -> { finishCall("/phone/call/decline", body); out.complete(JsonObject()) }
+            "call.end" -> { finishCall("/phone/call/end", body); out.complete(JsonObject()) }
+            "call.signal" -> {
+                signals.addLast(callBody(body).apply { add("data", body.get("data")) } to out)
+                pumpSignals()
+            }
+            "call.media" -> social("/phone/call/media", body.deepCopy(), out) { JsonObject() }
+            else -> out.completeExceptionally(BackendClient.RequestException("unsupported", "Not available."))
+        }
+        return out
+    }
+
+    private fun social(route: String, body: JsonObject, out: CompletableFuture<JsonElement>, map: (JsonObject) -> JsonElement) {
+        RiverSocial.request(route, body) { reply ->
+            when {
+                reply == null -> out.completeExceptionally(BackendClient.RequestException("offline", "River is unreachable."))
+                !reply.ok() -> out.completeExceptionally(
+                    BackendClient.RequestException(reply.string("code") ?: "error", reply.string("message") ?: "River refused that."))
+                else -> runCatching { map(reply) }.onSuccess { out.complete(it) }.onFailure { out.completeExceptionally(it) }
+            }
+        }
+    }
+
+    /* One at a time, so the offer arrives before the addresses that belong to it. */
+    private fun pumpSignals() {
+        if (signalBusy) return
+        val (body, out) = signals.removeFirstOrNull() ?: return
+        signalBusy = true
+        RiverSocial.request("/phone/call/signal", body) { reply ->
+            signalBusy = false
+            if (reply.ok()) out.complete(JsonObject())
+            else out.completeExceptionally(BackendClient.RequestException("signal", "Call signal lost."))
+            pumpSignals()
+        }
+    }
+
+    // ------------------------------------------------------------------ calls
+
+    private fun startCall(body: JsonObject, out: CompletableFuture<JsonElement>) {
+        val peer = body.string("to").orEmpty()
+        val video = body.get("video")?.asBoolean == true
+        val placing = Call("", peer, true, video)
+        call = placing
+        RiverSocial.request("/phone/call/start", JsonObject().apply { addProperty("uuid", peer); addProperty("video", video) }) { reply ->
+            if (!reply.ok()) {
+                if (call === placing) call = null
+                out.completeExceptionally(BackendClient.RequestException(reply?.string("code") ?: "offline",
+                    reply?.string("message") ?: "River is unreachable."))
+                return@request
+            }
+            placing.id = reply!!.string("callId").orEmpty()
+            out.complete(JsonObject().apply { addProperty("callId", placing.id); add("peer", friendProfile(peer)) })
+        }
+    }
+
+    private fun finishCall(route: String, body: JsonObject) {
+        val current = call
+        val request = callBody(body)
+        if (!request.has("callId") && current != null && current.id.isNotEmpty()) request.addProperty("callId", current.id)
+        if (current != null) {
+            record(current, if (route.endsWith("decline")) "declined" else "hangup")
+            call = null
+        }
+        signals.clear()
+        RiverSocial.request(route, request) {}
+    }
+
+    private fun watchCall(now: Long) {
+        val current = call ?: return
+        if (current.id.isEmpty()) return
+        val age = now - current.createdAt
+        if (current.acceptedAt == 0L) {
+            // Nobody else times a ring out, so each side gives up by itself.
+            if (current.outgoing && age > 45_000) {
+                RiverSocial.request("/phone/call/end", callId(current.id).apply { addProperty("reason", "no_answer") }) {}
+                ended(current, "no_answer")
+            } else if (!current.outgoing && age > 50_000) ended(current, "cancelled")
+        } else if (now - current.lastPing > 20_000) {
+            current.lastPing = now
+            RiverSocial.request("/phone/call/ping", callId(current.id)) { reply ->
+                if (reply?.string("code") == "gone" && call === current) ended(current, "gone")
+            }
+        }
+    }
+
+    /** The call is over without this player having hung up. */
+    private fun ended(current: Call, reason: String) {
+        if (call !== current) return
+        val row = record(current, reason)
+        call = null
+        signals.clear()
+        event("call.ended", callId(current.id).apply { addProperty("reason", reason) })
+        if (row.string("status") == "missed" && !current.outgoing) event("call.missed", JsonObject().apply { add("call", row) })
+    }
+
+    private fun record(current: Call, reason: String): JsonObject {
+        val answered = current.acceptedAt > 0
+        val row = JsonObject().apply {
+            addProperty("id", current.id)
+            addProperty("direction", if (current.outgoing) "outgoing" else "incoming")
+            addProperty("peer", current.peer)
+            add("peerProfile", friendProfile(current.peer))
+            addProperty("video", current.video)
+            addProperty("status", when {
+                answered -> "ended"
+                reason == "declined" -> "declined"
+                else -> "missed"
+            })
+            addProperty("reason", reason)
+            addProperty("createdAt", current.createdAt)
+            addProperty("durationMs", if (answered) System.currentTimeMillis() - current.acceptedAt else 0L)
+            addProperty("seen", answered || current.outgoing || reason == "declined")
+        }
+        history.add(0, row)
+        while (history.size > 50) history.removeAt(history.lastIndex)
+        saveHistory()
+        return row
+    }
+
+    // ------------------------------------------------------------------ events
+
+    private fun onSocket(payload: JsonObject) {
+        if (!running || status != BackendClient.Status.ONLINE) return
+        val id = payload.string("callId").orEmpty()
+        when (val type = payload.string("type")) {
+            "dm" -> {
+                val raw = payload.getAsJsonObject("message") ?: return
+                val from = raw.string("from") ?: return
+                event("msg.new", JsonObject().apply { add("from", friendProfile(from, raw.string("fromName"))); add("message", message(raw)) })
+            }
+            "dm.missed" -> catchUp(payload.string("from") ?: return)
+            "call.incoming" -> {
+                val from = payload.getAsJsonObject("from") ?: return
+                val peer = from.string("uuid") ?: return
+                if (call != null) {
+                    RiverSocial.request("/phone/call/decline", callId(id)) {}
+                    return
+                }
+                call = Call(id, peer, false, payload.get("video")?.asBoolean == true)
+                event(type, JsonObject().apply {
+                    addProperty("callId", id)
+                    add("from", friendProfile(peer, from.string("name")))
+                    addProperty("video", payload.get("video")?.asBoolean == true)
+                })
+            }
+            "call.accepted" -> {
+                val current = call ?: return
+                if (current.id.isEmpty()) current.id = id
+                if (current.id != id) return
+                current.acceptedAt = System.currentTimeMillis()
+                current.lastPing = current.acceptedAt
+                event(type, payload)
+            }
+            "call.ended" -> call?.takeIf { it.id == id }?.let { ended(it, payload.string("reason") ?: "hangup") }
+            "call.signal", "call.media" -> if (call?.id == id) event(type, payload)
+        }
+    }
+
+    /** A message that only turned up with the friends heartbeat, because the socket was down. */
+    private fun catchUp(from: String) {
+        RiverSocial.request("/dm/history", JsonObject().apply { addProperty("uuid", from); addProperty("limit", 20) }) { reply ->
+            if (!reply.ok() || !running) return@request
+            // Anything already shown is recognised by its id and ignored.
+            reply!!.objects("messages").filter { it.string("from") == from && System.currentTimeMillis() - (it.get("at")?.asLong ?: 0L) < 120_000 }
+                .forEach { raw -> event("msg.new", JsonObject().apply { add("from", friendProfile(from, raw.string("fromName"))); add("message", message(raw)) }) }
+        }
+    }
+
+    private fun event(type: String, payload: JsonObject) = phone.onEvent(type, payload)
+
+    // ------------------------------------------------------------------ shapes
+
+    private fun message(raw: JsonObject): JsonObject {
+        val at = raw.get("at")?.asLong ?: System.currentTimeMillis()
+        return JsonObject().apply {
+            // The phone orders by a number: the time, with a little of River's own id so two never collide.
+            addProperty("id", (at * 1000 + Math.floorMod(raw.string("id").orEmpty().hashCode(), 1000)).toString())
+            addProperty("from", raw.string("from"))
+            addProperty("to", raw.string("to"))
+            addProperty("body", raw.string("text").orEmpty())
+            addProperty("createdAt", at)
+        }
+    }
+
+    private fun profile(uuid: String, name: String, online: Boolean, server: String) = JsonObject().apply {
+        addProperty("uuid", uuid)
+        addProperty("username", name)
+        addProperty("phoneId", "")
+        addProperty("online", online)
+        addProperty("busy", false)
+        if (server.isEmpty()) add("server", JsonNull.INSTANCE) else addProperty("server", server)
+    }
+
+    private fun profileOf(friend: JsonObject) = profile(friend.string("uuid").orEmpty(), friend.string("name").orEmpty(),
+        friend.get("online")?.asBoolean == true, friend.string("server").orEmpty())
+
+    private fun friendProfile(uuid: String, name: String? = null): JsonObject {
+        val friend = RiverSocial.friends.firstOrNull { it.uuid == uuid }
+        val known = friend?.name ?: name ?: phone.profiles[uuid]?.username ?: "Player"
+        return profile(uuid, known, friend?.online ?: true, friend?.server.orEmpty())
+    }
+
+    private fun uuidBody(body: JsonObject) = JsonObject().apply { addProperty("uuid", body.string("uuid")) }
+    private fun callId(id: String) = JsonObject().apply { addProperty("callId", id) }
+    private fun callBody(body: JsonObject) = JsonObject().apply { body.string("callId")?.let { addProperty("callId", it) } }
+    private fun array(items: List<JsonElement>) = JsonArray().apply { items.forEach(::add) }
+    private fun JsonObject?.ok() = this?.get("ok")?.asBoolean == true
+    private fun JsonObject.string(key: String): String? = get(key)?.takeIf { it.isJsonPrimitive }?.asString
+    private fun JsonObject.objects(key: String): List<JsonObject> =
+        getAsJsonArray(key)?.mapNotNull { it as? JsonObject }.orEmpty()
+
+    // ------------------------------------------------------------------ call history
+
+    private fun historyFile(): Path = FabricLoader.getInstance().configDir.resolve("river-client")
+        .resolve("phone-calls-${Minecraft.getInstance().user.profileId}.json")
+
+    private fun loadHistory(): MutableList<JsonObject> = runCatching {
+        JsonParser.parseString(Files.readString(historyFile())).asJsonArray.map { it.asJsonObject }.toMutableList()
+    }.getOrDefault(mutableListOf())
+
+    private fun saveHistory() {
+        runCatching {
+            val file = historyFile()
+            Files.createDirectories(file.parent)
+            Files.writeString(file, array(history).toString())
+        }
+    }
+}

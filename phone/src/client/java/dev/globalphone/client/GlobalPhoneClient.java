@@ -1,0 +1,134 @@
+package dev.globalphone.client;
+
+import com.mojang.blaze3d.platform.InputConstants.Type;
+import dev.globalphone.client.ui.PhoneOS;
+import dev.globalphone.client.ui.PhoneScreen;
+import dev.globalphone.core.Notifier;
+import dev.globalphone.core.Phone;
+import dev.globalphone.core.PhoneConfig;
+import dev.globalphone.core.audio.ToneSynth;
+import dev.globalphone.core.call.CallManager;
+import dev.globalphone.core.rtc.MediaEngine;
+import dev.wyz.clientcore.phone.PhoneLink;
+import java.nio.file.Path;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.KeyMapping.Category;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+@Environment(EnvType.CLIENT)
+public final class GlobalPhoneClient {
+   private static final Category CATEGORY = Category.register(Identifier.fromNamespaceAndPath("globalphone", "main"));
+   public static Phone phone;
+   public static KeyMapping openKey;
+   public static KeyMapping answerKey;
+   public static KeyMapping muteKey;
+   private static HudOverlay hud;
+   private static GameCapture capture;
+
+   public static void init() {
+      Minecraft mc = Minecraft.getInstance();
+      Path dir = FabricLoader.getInstance().getConfigDir();
+      PhoneConfig cfg = PhoneConfig.load(dir.resolve("globalphone.json"));
+      build(cfg);
+      openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.open", Type.KEYSYM, 71, CATEGORY));
+      answerKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.answer", Type.KEYSYM, -1, CATEGORY));
+      muteKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.mute", Type.KEYSYM, -1, CATEGORY));
+      ClientLifecycleEvents.CLIENT_STARTED.register(c -> startPhone());
+      ClientLifecycleEvents.CLIENT_STOPPING.register(c -> phone.stop());
+      ClientTickEvents.END_CLIENT_TICK.register(GlobalPhoneClient::tick);
+      HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("globalphone", "overlay"), (ctx, tickCounter) -> hud.render(ctx));
+      WorldRenderEvents.END_MAIN.register(ctx -> capture.onWorldRendered());
+   }
+
+   private static void build(PhoneConfig cfg) {
+      Minecraft mc = Minecraft.getInstance();
+      Notifier notifier = (k, t, b, s) -> {
+         if (hud != null) {
+            hud.post(k, t, b, s);
+         }
+      };
+      phone = new Phone(cfg, PhoneLink::new, mc::execute, notifier, new ToneSynth(cfg), new MediaEngine(MediaEngine.AudioMode.DEVICES));
+      hud = new HudOverlay(phone);
+      capture = new GameCapture(phone);
+   }
+
+   /** Nothing is sent anywhere until the player has agreed to the beta notice. */
+   private static void startPhone() {
+      if (phone.config.betaNoticeAccepted) {
+         phone.start();
+      }
+   }
+
+   private static void showBetaNotice(Screen back) {
+      Minecraft mc = Minecraft.getInstance();
+      mc.setScreen(new ConfirmScreen(accept -> {
+         PhoneConfig cfg = phone.config;
+         cfg.betaNoticeShown = true;
+         cfg.betaNoticeAccepted = accept;
+         cfg.save();
+         if (accept) {
+            phone.start();
+         }
+
+         mc.setScreen(accept ? new PhoneScreen(phone) : back);
+      }, Component.literal("Global Phone (beta)"), Component.literal(
+         "Your contacts are your River friends, and texts are your River messages.\n\n"
+            + "Calls connect your game straight to your friend's, so they can see your IP address. "
+            + "Only call people you trust. The microphone and camera are asked for before they are used."
+      ), Component.literal("Turn on"), Component.literal("Not now")));
+   }
+
+   public static void openPhone() {
+      Minecraft mc = Minecraft.getInstance();
+      if (!phone.config.betaNoticeAccepted) {
+         if (!(mc.screen instanceof ConfirmScreen)) {
+            showBetaNotice(mc.screen);
+         }
+      } else if (!(mc.screen instanceof PhoneScreen)) {
+         // Texts sent from the launcher or River's friends screen never came past the phone.
+         phone.conversations.values().forEach(c -> c.historyLoaded = false);
+         mc.setScreen(new PhoneScreen(phone));
+      }
+   }
+
+   private static void tick(Minecraft mc) {
+      while (openKey.consumeClick()) {
+         if (mc.screen == null) {
+            openPhone();
+         }
+      }
+
+      while (answerKey.consumeClick()) {
+         CallManager.Phase p = phone.calls.phase();
+         if (p == CallManager.Phase.INCOMING) {
+            openPhone();
+            if (mc.screen instanceof PhoneScreen) {
+               PhoneOS.get(phone).acceptCall();
+            }
+         } else if (phone.calls.inCall()) {
+            phone.calls.hangup();
+         }
+      }
+
+      while (muteKey.consumeClick()) {
+         if (phone.calls.live()) {
+            phone.calls.toggleMic();
+         }
+      }
+
+      ((PhoneLink) phone.backend).tick();
+      phone.calls.tick();
+   }
+}

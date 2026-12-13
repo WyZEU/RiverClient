@@ -15,5 +15,7 @@ object ClientCore : ClientModInitializer {
         dev.wyz.clientcore.cosmetic.WingRenderLayer.register()
         dev.wyz.clientcore.cosmetic.WingGuiRenderer.register()
         RiverRuntime.initialize()
+        // Global Phone is compiled into beta builds only (river.phone in gradle.properties).
+        runCatching { Class.forName("dev.wyz.clientcore.phone.RiverPhone") }.getOrNull()?.getMethod("init")?.invoke(null)
     }
 }
