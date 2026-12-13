@@ -1,6 +1,7 @@
 package dev.globalphone.mixin;
 
 import dev.globalphone.client.PhoneHand;
+import dev.globalphone.client.Selfie;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.RenderBuffers;
@@ -14,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Draws the held phone's picture before each frame. */
+/** Draws the held phone's picture, and the selfie, before each frame. */
 @Mixin(GameRenderer.class)
 public class GameRendererMixin {
    @Shadow
@@ -33,6 +34,8 @@ public class GameRendererMixin {
    @Inject(method = "render", at = @At("HEAD"))
    private void globalphone$drawHeldPhone(DeltaTracker delta, boolean tick, CallbackInfo ci) {
       PhoneHand.prepare(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE), this.renderBuffers.bufferSource(),
+         this.submitNodeStorage, this.featureRenderDispatcher);
+      Selfie.prepare(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE), this.renderBuffers.bufferSource(),
          this.submitNodeStorage, this.featureRenderDispatcher);
    }
 }

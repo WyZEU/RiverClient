@@ -51,7 +51,7 @@ final class CallView extends View {
       } else {
          g.rect(0.0F, 0.0F, w, h, -16777216);
          // Only a camera shows a face; a shared game view can be captured like any other.
-         if (!"minecraft".equals(c.remoteSource())) {
+         if (!"minecraft".equals(c.remoteSource()) && !"selfie".equals(c.remoteSource())) {
             dev.globalphone.client.CaptureShield.faceShown();
          }
 
@@ -86,7 +86,11 @@ final class CallView extends View {
          }
 
          if (c.remoteSource() != null && !c.remoteSource().isEmpty()) {
-            String src = "minecraft".equals(c.remoteSource()) ? "Minecraft view" : "Camera";
+            String src = switch (c.remoteSource()) {
+               case "minecraft" -> "Minecraft view";
+               case "selfie" -> "Selfie";
+               default -> "Camera";
+            };
             g.text(src, 12.0F, ny + 23.0F, -1711276033, 0.6F);
          }
       }
@@ -108,7 +112,7 @@ final class CallView extends View {
          g.rect(px, py + ph - 0.6F, pw, 0.6F, 1728053247);
          g.rect(px, py, 0.6F, ph, 1728053247);
          g.rect(px + pw - 0.6F, py, 0.6F, ph, 1728053247);
-         g.text(c.videoMode() == RtcSession.VideoMode.WEBCAM ? "You" : "Your view", px + 4.0F, py + ph - 9.0F, -855638017, 0.55F);
+         g.text(c.videoMode() == RtcSession.VideoMode.WEBCAM || c.selfie() ? "You" : "Your view", px + 4.0F, py + ph - 9.0F, -855638017, 0.55F);
       } else if (c.video() && c.live() && c.videoMode() == RtcSession.VideoMode.OFF && videoUp) {
          float px = w - 62.0F;
          float py = 64.0F;
@@ -226,7 +230,7 @@ final class CallView extends View {
       float r = 15.0F;
       float cy = py + 26.0F;
       boolean live = c.live();
-      int n = c.video() ? 4 : 3;
+      int n = c.video() ? 5 : 3;
       float gap = (w - 20.0F) / n;
       int i = 0;
       float x = 10.0F + gap * (i++ + 0.5F);
@@ -268,6 +272,9 @@ final class CallView extends View {
             mc ? "game view" : (c.videoMode() == RtcSession.VideoMode.WEBCAM ? "webcam" : "source"),
             camOn ? () -> this.switchSource(c) : null
          );
+         x = 10.0F + gap * (i++ + 0.5F);
+         W.roundButton(g, Textures.Glyph.FLIP, x, cy, r, c.selfie() && mc ? -1 : 1509949439, c.selfie() && mc ? -14935010 : -1, "flip",
+            camOn ? c::flip : null);
       } else {
          x = 10.0F + gap * (i++ + 0.5F);
          int vol = Math.round(this.phone.config.callVolume * 100.0F);

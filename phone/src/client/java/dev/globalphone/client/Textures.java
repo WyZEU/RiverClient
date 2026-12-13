@@ -323,6 +323,22 @@ public final class Textures {
             g.draw(p);
             break;
          }
+         case FLIP:
+            // Two arrows going round: turn the camera the other way.
+            g.setStroke(new java.awt.BasicStroke(6.0F, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+            g.drawArc(14, 14, 36, 36, 25, 135);
+            g.drawArc(14, 14, 36, 36, 205, 135);
+            Path2D head = new java.awt.geom.Path2D.Double();
+            head.moveTo(5.0, 26.0);
+            head.lineTo(25.0, 26.0);
+            head.lineTo(15.0, 39.0);
+            head.closePath();
+            head.moveTo(39.0, 38.0);
+            head.lineTo(59.0, 38.0);
+            head.lineTo(49.0, 25.0);
+            head.closePath();
+            g.fill(head);
+            break;
          case CUBE:
             Path2D top = new java.awt.geom.Path2D.Double();
             top.moveTo(32.0, 6.0);
@@ -531,6 +547,7 @@ public final class Textures {
       CAMERA,
       REPLY,
       SIGNAL,
-      MINUS;
+      MINUS,
+      FLIP;
    }
 }

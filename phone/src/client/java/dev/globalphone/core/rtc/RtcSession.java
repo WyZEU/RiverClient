@@ -329,6 +329,16 @@ public final class RtcSession implements PeerConnectionObserver {
       });
    }
 
+   /** Opens the camera again, after another one was chosen. */
+   public void restartCamera() {
+      this.rtc.execute(() -> {
+         if (!this.closed && this.pc != null && this.video && this.mode == RtcSession.VideoMode.WEBCAM) {
+            this.stopCamera();
+            this.applyVideoMode(RtcSession.VideoMode.WEBCAM);
+         }
+      });
+   }
+
    private void applyVideoMode(RtcSession.VideoMode m) {
       this.videoError = null;
       if (m == RtcSession.VideoMode.WEBCAM) {

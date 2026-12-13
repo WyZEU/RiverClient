@@ -116,8 +116,7 @@ public final class PhoneHand {
          PhoneScreen.renderHeld(new GuiGraphics(mc, state, 0, 0), phone, GFX, 9.0F * scale, 8.0F * scale, scale);
          RenderSystem.getDevice().createCommandEncoder()
             .clearColorAndDepthTextures(target.getColorTexture(), 0, target.getDepthTexture(), 1.0);
-         drawing = target;
-         renderer.render(fog);
+         drawInto(target, renderer, fog);
          showing = true;
       } catch (RuntimeException error) {
          if (!String.valueOf(error).equals(lastError)) {
@@ -125,6 +124,15 @@ public final class PhoneHand {
             System.err.println("[GlobalPhone] Could not draw the phone in hand: " + error);
             error.printStackTrace();
          }
+      }
+   }
+
+   /** Runs a GUI renderer of our own with its picture going into {@code into}. */
+   static void drawInto(RenderTarget into, GuiRenderer with, GpuBufferSlice fog) {
+      drawing = into;
+
+      try {
+         with.render(fog);
       } finally {
          drawing = null;
       }

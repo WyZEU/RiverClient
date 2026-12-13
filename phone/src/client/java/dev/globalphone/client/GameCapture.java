@@ -77,6 +77,7 @@ public final class GameCapture {
          int iw = img.getWidth();
          int ih = img.getHeight();
          long dst = MemoryUtil.memAddress(this.out);
+         NativeImage me = this.phone.calls.selfie() ? Selfie.image() : null;
 
          for (int y = 0; y < this.h; y++) {
             int sy = Math.min(ih - 1, y * ih / this.h);
@@ -84,6 +85,12 @@ public final class GameCapture {
             for (int x = 0; x < this.w; x++) {
                int sx = Math.min(iw - 1, x * iw / this.w);
                int argb = img.getPixel(sx, sy);
+               if (me != null) {
+                  int own = me.getPixel(x * me.getWidth() / this.w, y * me.getHeight() / this.h);
+                  // The view behind is dimmed a little, so the character stands out from it.
+                  argb = own != Selfie.KEY ? own : (argb >> 1 & 0x7F7F7F) + (argb >> 2 & 0x3F3F3F);
+               }
+
                long p = dst + ((long)y * this.w + x) * 4L;
                MemoryUtil.memPutByte(p, (byte)(argb >> 16));
                MemoryUtil.memPutByte(p + 1L, (byte)(argb >> 8));
