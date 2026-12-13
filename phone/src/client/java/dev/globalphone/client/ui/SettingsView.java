@@ -452,10 +452,13 @@ final class SettingsView extends Form {
          }
 
          this.footer("Blocking here is the same as blocking in River's friends screen.");
+         this.header("Messages");
+         this.info("Encryption", "End-to-end");
+         this.footer("For messages, photos and voice messages with friends on River 0.3.5.1 or newer. If one of you reports the chat, River's team can read all of it, including edited and deleted messages.");
          this.header("Calls");
          this.info("Who Can Call", "Friends");
          this.info("Encryption", "DTLS-SRTP");
-         this.footer("Calls connect your game straight to your friend's, so they can see your IP address. They are never recorded or stored. Texts are your River friend messages.");
+         this.footer("Calls connect your game straight to your friend's, so they can see your IP address. They are never recorded or stored.");
       }
    }
 }
