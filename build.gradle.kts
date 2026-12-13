@@ -215,6 +215,12 @@ tasks.processResources {
     // The Java requirement is declared rather than fixed at 21: the 26.x builds are
     // compiled to 25 and would fail with a class-version error on 21, so Fabric should
     // say so plainly instead of letting the load crash.
+    // Added here rather than templated, so the file stays valid JSON for Loom to read.
+    if (withPhone) {
+        filesMatching("fabric.mod.json") {
+            filter { it.replace("\"clientcore.mixins.json\"", "\"clientcore.mixins.json\", \"globalphone.mixins.json\"") }
+        }
+    }
     filesMatching(listOf("fabric.mod.json", "pack.mcmeta")) {
         expand(
             "version" to project.version,
@@ -222,8 +228,7 @@ tasks.processResources {
             "fabric_loader" to fabricLoaderVersion,
             "pack_format" to packFormat,
             "pack_format_range" to packFormatRange,
-            "java_version" to javaVersion,
-            "phone_mixins" to if (withPhone) ", \"globalphone.mixins.json\"" else ""
+            "java_version" to javaVersion
         )
     }
 }
