@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.5.1 (testers)
+
+- Friend messages and calls are now end-to-end encrypted, in the game, the phone and the launcher. Both sides need this version.
+- Fixed: "Could not sign in to River" when No Chat Reports is installed.
+- Phone: held in your hand. Press H to take it out, G for its buttons.
+- Phone: Flip in a video call shows your character, or switches webcam.
+- Phone: first-time setup for look, microphone, speaker and camera.
+- Screenshots are off while a friend's camera is on screen.
+
 ## 0.3.5 (testers)
 
 - Global Phone on 1.21.11: text and call your River friends.

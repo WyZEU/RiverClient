@@ -1,11 +1,13 @@
 {
-  "version": "0.3.5",
-  "title": "River Client 0.3.5 beta",
-  "summary": "Global Phone, for testers.",
+  "version": "0.3.5.1",
+  "title": "River Client 0.3.5.1 beta",
+  "summary": "Encrypted friend chat and a better phone, for testers.",
   "items": [
-    "Added: Global Phone on Minecraft 1.21.11. Press G in a world to text your River friends and call them with voice or video.",
-    "During a call the phone stays on the side of your screen, so you can keep moving. Press G for its buttons.",
-    "Calls connect your game straight to your friend's, so they can see your IP address.",
-    "Calls work between testers who both have this version."
+    "Friend messages and calls are now end-to-end encrypted, in the game, the phone and the launcher. Both sides need this version.",
+    "Fixed: \"Could not sign in to River\" when No Chat Reports is installed.",
+    "Phone: held in your hand. Press H to take it out, G for its buttons.",
+    "Phone: Flip in a video call shows your character, or switches webcam.",
+    "Phone: first-time setup for look, microphone, speaker and camera.",
+    "Screenshots are off while a friend's camera is on screen."
   ]
 }
