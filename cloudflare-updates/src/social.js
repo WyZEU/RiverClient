@@ -27,6 +27,8 @@ import { BLOCKED_MESSAGE, isBlocked } from "./blocklist.js";
 import { HALLOWEEN_EVENT, advanceEventPlay, eventStatus } from "./events.js";
 import { grantCosmetic, plusOf } from "./cosmetics.js";
 import { MusicJams } from "./music-jam.js";
+import { PhoneCalls, iceServers } from "./phone.js";
+import { testerUuids } from "./testers.js";
 
 const MAX_FRIENDS = 200;
 const MAX_REQUESTS = 100;
@@ -41,6 +43,11 @@ const PENDING_AUTH_TTL_MS = 2 * 60 * 1000;
 /** A user counts as online this long after their last heartbeat. */
 const ONLINE_WINDOW_MS = 60 * 1000;
 const ACTION_LIMITS = {
+  "/phone/access": [[10, 60_000]],
+  "/phone/recent": [[6, 60_000]],
+  "/phone/call/start": [[6, 60_000], [40, 60 * 60_000]],
+  "/phone/call/signal": [[120, 10_000]],
+  "/phone/call/media": [[20, 10_000]],
   "/jam/create": [[3, 60_000]],
   "/jam/invite": [[8, 60_000]],
   "/jam/join": [[8, 60_000]],
@@ -592,6 +599,7 @@ export class Social {
     this.actionHits = new Map();
     this.now = () => Date.now();
     this.jamQueue = Promise.resolve();
+    this.phoneQueue = Promise.resolve();
   }
 
   actionRetryAfter(uuid, route) {
@@ -663,7 +671,27 @@ export class Social {
     server to client. A ping is answered by hand for runtimes without auto-response.
   */
   webSocketMessage(ws, message) {
-    if (message === "ping") { try { ws.send("pong"); } catch {} }
+    if (message === "ping") { try { ws.send("pong"); } catch {} return; }
+    // A game with the phone says so, so a call is only offered to one that can ring.
+    if (message === "phone") {
+      try { ws.serializeAttachment({ ...ws.deserializeAttachment(), phone: true }); } catch {}
+    }
+  }
+
+  hasPhone(uuid) {
+    let sockets = [];
+    try { sockets = this.state.getWebSockets(); } catch { return false; }
+    return sockets.some((socket) => {
+      try { const attached = socket.deserializeAttachment(); return attached?.uuid === uuid && attached.phone === true; }
+      catch { return false; }
+    });
+  }
+
+  async isTester(uuid) {
+    if (!this.testers || this.now() - this.testers.at > 60_000) {
+      this.testers = { at: this.now(), list: new Set(await testerUuids(this.env)) };
+    }
+    return this.testers.list.has(String(uuid).replace(/-/g, "").toLowerCase());
   }
 
   webSocketClose(ws) { try { ws.close(); } catch {} }
@@ -756,6 +784,21 @@ export class Social {
         return result;
       });
       this.jamQueue = operation.catch(() => {});
+      try { return json(await operation); }
+      catch (error) { return fail(error.message); }
+    }
+
+    if (route.startsWith("/phone/")) {
+      if (request.method !== "POST") return fail("Expected POST.", 405);
+      const phone = new PhoneCalls(this.store, {
+        push: (uuid, payload) => this.push(uuid, payload),
+        hasPhone: (uuid) => this.hasPhone(uuid),
+        isTester: (uuid) => this.isTester(uuid),
+        ice: () => iceServers(this.env),
+        now: () => this.now()
+      });
+      const operation = this.phoneQueue.then(() => phone.handle(route, session, body));
+      this.phoneQueue = operation.catch(() => {});
       try { return json(await operation); }
       catch (error) { return fail(error.message); }
     }

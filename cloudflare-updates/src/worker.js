@@ -5,6 +5,7 @@
 // reading authenticated /social responses with a stolen session token.
 const SITE_ORIGIN = "https://riverclient.xyz";
 import { macDownloadResponse } from "./macos-downloads.js";
+import { testerUuids } from "./testers.js";
 
 const securityHeaders = {
   // The custom domain is HTTPS-only; tell browsers never to try plaintext.
@@ -1295,25 +1296,6 @@ async function serveScreenshot(path, env) {
  * than anyone who learned a URL. Removing a UUID from RIVER_TESTER_UUIDS revokes access
  * immediately - no build or key has to be rotated.
  */
-/*
-  Testers are the RIVER_TESTER_UUIDS secret plus config/testers.json in R2. The secret is
-  write-only, so nobody could be added to it without retyping everyone already on it,
-  or removed without knowing who is; the R2 list can be read and edited one person at a
-  time with `npm run testers` in launcher/. The config/ prefix is never served publicly
-  (isPublicDownloadKey only allows releases/).
-*/
-async function testerUuids(env) {
-  const normalize = (entry) => String(entry || "").trim().replace(/-/g, "").toLowerCase();
-  const fromSecret = String(env.RIVER_TESTER_UUIDS || "").split(",").map(normalize);
-  let fromList = [];
-  try {
-    const object = await env.UPDATES.get("config/testers.json");
-    const payload = object ? await object.json() : null;
-    fromList = (Array.isArray(payload?.testers) ? payload.testers : []).map((tester) => normalize(tester?.uuid));
-  } catch {}
-  return [...fromSecret, ...fromList].filter(Boolean);
-}
-
 /** latest.json as published to the bucket, or the copy built into this worker. */
 async function publishedManifest(env) {
   const object = await env.UPDATES.get("latest.json");
