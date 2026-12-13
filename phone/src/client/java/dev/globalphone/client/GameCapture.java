@@ -32,6 +32,7 @@ public final class GameCapture {
    }
 
    public void onWorldRendered() {
+      Camera.onWorldRendered(this.phone);
       RtcSession s = this.phone.calls.session();
       if (s == null || s.closed()) {
          this.release();

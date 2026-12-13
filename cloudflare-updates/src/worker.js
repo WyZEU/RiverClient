@@ -1168,6 +1168,17 @@ export default {
 
     // Friends, DMs and moderation. Separate DO from presence: presence is intentionally
     // in-memory and disposable, whereas friendships and messages must persist.
+    // Reported chats. Their own key: the stats dashboard's must not open anyone's messages,
+    // and with no key set nobody gets in.
+    if (url.pathname === "/admin/reports" || url.pathname.startsWith("/admin/reports/")) {
+      const { ok: authorised, lockedOut, headers: adminHeaders } = await adminGate(request, env, env.MODERATION_KEY || "");
+      if (!authorised) return new Response(lockedOut ? "Too many attempts." : "Unauthorized.", { status: lockedOut ? 429 : 401, headers: adminHeaders });
+      if (!env.SOCIAL_DO) return Response.json({ ok: false }, { status: 503, headers: adminHeaders });
+      const stub = env.SOCIAL_DO.get(env.SOCIAL_DO.idFromName("global"));
+      const result = await stub.fetch(new Request(`https://river.internal/social/mod/reports${url.pathname.slice("/admin/reports".length)}`));
+      return new Response(result.body, { status: result.status, headers: { ...adminHeaders, "Content-Type": "application/json" } });
+    }
+
     if (url.pathname.startsWith("/social/")) {
       if (!env.SOCIAL_DO) {
         return Response.json({ ok: false, message: "Social features are not enabled yet." }, { status: 503, headers });

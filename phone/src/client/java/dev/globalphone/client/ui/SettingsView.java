@@ -152,6 +152,7 @@ final class SettingsView extends Form {
          this.toggle("Animations", c.animations, v -> this.set(cc -> cc.animations = v));
          this.toggle("Phone During Calls", c.showCallPip, v -> this.set(cc -> cc.showCallPip = v));
          this.toggle("Hold It In Your Hand", c.phoneInHand, v -> this.set(cc -> cc.phoneInHand = v));
+         this.toggle("Show Friends My Phone", c.showFriends, v -> this.set(cc -> cc.showFriends = v));
          this.footer("During a call your phone stays out while you move. Off, or in third person, it sits on the right of the screen.");
       }
    }

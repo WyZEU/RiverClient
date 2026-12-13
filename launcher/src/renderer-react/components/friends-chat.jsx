@@ -90,10 +90,12 @@ export function FriendsChat({ friend, skinUrl, onBack, onRemove, onBlock, notify
                 <div
                   className={cn(
                     "max-w-[85%] rounded-md px-2.5 py-1.5 text-xs leading-relaxed",
-                    mine ? "bg-primary text-primary-foreground" : "bg-accent"
+                    mine ? "bg-primary text-primary-foreground" : "bg-accent",
+                    message.deleted && "italic opacity-60"
                   )}
                 >
-                  {message.text}
+                  {message.deleted ? t("Message deleted") : message.text}
+                  {message.editedAt ? <span className="ml-1.5 text-[10px] opacity-60">{t("Edited")}</span> : null}
                 </div>
               </div>
             );

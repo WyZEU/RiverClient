@@ -62,6 +62,8 @@ final class HomeView extends View {
          this.appIcon(g, grid[i], labels[i], x, y, size, true);
       }
 
+      this.appIcon(g, Textures.AppIcon.CAMERA, "Camera", gap, 210.0F, size, true);
+
       float dh = 56.0F;
       float dy = h - dh - 14.0F;
       g.round(8.0F, dy, w - 16.0F, dh, 22.0F, 1207959551);

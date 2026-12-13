@@ -64,7 +64,16 @@ public final class Model {
       public String from;
       public String to;
       public String body;
+      /** River's own id, which is what editing, deleting and replying name a message by. */
+      public String rid;
+      /** The {@link #rid} of the message this one answers. */
       public String replyTo;
+      public long editedAt;
+      public boolean deleted;
+      /** A photo, voice message or location; null for plain text. */
+      public JsonObject attach;
+      /** A photo or voice message still to be uploaded. */
+      public byte[] upload;
       public long createdAt;
       public long deliveredAt;
       public long readAt;
@@ -85,7 +94,11 @@ public final class Model {
          this.from = Json.str(o, "from");
          this.to = Json.str(o, "to");
          this.body = Json.str(o, "body", "");
+         this.rid = Json.str(o, "rid", this.rid);
          this.replyTo = Json.str(o, "replyTo");
+         this.editedAt = Json.num(o, "editedAt", 0L);
+         this.deleted = Json.bool(o, "deleted", false);
+         this.attach = Json.child(o, "attach");
          this.createdAt = Json.num(o, "createdAt", System.currentTimeMillis());
          this.deliveredAt = Math.max(this.deliveredAt, Json.num(o, "deliveredAt", 0L));
          this.readAt = Math.max(this.readAt, Json.num(o, "readAt", 0L));
@@ -143,6 +156,18 @@ public final class Model {
       public long lastActivity() {
          Model.ChatMessage m = this.lastMessage();
          return m == null ? 0L : m.createdAt;
+      }
+
+      public Model.ChatMessage findRid(String rid) {
+         if (rid != null) {
+            for (Model.ChatMessage m : this.messages) {
+               if (rid.equals(m.rid)) {
+                  return m;
+               }
+            }
+         }
+
+         return null;
       }
 
       public Model.ChatMessage find(String id) {

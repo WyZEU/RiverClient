@@ -56,7 +56,10 @@ object RiverSocial {
         val status: String = if (online) "online" else "offline"
     )
     data class Request(val from: String, val name: String)
-    data class Message(val id: String, val from: String, val fromName: String, val text: String, val at: Long)
+    data class Message(
+        val id: String, val from: String, val fromName: String, val text: String, val at: Long,
+        val edited: Boolean = false, val deleted: Boolean = false
+    )
 
     @Volatile var token: String = ""
         private set
@@ -402,7 +405,7 @@ object RiverSocial {
         }
         val type = payload.get("type")?.asString.orEmpty()
         val crypto = e2e
-        if (type == "dm" && crypto != null && !payload.has("opened")) {
+        if ((type == "dm" || type == "dm-edit") && crypto != null && !payload.has("opened")) {
             // Opening it may need the sender's key from River, so not on the socket's thread.
             pool.submit {
                 runCatching { payload.getAsJsonObject("message")?.let { payload.add("message", crypto.reveal(it)) } }
@@ -412,10 +415,11 @@ object RiverSocial {
             return
         }
         val phone = phoneListener
-        if (phone != null && (type == "dm" || type.startsWith("call."))) {
+        if (phone != null && (type.startsWith("dm") || type.startsWith("call.") || type == "phone.state")) {
             Minecraft.getInstance().execute {
                 // The phone shows the message itself, so River only counts it.
                 if (type == "dm") payload.getAsJsonObject("message")?.get("from")?.asString?.let { unreadCounts.merge(it, 1, Int::plus); messageSignal++ }
+                if (type == "dm-edit") noteChanged(payload)
                 phone(payload)
             }
             return
@@ -436,6 +440,7 @@ object RiverSocial {
                 pendingNotices = listOf(notice) + pendingNotices
                 noteIncoming(listOf(notice))
             }
+            "dm-edit" -> Minecraft.getInstance().execute { noteChanged(payload) }
             // The roster is the source of truth for who your friends are, so rather than
             // patching it from the push, ask for it again now there is a reason to.
             "friend-added" -> refresh(force = true)
@@ -498,6 +503,16 @@ object RiverSocial {
     /** Bumped whenever a direct message arrives, so an open conversation can reload at once. */
     @Volatile var messageSignal = 0
         private set
+
+    /** A message was edited or deleted: reload the open chat, and drop a notice for a deleted one. */
+    private fun noteChanged(payload: JsonObject) {
+        val message = payload.get("message")?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+        if (message.get("deleted")?.asBoolean == true) {
+            val id = message.get("id")?.asString
+            pendingNotices = pendingNotices.filter { it.id != id }
+        }
+        messageSignal++
+    }
 
     private fun noteIncoming(notices: List<Message>) {
         for (notice in notices) unreadCounts.merge(notice.from, 1, Int::plus)
@@ -705,7 +720,9 @@ object RiverSocial {
             from = obj.get("from")?.asString ?: return null,
             fromName = obj.get("fromName")?.asString.orEmpty(),
             text = obj.get("text")?.asString ?: return null,
-            at = obj.get("at")?.asLong ?: 0L
+            at = obj.get("at")?.asLong ?: 0L,
+            edited = obj.has("editedAt"),
+            deleted = obj.get("deleted")?.asBoolean == true
         )
     }
 

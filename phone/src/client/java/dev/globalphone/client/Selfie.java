@@ -67,6 +67,11 @@ public final class Selfie {
    }
 
    private static boolean wanted(Phone phone) {
+      // The camera app turned towards you needs the same picture as a flipped call.
+      if (phone != null && Camera.selfieWanted()) {
+         return true;
+      }
+
       if (phone == null || !phone.calls.selfie()) {
          return false;
       }
@@ -144,7 +149,7 @@ public final class Selfie {
          } finally {
             drawing = false;
          }
-         int[] size = GameCapture.size(phone);
+         int[] size = Camera.selfieWanted() ? Camera.size(phone) : GameCapture.size(phone);
          if (size != null) {
             // Nearest, so the key colour is not blended into the edges of the character.
             grab.grab(target.getColorTextureView(), size[0], size[1], FilterMode.NEAREST, Selfie::keep);

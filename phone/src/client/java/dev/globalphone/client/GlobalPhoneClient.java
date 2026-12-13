@@ -27,6 +27,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.resources.Identifier;
 
 @Environment(EnvType.CLIENT)
@@ -40,6 +43,9 @@ public final class GlobalPhoneClient {
    private static HudOverlay hud;
    private static boolean inLiveCall;
    private static GameCapture capture;
+   private static String phoneState = "";
+   private static long phoneStateAt;
+   private static long ringAt;
 
    public static void init() {
       Minecraft mc = Minecraft.getInstance();
@@ -160,5 +166,48 @@ public final class GlobalPhoneClient {
       }
 
       inLiveCall = live;
+      sharePhone(mc);
+      hearFriendsRing(mc);
+   }
+
+   /** Lets friends see the phone in your hand. Said when it changes, and every half minute. */
+   private static void sharePhone(Minecraft mc) {
+      String state = "";
+      if (phone.config.showFriends && phone.config.betaNoticeAccepted && mc.level != null) {
+         if (phone.calls.phase() == CallManager.Phase.INCOMING) {
+            state = "ring";
+         } else if (PhoneHand.holding(mc, phone) || PhoneScreen.isOpen()) {
+            state = "hold";
+         }
+      }
+
+      long now = System.currentTimeMillis();
+      if (phone.online() && now - phoneStateAt > 1000L && (!state.equals(phoneState) || !state.isEmpty() && now - phoneStateAt > 30_000L)) {
+         phoneState = state;
+         phoneStateAt = now;
+         phone.sendPhoneState(state);
+      }
+   }
+
+   /** A friend nearby who is being rung can be heard, from where they stand. */
+   private static void hearFriendsRing(Minecraft mc) {
+      long now = System.currentTimeMillis();
+      if (mc.level == null || mc.player == null || now - ringAt < 2000L) {
+         return;
+      }
+
+      for (Player other : mc.level.players()) {
+         if (other != mc.player && other.distanceToSqr(mc.player) < 256.0 && phone.friendPhone(other.getUUID().toString()).equals("ring")) {
+            ringAt = now;
+            chime(mc, other, 1.4F);
+            phone.later(180L, () -> chime(mc, other, 1.7F));
+         }
+      }
+   }
+
+   private static void chime(Minecraft mc, Player at, float pitch) {
+      if (mc.level != null) {
+         mc.level.playLocalSound(at.getX(), at.getY() + 1.0, at.getZ(), SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 0.7F, pitch, false);
+      }
    }
 }

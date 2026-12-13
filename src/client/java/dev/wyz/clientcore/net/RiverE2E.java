@@ -290,15 +290,9 @@ public final class RiverE2E {
         try {
             from = plain(from);
             JsonObject json = JsonParser.parseString(sealed).getAsJsonObject();
-            String sender = json.get("s").getAsString();
-            if (!known(from, sender)) return null;
-            JsonElement mine = json.getAsJsonObject("k").get(kid(device()));
-            if (mine == null) return null;
-            byte[] aad = ("river-dm-v1|" + from + "|" + plain(to)).getBytes(StandardCharsets.UTF_8);
-            byte[] secret = concat(agree(devicePrivate, json.get("e").getAsString()), agree(devicePrivate, sender));
-            byte[] kek = hkdf(secret, "river-dm-v1", kid(device()));
-            byte[] key = gcm(Cipher.DECRYPT_MODE, kek, new byte[12], aad, UNB64.decode(mine.getAsString()));
-            byte[] text = gcm(Cipher.DECRYPT_MODE, key, UNB64.decode(json.get("iv").getAsString()), aad, UNB64.decode(json.get("c").getAsString()));
+            byte[] key = contentKey(json, from, to);
+            if (key == null) return null;
+            byte[] text = gcm(Cipher.DECRYPT_MODE, key, UNB64.decode(json.get("iv").getAsString()), aad(from, to), UNB64.decode(json.get("c").getAsString()));
             return new String(text, StandardCharsets.UTF_8);
         } catch (Exception e) {
             return null;
@@ -306,18 +300,55 @@ public final class RiverE2E {
     }
 
     /**
-     * A message from River with its text made readable. A plain message from someone who
-     * already had a key is marked, since River could have written it.
+     * The key of this one message, for a report: it opens the message it came from and no
+     * other. Null if this PC cannot read the message.
+     */
+    public synchronized String messageKey(String sealed, String from, String to) {
+        try {
+            byte[] key = contentKey(JsonParser.parseString(sealed).getAsJsonObject(), plain(from), to);
+            return key == null ? null : B64.encodeToString(key);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static byte[] aad(String from, String to) {
+        return ("river-dm-v1|" + from + "|" + plain(to)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private byte[] contentKey(JsonObject json, String from, String to) throws GeneralSecurityException, IOException {
+        String sender = json.get("s").getAsString();
+        if (!known(from, sender)) return null;
+        JsonElement mine = json.getAsJsonObject("k").get(kid(device()));
+        if (mine == null) return null;
+        byte[] secret = concat(agree(devicePrivate, json.get("e").getAsString()), agree(devicePrivate, sender));
+        byte[] kek = hkdf(secret, "river-dm-v1", kid(device()));
+        return gcm(Cipher.DECRYPT_MODE, kek, new byte[12], aad(from, to), UNB64.decode(mine.getAsString()));
+    }
+
+    /**
+     * A message from River with its text, and any attachment, made readable. A plain message
+     * from someone who already had a key is marked, since River could have written it.
      */
     public JsonObject reveal(JsonObject message) {
         if (message == null || !message.has("from") || !message.has("text")) return message;
+        if (message.has("deleted") && message.get("deleted").getAsBoolean()) return message;
         String from = plain(message.get("from").getAsString());
+        String to = message.has("to") ? message.get("to").getAsString() : "";
         if (message.has("e2e")) {
-            String text = open(message.get("e2e").getAsString(), from, message.has("to") ? message.get("to").getAsString() : "");
+            String text = open(message.get("e2e").getAsString(), from, to);
             JsonObject shown = message.deepCopy();
             shown.remove("e2e");
+            shown.remove("extra");
             shown.addProperty("text", text != null ? text : UNREADABLE);
             shown.addProperty("encrypted", text != null);
+            if (text != null && message.has("extra")) {
+                try {
+                    shown.add("attach", JsonParser.parseString(open(message.get("extra").getAsString(), from, to)));
+                } catch (Exception ignored) {
+                    // Only the attachment is lost; the text still says what was sent.
+                }
+            }
             return shown;
         }
         long since = pinnedSince(from);

@@ -216,9 +216,11 @@ function createE2E({ dir, uuid, call, mojangKeys, now = () => Date.now() }) {
    */
   async function reveal(message) {
     if (!message || typeof message !== "object") return message;
+    if (message.deleted) return message;
     if (message.e2e) {
       const text = await open(message.e2e, message.from, message.to);
-      const { e2e, ...rest } = message;
+      // [extra] describes a photo or voice message, which only the phone shows.
+      const { e2e, extra, ...rest } = message;
       return { ...rest, text: text ?? UNREADABLE, encrypted: text !== null };
     }
     const since = loadPins()[plain(message.from)]?.since;

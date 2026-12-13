@@ -898,7 +898,12 @@ class RiverFriendsScreen(
                 if (rows.lastOrNull() is ChatRow.Bubble) rows.add(ChatRow.Gap())
                 rows.add(ChatRow.Header(message, mine))
             }
-            val lines = font.split(Component.literal(message.text), textWidth).ifEmpty { listOf(FormattedCharSequence.EMPTY) }
+            val text = when {
+                message.deleted -> "Message deleted"
+                message.edited -> "${message.text} (edited)"
+                else -> message.text
+            }
+            val lines = font.split(Component.literal(text), textWidth).ifEmpty { listOf(FormattedCharSequence.EMPTY) }
             val widest = lines.maxOf { font.width(it) }
             rows.add(ChatRow.Bubble(message, lines, widest, mine, newGroup))
             lastFrom = message.from
@@ -1035,7 +1040,7 @@ class RiverFriendsScreen(
             }
         }
         row.lines.forEachIndexed { i, line ->
-            g.drawString(font, line, bx + BUBBLE_PAD, y + 4 + i * 10, ClientUi.TEXT, false)
+            g.drawString(font, line, bx + BUBBLE_PAD, y + 4 + i * 10, if (row.message.deleted) ClientUi.DIM else ClientUi.TEXT, false)
         }
 
         // Follow-up bubbles carry no header, so their time shows beside them on hover.
@@ -1060,7 +1065,7 @@ class RiverFriendsScreen(
         val armedText = mapOf(
             "remove" to "Click again to remove",
             "block" to "Click again to block",
-            "report" to "Click again to report"
+            "report" to "Share chat and report?"
         )
         if (armed.isNotEmpty() && System.currentTimeMillis() - armedAt > 4000) armed = ""
 
@@ -1111,7 +1116,7 @@ class RiverFriendsScreen(
                 if (ok) { clearSelection(); refreshBlocked() }
             }
             "report" -> RiverSocial.report(friend.uuid, "Reported from the in-game friends screen") { ok, message ->
-                say(if (ok) "Report sent. River's team will look at it." else message, ok)
+                say(if (ok) "Report sent. River's team can now read this chat." else message, ok)
             }
         }
     }

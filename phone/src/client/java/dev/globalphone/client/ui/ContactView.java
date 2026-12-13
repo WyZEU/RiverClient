@@ -64,6 +64,9 @@ final class ContactView extends View {
       if (!self) {
          float rh = 30.0F;
          g.round(12.0F, y, w - 24.0F, rh, 10.0F, t.card);
+         this.row(g, w, y, rh, "Report Chat", -47814, this.busy ? null : () -> this.askReport(p.username));
+         y += rh + 8.0F;
+         g.round(12.0F, y, w - 24.0F, rh, 10.0F, t.card);
          this.row(
             g,
             w,
@@ -106,6 +109,26 @@ final class ContactView extends View {
 
       g.popClip();
       this.contentHeight = y + this.scrollY - top + 10.0F;
+   }
+
+   private void askReport(String name) {
+      this.os.showSheet(new PhoneOS.Sheet(
+         Textures.Glyph.INFO,
+         "Report " + name + "?",
+         "River's team will be able to read this whole chat, including photos, voice messages and messages that were edited or deleted.",
+         "Report",
+         "Cancel",
+         () -> {
+            this.busy = true;
+            this.phone.report(this.uuid, "Reported from Global Phone").whenComplete((v, e) -> {
+               this.busy = false;
+               Throwable cause = e instanceof java.util.concurrent.CompletionException && e.getCause() != null ? e.getCause() : e;
+               this.os.showSheet(new PhoneOS.Sheet(Textures.Glyph.INFO, cause == null ? "Report Sent" : "Not Sent",
+                  cause == null ? "River's team can now read this chat." : cause.getMessage(), "OK", "Close", null, null));
+            });
+         },
+         null
+      ));
    }
 
    private void action(Gfx g, float x, float y, float bw, Textures.Glyph glyph, String label, boolean enabled, Runnable r) {

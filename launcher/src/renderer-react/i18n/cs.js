@@ -21,6 +21,8 @@ export const cs = {
   "Block": "Zablokovat",
   "Loading messages…": "Načítám zprávy…",
   "No messages yet. Say hello.": "Zatím žádné zprávy. Pozdrav se.",
+  "Message deleted": "Zpráva smazána",
+  "Edited": "Upraveno",
   "Message {name}": "Napsat {name}",
 
   // Friends panel

@@ -21,6 +21,8 @@ public final class PhoneConfig {
    public boolean animations = true;
    public boolean showCallPip = true;
    public boolean phoneInHand = true;
+   /** Friends see your character with its phone out, and hear it ring. */
+   public boolean showFriends = true;
    public boolean notifications = true;
    public boolean doNotDisturb = false;
    public boolean notificationPreviews = true;

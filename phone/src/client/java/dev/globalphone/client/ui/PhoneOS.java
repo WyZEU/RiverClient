@@ -108,6 +108,7 @@ public final class PhoneOS {
          case CONTACTS -> new ContactsView(this);
          case PHONE -> new RecentsView(this);
          case SETTINGS -> new SettingsView(this);
+         case CAMERA -> new CameraView(this, null);
       });
       this.push(v);
    }
@@ -169,7 +170,7 @@ public final class PhoneOS {
          this.sheet = new PhoneOS.Sheet(
             Textures.Glyph.MIC,
             "“Global Phone” Would Like to Access the Microphone",
-            "Your voice is sent only to the player you are calling, only while a call is active. Nothing is recorded.",
+            "Your voice is only heard during a call, or in a voice message you record and send.",
             "Allow",
             "Don't Allow",
             () -> {
@@ -201,6 +202,11 @@ public final class PhoneOS {
 
          then.run();
       }
+   }
+
+   /** Runs {@code then} once the player has allowed the microphone, asking first if not. */
+   void withMicrophone(Runnable then) {
+      this.withPermissions(false, then);
    }
 
    public void showSheet(PhoneOS.Sheet s) {

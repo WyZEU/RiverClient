@@ -33,7 +33,11 @@ public final class HeldPhoneLayer extends RenderLayer<AvatarRenderState, PlayerM
       pose.mulPose(Axis.XP.rotation(-PhoneHand.HOLD_PITCH));
       pose.translate(0.0F, -0.13F, -0.07F);
       pose.mulPose(Axis.ZP.rotationDegrees(180.0F));
-      PhoneHand.drawSmall(pose, nodes, light);
+      if (PhoneHand.own(state)) {
+         PhoneHand.drawSmall(pose, nodes, light);
+      } else {
+         PhoneHand.drawOther(pose, nodes, light);
+      }
       pose.popPose();
    }
 }

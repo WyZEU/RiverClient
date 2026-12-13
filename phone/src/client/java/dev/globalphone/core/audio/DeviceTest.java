@@ -17,7 +17,7 @@ public final class DeviceTest {
    }
 
    /** Java's name for a device the call engine lists; null for the system default. */
-   private static Mixer.Info find(String device, Class<?> lines) {
+   static Mixer.Info find(String device, Class<?> lines) {
       if (device == null || device.isEmpty()) {
          return null;
       }

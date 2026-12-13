@@ -8,6 +8,10 @@ import com.google.gson.JsonParser
 import dev.globalphone.client.ui.PhoneScreen
 import dev.globalphone.core.BackendClient
 import dev.globalphone.core.Phone
+import dev.wyz.clientcore.RiverRuntime
+import dev.wyz.clientcore.config.WaypointData
+import dev.wyz.clientcore.module.ModuleRegistry
+import dev.wyz.clientcore.module.impl.WaypointsModule
 import dev.wyz.clientcore.net.RiverSocial
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
@@ -165,6 +169,12 @@ class PhoneLink(private val phone: Phone) : BackendClient {
     override fun request(op: String, args: JsonObject?): CompletableFuture<JsonElement> {
         val out = CompletableFuture<JsonElement>()
         val body = args ?: JsonObject()
+        // Saving a waypoint is done on this PC, connected or not.
+        if (op == "waypoint.add") {
+            if (saveWaypoint(body)) out.complete(JsonObject())
+            else out.completeExceptionally(BackendClient.RequestException("waypoint", "Join a world or server first."))
+            return out
+        }
         if (status != BackendClient.Status.ONLINE && !(op == "call.end" || op == "call.decline")) {
             out.completeExceptionally(BackendClient.RequestException("offline", "Not connected."))
             return out
@@ -198,9 +208,39 @@ class PhoneLink(private val phone: Phone) : BackendClient {
                     array(reply.objects("messages").map { message(it) })
                 }
             }
-            "msg.send" -> social("/dm/send", JsonObject().apply { addProperty("uuid", body.string("to")); addProperty("text", body.string("body")) }, out) { reply ->
-                message(reply.getAsJsonObject("sent")).apply { addProperty("clientId", body.string("clientId")) }
+            "msg.send" -> {
+                val request = JsonObject().apply {
+                    addProperty("uuid", body.string("to"))
+                    addProperty("text", body.string("body"))
+                    body.string("replyTo")?.let { addProperty("replyTo", it) }
+                    body.get("attach")?.takeIf { it.isJsonObject }?.let { add("attach", it) }
+                    body.string("media")?.let { addProperty("media", it) }
+                }
+                social("/dm/send", request, out) { reply ->
+                    message(reply.getAsJsonObject("sent")).apply { addProperty("clientId", body.string("clientId")) }
+                }
             }
+            "msg.edit", "msg.delete" -> {
+                val request = JsonObject().apply {
+                    addProperty("uuid", body.string("to"))
+                    addProperty("id", body.string("id"))
+                    body.string("body")?.let { addProperty("text", it) }
+                }
+                social(if (op == "msg.edit") "/dm/edit" else "/dm/delete", request, out) { message(it.getAsJsonObject("sent")) }
+            }
+            "media.put" -> social("/dm/media/put", JsonObject().apply {
+                addProperty("uuid", body.string("to"))
+                addProperty("data", body.string("data"))
+            }, out) { it }
+            "media.get" -> social("/dm/media/get", JsonObject().apply {
+                addProperty("uuid", body.string("with"))
+                addProperty("id", body.string("media"))
+            }, out) { it }
+            "report" -> social("/report", JsonObject().apply {
+                addProperty("uuid", body.string("with"))
+                addProperty("reason", body.string("reason"))
+            }, out) { it }
+            "phone.state" -> social("/phone/state", body, out) { it }
             "calls.history" -> out.complete(array(history))
             "calls.seen" -> {
                 history.forEach { it.addProperty("seen", true) }
@@ -391,6 +431,8 @@ class PhoneLink(private val phone: Phone) : BackendClient {
                 event("msg.new", JsonObject().apply { add("from", friendProfile(from, raw.string("fromName"))); add("message", message(raw)) })
             }
             "dm.missed" -> catchUp(payload.string("from") ?: return)
+            "dm-edit" -> event("msg.update", JsonObject().apply { add("message", message(payload.getAsJsonObject("message") ?: return)) })
+            "phone.state" -> event(type, payload)
             "call.incoming" -> {
                 val from = payload.getAsJsonObject("from") ?: return
                 val peer = from.string("uuid") ?: return
@@ -445,7 +487,32 @@ class PhoneLink(private val phone: Phone) : BackendClient {
             addProperty("to", raw.string("to"))
             addProperty("body", raw.string("text").orEmpty())
             addProperty("createdAt", at)
+            addProperty("rid", raw.string("id"))
+            raw.string("replyTo")?.let { addProperty("replyTo", it) }
+            raw.get("editedAt")?.let { add("editedAt", it) }
+            raw.get("deleted")?.let { add("deleted", it) }
+            raw.get("attach")?.takeIf { it.isJsonObject }?.let { add("attach", it) }
         }
+    }
+
+    /** A location a friend sent, kept in River's own waypoints for this world or server. */
+    private fun saveWaypoint(body: JsonObject): Boolean {
+        val client = Minecraft.getInstance()
+        val waypoints = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return false
+        if (waypoints.storageKey(client) == null) return false
+        val list = waypoints.waypointsHere(client)
+        list.add(WaypointData(
+            name = body.string("name").orEmpty().take(20),
+            x = body.get("x").asInt,
+            y = body.get("y").asInt,
+            z = body.get("z").asInt,
+            dimension = body.string("dim") ?: "minecraft:overworld",
+            color = list.size
+        ))
+        // A saved spot nobody can see would look like it failed.
+        waypoints.enabled = true
+        RiverRuntime.saveConfig()
+        return true
     }
 
     private fun profile(uuid: String, name: String, online: Boolean, server: String) = JsonObject().apply {

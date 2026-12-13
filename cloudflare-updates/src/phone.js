@@ -28,6 +28,7 @@ export class PhoneCalls {
     switch (route) {
       case "/phone/access": return { ok: true, ice: await this.ice() };
       case "/phone/recent": return this.recent(session);
+      case "/phone/state": return this.state(session, body);
       case "/phone/call/start": return this.start(session, body);
       case "/phone/call/accept": return this.accept(session, body);
       case "/phone/call/decline": return this.finish(session, body, "declined");
@@ -49,6 +50,15 @@ export class PhoneCalls {
     }
     conversations.sort((a, b) => b.last.at - a.last.at);
     return { ok: true, conversations };
+  }
+
+  /** Tells friends this player is holding their phone, or that it is ringing. */
+  async state(session, body) {
+    const state = ["hold", "ring"].includes(body.state) ? body.state : "";
+    for (const friend of await this.store.friendsOf(session.uuid)) {
+      if (this.hasPhone(friend)) this.push(friend, { type: "phone.state", uuid: session.uuid, state });
+    }
+    return { ok: true };
   }
 
   async current(uuid) {

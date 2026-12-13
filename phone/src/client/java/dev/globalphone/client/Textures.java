@@ -42,6 +42,18 @@ public final class Textures {
       return get("app_" + a.name().toLowerCase(), 128, 128, gr -> drawApp(gr, a), false);
    }
 
+   /** The phone in another player's hand: a lit screen, never anything of theirs or yours. */
+   static Identifier prop() {
+      return get("prop", 128, 256, gr -> {
+         gr.setColor(new Color(0x101014));
+         gr.fill(new java.awt.geom.RoundRectangle2D.Double(0.0, 0.0, 128.0, 256.0, 44.0, 44.0));
+         gr.setPaint(new GradientPaint(0.0F, 0.0F, new Color(0x5B8CFF), 128.0F, 256.0F, new Color(0x1B2A5B)));
+         gr.fill(new java.awt.geom.RoundRectangle2D.Double(6.0, 6.0, 116.0, 244.0, 34.0, 34.0));
+         gr.setColor(new Color(0x101014));
+         gr.fill(new java.awt.geom.RoundRectangle2D.Double(44.0, 12.0, 40.0, 12.0, 12.0, 12.0));
+      }, false);
+   }
+
    public static Identifier circle() {
       return get("circle", 128, 128, gr -> {
          gr.setColor(Color.WHITE);
@@ -372,6 +384,38 @@ public final class Textures {
             g.draw(c);
             break;
          }
+         case CAMERA: {
+            Area body = new Area(new java.awt.geom.RoundRectangle2D.Double(6.0, 18.0, 52.0, 36.0, 10.0, 10.0));
+            body.add(new Area(new java.awt.geom.RoundRectangle2D.Double(22.0, 10.0, 20.0, 14.0, 6.0, 6.0)));
+            body.subtract(new Area(new Double(21.0, 25.0, 22.0, 22.0)));
+            g.fill(body);
+            g.fill(new Double(26.0, 30.0, 12.0, 12.0));
+            break;
+         }
+         case PLAY: {
+            Path2D play = new java.awt.geom.Path2D.Double();
+            play.moveTo(18.0, 10.0);
+            play.lineTo(54.0, 32.0);
+            play.lineTo(18.0, 54.0);
+            play.closePath();
+            g.fill(play);
+            break;
+         }
+         case STOP:
+            g.fill(new java.awt.geom.RoundRectangle2D.Double(14.0, 14.0, 36.0, 36.0, 8.0, 8.0));
+            break;
+         case PIN: {
+            Area pin = new Area(new Double(14.0, 6.0, 36.0, 36.0));
+            Path2D point = new java.awt.geom.Path2D.Double();
+            point.moveTo(17.0, 32.0);
+            point.lineTo(32.0, 60.0);
+            point.lineTo(47.0, 32.0);
+            point.closePath();
+            pin.add(new Area(point));
+            pin.subtract(new Area(new Double(25.0, 17.0, 14.0, 14.0)));
+            g.fill(pin);
+            break;
+         }
          case SIGNAL:
             for (int i = 0; i < 4; i++) {
                g.fill(new java.awt.geom.RoundRectangle2D.Double(6 + i * 14, 46 - i * 12, 10.0, 12 + i * 12, 3.0, 3.0));
@@ -398,6 +442,10 @@ public final class Textures {
          case PHONE:
             top = new Color(6284143);
             bottom = new Color(1947967);
+            break;
+         case CAMERA:
+            top = new Color(0x8E8E93);
+            bottom = new Color(0x48484C);
             break;
          case CONTACTS:
             top = new Color(14474720);
@@ -442,6 +490,16 @@ public final class Textures {
          case PHONE:
             g.fill(handset(64.0, 64.0, 84.0, 0.0));
             break;
+         case CAMERA: {
+            Area body = new Area(new java.awt.geom.RoundRectangle2D.Double(16.0, 40.0, 96.0, 64.0, 18.0, 18.0));
+            body.add(new Area(new java.awt.geom.RoundRectangle2D.Double(44.0, 26.0, 40.0, 24.0, 10.0, 10.0)));
+            g.fill(body);
+            g.setColor(new Color(0x3A3A3E));
+            g.fill(new Double(44.0, 52.0, 40.0, 40.0));
+            g.setColor(new Color(0x9ED0FF));
+            g.fill(new Double(54.0, 62.0, 20.0, 20.0));
+            break;
+         }
          case SETTINGS:
             g.setColor(new Color(3816513));
             g.fill(new Double(14.0, 14.0, 100.0, 100.0));
@@ -513,7 +571,8 @@ public final class Textures {
       MESSAGES,
       CONTACTS,
       PHONE,
-      SETTINGS;
+      SETTINGS,
+      CAMERA;
    }
 
    @Environment(EnvType.CLIENT)
@@ -542,6 +601,10 @@ public final class Textures {
       REPLY,
       SIGNAL,
       MINUS,
-      FLIP;
+      FLIP,
+      CAMERA,
+      PLAY,
+      STOP,
+      PIN;
    }
 }

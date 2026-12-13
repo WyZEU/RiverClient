@@ -42,6 +42,10 @@ public final class Phone implements BackendClient.Handler {
    public boolean everReady;
    public String viewingConversation;
    private final Set<String> fetching = new HashSet<>();
+   /** Photos and voice messages already asked for, by media id. */
+   private final Map<String, CompletableFuture<byte[]>> media = new HashMap<>();
+   /** Friends who are holding their phone or being rung, for drawing it in their hand. */
+   private final Map<String, Held> friendPhones = new HashMap<>();
    private final List<String> ackQueue = new ArrayList<>();
    private final Map<String, Long> typingSent = new HashMap<>();
    private long nextClientId = System.nanoTime();
@@ -82,6 +86,8 @@ public final class Phone implements BackendClient.Handler {
    public void onReady(JsonObject ready) {
       this.everReady = true;
       this.fetching.clear();
+      // Whatever could not be loaded is worth another try.
+      this.media.values().removeIf(CompletableFuture::isCompletedExceptionally);
       JsonObject m = Json.child(ready, "me");
       this.me = this.profileFrom(m);
       this.privacy = Json.child(m, "settings") != null ? Json.child(m, "settings") : new JsonObject();
@@ -154,6 +160,12 @@ public final class Phone implements BackendClient.Handler {
             }
 
             this.onNewMessage(Model.ChatMessage.from(Json.child(msg, "message")), Json.bool(msg, "offline", false));
+            break;
+         case "msg.update":
+            this.onUpdatedMessage(Model.ChatMessage.from(Json.child(msg, "message")));
+            break;
+         case "phone.state":
+            this.friendPhones.put(Json.str(msg, "uuid"), new Held(Json.str(msg, "state", ""), System.currentTimeMillis()));
             break;
          case "msg.status":
             String st = Json.str(msg, "status");
@@ -447,6 +459,59 @@ public final class Phone implements BackendClient.Handler {
       }
    }
 
+   /** A message was edited or deleted. */
+   private void onUpdatedMessage(Model.ChatMessage m) {
+      Model.ChatMessage known = this.byId.get(m.id);
+      if (known != null) {
+         known.apply(toJson(m));
+      }
+
+      Model.Conversation c = this.conversations.get(this.me != null && m.to.equals(this.me.uuid) ? m.from : m.to);
+      if (c != null && c.last != null && c.last != known && m.id.equals(c.last.id)) {
+         c.last.apply(toJson(m));
+      }
+   }
+
+   public CompletableFuture<?> editMessage(Model.ChatMessage m, String body) {
+      return this.backend.request("msg.edit", "to", m.to, "id", m.rid, "body", body)
+         .thenAccept(v -> this.onUpdatedMessage(Model.ChatMessage.from(v.getAsJsonObject())));
+   }
+
+   public CompletableFuture<?> deleteMessage(Model.ChatMessage m) {
+      return this.backend.request("msg.delete", "to", m.to, "id", m.rid)
+         .thenAccept(v -> this.onUpdatedMessage(Model.ChatMessage.from(v.getAsJsonObject())));
+   }
+
+   /** The bytes of a photo or voice message in the chat with {@code partner}. */
+   public CompletableFuture<byte[]> media(String partner, JsonObject attach) {
+      return this.media.computeIfAbsent(Json.str(attach, "media", ""), id -> this.backend.request("media.get", "with", partner, "media", id)
+         .thenApply(v -> {
+            try {
+               return MediaCrypto.open(Json.str(v.getAsJsonObject(), "data"), Json.str(attach, "key"), Json.str(attach, "iv"));
+            } catch (Exception error) {
+               throw new BackendClient.RequestException("media", "This could not be opened.");
+            }
+         }));
+   }
+
+   public CompletableFuture<?> report(String partner, String reason) {
+      return this.backend.request("report", "with", partner, "reason", reason);
+   }
+
+   /** Tells friends this player has their phone out ("hold"), is being rung ("ring") or neither. */
+   public void sendPhoneState(String state) {
+      if (this.online()) {
+         this.backend.request("phone.state", "state", state);
+      }
+   }
+
+   /** "hold", "ring" or "" for another player. */
+   public String friendPhone(String uuid) {
+      Held held = this.friendPhones.get(uuid);
+      // Their game says so again every half minute; silence means it has gone.
+      return held == null || System.currentTimeMillis() - held.at() > 75_000L ? "" : held.state();
+   }
+
    private void flushAcksSoon() {
       this.later(80L, () -> {
          if (!this.ackQueue.isEmpty()) {
@@ -524,8 +589,16 @@ public final class Phone implements BackendClient.Handler {
          m.to,
          "body",
          m.body,
+         "rid",
+         m.rid,
          "replyTo",
          m.replyTo,
+         "editedAt",
+         m.editedAt == 0L ? null : m.editedAt,
+         "deleted",
+         m.deleted,
+         "attach",
+         m.attach,
          "createdAt",
          m.createdAt,
          "deliveredAt",
@@ -629,12 +702,23 @@ public final class Phone implements BackendClient.Handler {
    }
 
    public Model.ChatMessage sendMessage(String partner, String body, String replyTo) {
+      return this.send(partner, body, replyTo, null, null);
+   }
+
+   /** A photo or voice message ({@code upload} holds its bytes), or a location (no bytes). */
+   public Model.ChatMessage sendAttachment(String partner, String body, JsonObject attach, byte[] upload) {
+      return this.send(partner, body, null, attach, upload);
+   }
+
+   private Model.ChatMessage send(String partner, String body, String replyTo, JsonObject attach, byte[] upload) {
       Model.ChatMessage m = new Model.ChatMessage();
       m.clientId = Long.toHexString(this.nextClientId++) + "-" + UUID.randomUUID().toString().substring(0, 8);
       m.from = this.me != null ? this.me.uuid : "";
       m.to = partner;
       m.body = body;
       m.replyTo = replyTo;
+      m.attach = attach;
+      m.upload = upload;
       m.createdAt = System.currentTimeMillis();
       m.pending = true;
       Model.Conversation c = this.conversation(partner);
@@ -653,7 +737,9 @@ public final class Phone implements BackendClient.Handler {
          m.pending = true;
          m.failed = false;
          m.rejected = false;
-         this.backend.request("msg.send", "to", m.to, "body", m.body, "clientId", m.clientId, "replyTo", m.replyTo).whenComplete((v, e) -> {
+         this.uploaded(m).thenCompose(done -> this.backend.request("msg.send", "to", m.to, "body", m.body, "clientId", m.clientId,
+            "replyTo", m.replyTo, "attach", m.attach, "media", m.attach == null ? null : Json.str(m.attach, "media"))).whenComplete((v, thrown) -> {
+            Throwable e = thrown instanceof java.util.concurrent.CompletionException && thrown.getCause() != null ? thrown.getCause() : thrown;
             if (e == null) {
                long d = m.deliveredAt;
                long r = m.readAt;
@@ -673,6 +759,24 @@ public final class Phone implements BackendClient.Handler {
             }
          });
       }
+   }
+
+   /** Encrypts and uploads the message's photo or recording first, if it still has one to send. */
+   private CompletableFuture<?> uploaded(Model.ChatMessage m) {
+      byte[] bytes = m.upload;
+      if (bytes == null) {
+         return CompletableFuture.completedFuture(null);
+      }
+
+      MediaCrypto.Sealed sealed = MediaCrypto.seal(bytes);
+      return this.backend.request("media.put", "to", m.to, "data", sealed.data()).thenAccept(v -> {
+         String id = Json.str(v.getAsJsonObject(), "media");
+         m.attach.addProperty("media", id);
+         m.attach.addProperty("key", sealed.key());
+         m.attach.addProperty("iv", sealed.iv());
+         m.upload = null;
+         this.media.put(id, CompletableFuture.completedFuture(bytes));
+      });
    }
 
    public void retry(Model.ChatMessage m) {
@@ -726,5 +830,8 @@ public final class Phone implements BackendClient.Handler {
    public void addCallRecord(Model.CallRecord r) {
       this.callHistory.removeIf(x -> x.id.equals(r.id));
       this.callHistory.add(0, r);
+   }
+
+   private record Held(String state, long at) {
    }
 }

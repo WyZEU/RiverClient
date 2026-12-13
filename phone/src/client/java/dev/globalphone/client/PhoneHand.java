@@ -21,6 +21,7 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import org.joml.Quaternionf;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -75,7 +76,7 @@ public final class PhoneHand {
    }
 
    /** Whether the player has the phone in their hand, however they are looked at. */
-   private static boolean holding(Minecraft mc, Phone phone) {
+   static boolean holding(Minecraft mc, Phone phone) {
       if (phone == null || !phone.config.phoneInHand || mc.player == null || mc.level == null || mc.player.isSpectator()) {
          return false;
       }
@@ -85,10 +86,26 @@ public final class PhoneHand {
       return onCall || out && phone.config.betaNoticeAccepted;
    }
 
-   /** Whether this is the player's own character, holding the phone. */
+   /** Whether this character has a phone out: your own, or a friend's who says so. */
    public static boolean heldBy(HumanoidRenderState drawn) {
       Minecraft mc = Minecraft.getInstance();
-      return drawn instanceof AvatarRenderState avatar && holding(mc, GlobalPhoneClient.phone) && avatar.id == mc.player.getId();
+      Phone phone = GlobalPhoneClient.phone;
+      if (!(drawn instanceof AvatarRenderState avatar) || phone == null || mc.player == null || mc.level == null) {
+         return false;
+      }
+
+      if (avatar.id == mc.player.getId()) {
+         return holding(mc, phone);
+      }
+
+      Entity other = mc.level.getEntity(avatar.id);
+      return other != null && !phone.friendPhone(other.getUUID().toString()).isEmpty();
+   }
+
+   /** Whether this is the player's own character. */
+   static boolean own(AvatarRenderState drawn) {
+      Minecraft mc = Minecraft.getInstance();
+      return mc.player != null && drawn.id == mc.player.getId();
    }
 
    /** Draws the picture, before the frame starts. */
@@ -165,6 +182,26 @@ public final class PhoneHand {
       slab(pose, nodes, light, halfW, halfH, FULL_BRIGHT);
       arm(pose, nodes, light, side, halfH);
       pose.popPose();
+   }
+
+   /** A friend's phone, as seen in their hand. */
+   static void drawOther(PoseStack pose, SubmitNodeCollector nodes, int light) {
+      float halfH = 0.2F;
+      float halfW = halfH * W / H;
+      Identifier picture = Textures.prop();
+      for (int face = 0; face < 2; face++) {
+         // The lit screen towards them, the dark back towards everyone else.
+         float z = face == 0 ? 0.0F : -0.02F;
+         float x = face == 0 ? halfW : -halfW;
+         int color = face == 0 ? -1 : 0xFF202024;
+         int lit = face == 0 ? FULL_BRIGHT : light;
+         nodes.submitCustomGeometry(pose, RenderTypes.text(picture), (matrix, buffer) -> {
+            buffer.addVertex(matrix, -x, halfH, z).setColor(color).setUv(0.0F, 0.0F).setLight(lit);
+            buffer.addVertex(matrix, -x, -halfH, z).setColor(color).setUv(0.0F, 1.0F).setLight(lit);
+            buffer.addVertex(matrix, x, -halfH, z).setColor(color).setUv(1.0F, 1.0F).setLight(lit);
+            buffer.addVertex(matrix, x, halfH, z).setColor(color).setUv(1.0F, 0.0F).setLight(lit);
+         });
+      }
    }
 
    /** The phone alone, at the size it has in a character's hand. */
