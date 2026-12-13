@@ -1,13 +1,16 @@
 {
-  "version": "0.3.5.1",
-  "title": "River Client 0.3.5.1 beta",
-  "summary": "Encrypted friend chat and a better phone, for testers.",
+  "version": "0.3.5.2",
+  "title": "River Client 0.3.5.2 beta",
+  "summary": "Camera, voice messages and new message bubbles, for testers.",
   "items": [
-    "Friend messages and calls are now end-to-end encrypted, in the game, the phone and the launcher. Both sides need this version.",
-    "Fixed: \"Could not sign in to River\" when No Chat Reports is installed.",
-    "Phone: held in your hand. Press H to take it out, G for its buttons.",
-    "Phone: Flip in a video call shows your character, or switches webcam.",
-    "Phone: first-time setup for look, microphone, speaker and camera.",
-    "Screenshots are off while a friend's camera is on screen."
+    "Phone: a camera, and you can send photos and voice messages.",
+    "Phone: send your location. Your friend can save it as a waypoint.",
+    "Phone: edit and delete your messages. Edited ones say so.",
+    "Phone: Report Chat. River's team can then read that whole chat, including edited and deleted messages.",
+    "Phone: friends see the phone in your hand and hear it ring.",
+    "Phone: new message bubbles.",
+    "Phone: your character holds it normally, and setup is clearer.",
+    "Phone: video calls show your character or your game. The webcam is no longer used.",
+    "Phone: uses less FPS."
   ]
 }

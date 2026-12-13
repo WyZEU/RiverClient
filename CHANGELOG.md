@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.5.2 (testers)
+
+- Phone: a camera, and you can send photos and voice messages.
+- Phone: send your location. Your friend can save it as a waypoint.
+- Phone: edit and delete your messages. Edited ones say so.
+- Phone: Report Chat. River's team can then read that whole chat, including edited and deleted messages.
+- Phone: friends see the phone in your hand and hear it ring.
+- Phone: new message bubbles.
+- Phone: your character holds it normally, and setup is clearer.
+- Phone: video calls show your character or your game. The webcam is no longer used.
+- Phone: uses less FPS.
+
 ## 0.3.5.1 (testers)
 
 - Friend messages and calls are now end-to-end encrypted, in the game, the phone and the launcher. Both sides need this version.
