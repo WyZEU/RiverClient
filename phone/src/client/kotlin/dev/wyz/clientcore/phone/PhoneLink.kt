@@ -5,6 +5,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.globalphone.client.ui.PhoneScreen
 import dev.globalphone.core.BackendClient
 import dev.globalphone.core.Phone
 import dev.wyz.clientcore.net.RiverSocial
@@ -80,6 +81,8 @@ class PhoneLink(private val phone: Phone) : BackendClient {
             return
         }
         RiverSocial.keepPhoneSocket()
+        // Who is online only comes with a refresh, which River otherwise does in a world.
+        if (Minecraft.getInstance().screen is PhoneScreen) RiverSocial.refresh()
         watchFriends()
         watchCall(now)
     }
