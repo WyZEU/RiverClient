@@ -2,15 +2,15 @@ package dev.globalphone.client;
 
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
 import dev.globalphone.core.Phone;
 import dev.globalphone.core.rtc.RtcSession;
+import java.nio.ByteBuffer;
 import java.util.List;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
@@ -19,6 +19,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import org.lwjgl.system.MemoryUtil;
 
 /**
  * The flipped view in a video call: your character, facing the camera, over what you see.
@@ -27,12 +28,14 @@ import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 @Environment(EnvType.CLIENT)
 public final class Selfie {
    /* A colour nothing in the picture will be: everything else is character. */
-   static final int KEY = 0xFF01FE02;
+   private static final int KEY = 0xFF01FE02;
+   /* The same colour as it reads back: red in the lowest byte. */
+   private static final int KEY_PIXEL = 0x02FE01;
    private static TextureTarget target;
    private static GuiRenderState state;
    private static GuiRenderer renderer;
-   private static NativeImage latest;
-   private static boolean reading;
+   private static final FrameGrab grab = new FrameGrab("globalphone selfie picture");
+   private static ByteBuffer latest;
    private static long drawnAt;
    private static String lastError;
    private static boolean drawing;
@@ -40,9 +43,22 @@ public final class Selfie {
    private Selfie() {
    }
 
-   /** The character on {@link #KEY}; null until one has been drawn. */
-   static NativeImage image() {
-      return latest;
+   /** Lays the last drawn character over a frame of the same size. */
+   static void over(ByteBuffer frame, int w, int h) {
+      if (latest == null || latest.capacity() != frame.capacity()) {
+         return;
+      }
+
+      long to = MemoryUtil.memAddress(frame);
+      long from = MemoryUtil.memAddress(latest);
+
+      for (long p = 0, end = w * h * 4L; p < end; p += 4) {
+         int own = MemoryUtil.memGetInt(from + p);
+         int behind = MemoryUtil.memGetInt(to + p);
+         // The view behind is dimmed a little, so the character stands out from it.
+         int dimmed = (behind >>> 1 & 0x7F7F7F) + (behind >>> 2 & 0x3F3F3F) | 0xFF000000;
+         MemoryUtil.memPutInt(to + p, (own & 0xFFFFFF) == KEY_PIXEL ? dimmed : own | 0xFF000000);
+      }
    }
 
    /** Whether the character being drawn right now is the one in the selfie. */
@@ -59,22 +75,35 @@ public final class Selfie {
       return session != null && !session.closed() && session.videoMode() == RtcSession.VideoMode.MINECRAFT;
    }
 
+   private static void keep(ByteBuffer picture) {
+      if (latest == null || latest.capacity() != picture.capacity()) {
+         if (latest != null) {
+            MemoryUtil.memFree(latest);
+         }
+
+         latest = MemoryUtil.memAlloc(picture.capacity());
+      }
+
+      MemoryUtil.memCopy(MemoryUtil.memAddress(picture), MemoryUtil.memAddress(latest), picture.capacity());
+   }
+
    /** Draws the character, before the frame starts. */
    public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers, SubmitNodeCollector nodes,
       FeatureRenderDispatcher features) {
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
       if (!wanted(phone) || mc.player == null || mc.level == null) {
-         if (latest != null && !reading) {
-            latest.close();
+         if (latest != null && !grab.pending()) {
+            MemoryUtil.memFree(latest);
             latest = null;
+            grab.close();
          }
 
          return;
       }
 
       long now = System.currentTimeMillis();
-      if (reading || now - drawnAt < 1000L / Math.max(5, phone.config.videoFps)) {
+      if (grab.pending() || now - drawnAt < 1000L / Math.max(5, phone.config.videoFps)) {
          return;
       }
 
@@ -115,17 +144,12 @@ public final class Selfie {
          } finally {
             drawing = false;
          }
-         reading = true;
-         Screenshot.takeScreenshot(target, 1, image -> {
-            if (latest != null) {
-               latest.close();
-            }
-
-            latest = image;
-            reading = false;
-         });
+         int[] size = GameCapture.size(phone);
+         if (size != null) {
+            // Nearest, so the key colour is not blended into the edges of the character.
+            grab.grab(target.getColorTextureView(), size[0], size[1], FilterMode.NEAREST, Selfie::keep);
+         }
       } catch (RuntimeException error) {
-         reading = false;
          if (!String.valueOf(error).equals(lastError)) {
             lastError = String.valueOf(error);
             System.err.println("[GlobalPhone] Could not draw the selfie: " + error);
