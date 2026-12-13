@@ -74,7 +74,11 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
         activeSlider = null
     }
 
-    fun render(g: GuiGraphics, font: Font, x: Int, y: Int, w: Int, h: Int, mouseXRaw: Int, mouseYRaw: Int) {
+    fun overChoice(mx: Double, my: Double): Boolean = openChoiceLabel != null &&
+        mx >= popX1 && mx <= popX2 && my >= popY1 && my <= popY2
+
+    fun render(g: GuiGraphics, font: Font, x: Int, y: Int, w: Int, h: Int, mouseXRaw: Int, mouseYRaw: Int,
+               popupTop: Int = y, popupBottom: Int = y + h) {
         hits.clear()
         sliderHits.clear()
         popHits.clear()
@@ -113,7 +117,9 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
             val thumbY = y + ((h - thumbH) * scroll / maxScroll)
             g.fill(x + w - 5, thumbY, x + w - 3, thumbY + thumbH, ClientUi.alpha(ClientUi.MUTED, 0.5f))
         }
-        drawPopup(g, font, x, y, h, mouseXRaw, mouseYRaw)
+        if (popSetting != null) {
+            ClientUi.withOverlayLayer(g) { drawPopup(g, font, x, popupTop, popupBottom - popupTop, mouseXRaw, mouseYRaw) }
+        } else drawPopup(g, font, x, popupTop, popupBottom - popupTop, mouseXRaw, mouseYRaw)
     }
 
     private fun drawPopup(g: GuiGraphics, font: Font, panelX: Int, panelY: Int, panelH: Int, mouseX: Int, mouseY: Int) {
@@ -137,7 +143,8 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
         // Below the box; above it when the bottom of the page would cut it off.
         val below = popBoxY + 21
         val up = below + ph > panelY + panelH - 2 && popBoxY - 3 - ph >= panelY
-        val py = if (up) popBoxY - 3 - ph else below
+        val desiredY = if (up) popBoxY - 3 - ph else below
+        val py = desiredY.coerceIn(panelY, max(panelY, panelY + panelH - ph))
         popX1 = px
         popY1 = py
         popX2 = px + pw
