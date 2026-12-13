@@ -43,8 +43,8 @@ val launcherPackage = JsonSlurper().parseText(
 ) as Map<*, *>
 val riverVersion = launcherPackage["riverVersion"] as? String
     ?: error("launcher/package.json must define riverVersion")
-require(Regex("""(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)""").matches(riverVersion)) {
-    "riverVersion must be canonical MAJOR.MINOR.PATCH"
+require(Regex("""(0|[1-9]\d*)(\.(0|[1-9]\d*)){2,3}""").matches(riverVersion)) {
+    "riverVersion must be canonical MAJOR.MINOR.PATCH[.HOTFIX]"
 }
 version = "$riverVersion+$minecraftVersion"
 group = "dev.wyz"

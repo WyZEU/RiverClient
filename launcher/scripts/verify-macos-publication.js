@@ -32,7 +32,7 @@ async function verifyMacSignatures(directory, expectedCommit, requestedArchitect
       run("xcrun", ["stapler", "validate", app]);
       run("spctl", ["--assess", "--type", "execute", app]);
       const plist = (key) => run("/usr/libexec/PlistBuddy", ["-c", `Print :${key}`, path.join(app, "Contents/Info.plist")]);
-      assert(plist("CFBundleIdentifier") === "dev.wyz.river.launcher" && plist("CFBundleShortVersionString") === artifact.version, "Mac application identity/version mismatch.");
+      assert(plist("CFBundleIdentifier") === "dev.wyz.river.launcher" && plist("CFBundleShortVersionString") === artifact.version.split(".").slice(0, 3).join("."), "Mac application identity/version mismatch.");
       const executable = plist("CFBundleExecutable");
       assert(executable && path.basename(executable) === executable, "Invalid Mac executable name.");
       assert(run("lipo", ["-archs", regularFile(app, `Contents/MacOS/${executable}`)]) === (arch === "x64" ? "x86_64" : "arm64"), "Mac binary architecture mismatch.");

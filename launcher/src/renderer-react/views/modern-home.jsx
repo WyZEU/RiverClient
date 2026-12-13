@@ -307,6 +307,7 @@ function ServerTile({ server, onJoin, disabled }) {
     <div
       className={cn(
         "flex items-center gap-3 rounded-xl border border-border/60 bg-card px-4 py-3 transition-colors hover:border-border",
+        server.partner && "xl:col-span-2",
         offline && "opacity-60"
       )}
     >
@@ -321,9 +322,9 @@ function ServerTile({ server, onJoin, disabled }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-bold">{server.name}</span>
-          {server.partner ? <Badge variant="default">{t("Partner")}</Badge> : null}
+          {server.partner ? <Badge className="shrink-0 border-transparent bg-red-700 text-white">{t("Partner")}</Badge> : null}
         </div>
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <div className={cn("mt-1 flex items-center gap-2 text-xs text-muted-foreground", server.partner && "flex-wrap")}>
           <span
             className={cn(
               "size-1.5 shrink-0 rounded-full",

@@ -62,7 +62,7 @@ test("a missing target aborts before changing the previous staged bundle", (t) =
 test("release staging rejects invalid versions, corrupt artifacts and unreviewed jars", (t) => {
   const { root, write } = fixture(t);
   assert.throws(() => stageRelease(root, "short-sha"), /full source commit/);
-  write("launcher/package.json", JSON.stringify({ riverVersion: "0.3.0.1" }));
+  write("launcher/package.json", JSON.stringify({ riverVersion: "0.3.0.0.1" }));
   assert.throws(() => releasePlan(root), /MAJOR.MINOR.PATCH/);
   write("launcher/package.json", JSON.stringify({ riverVersion: "0.3.0" }));
   write("launcher/src/bundled/unreviewed.jar", "unknown");

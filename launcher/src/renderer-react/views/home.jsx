@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Play, Square, Loader2, Users, ExternalLink, Server, Clock, LogIn, Eye, ChevronDown, FolderInput } from "lucide-react";
+import { partners as bundledPartners } from "../../config/partners.json";
+import { serverRows } from "../lib/server-rows.mjs";
 import { api, useLatestLog } from "../lib/useStatus";
 import { cn, formatLastPlayed } from "../lib/utils";
 import { Page, EmptyState } from "../components/shell";
@@ -141,10 +143,10 @@ function ServerRow({ server, onJoin, disabled }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-medium">{server.name}</span>
-          {server.partner ? <Badge variant="default">{t("Partner")}</Badge> : null}
+          {server.partner ? <Badge className="shrink-0 border-transparent bg-red-700 text-white">{t("Partner")}</Badge> : null}
           {server.type ? <Badge variant="outline">{server.type}</Badge> : null}
         </div>
-        <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+        <div className={cn("mt-0.5 flex items-center gap-2 text-xs text-muted-foreground", server.partner && "flex-wrap")}>
           <span
             className={cn(
               "size-1.5 rounded-full",
@@ -244,48 +246,26 @@ export function SignInCard({ notify }) {
  * the ones folded away under "Offline". Shared by the Classic and Modern Home.
  */
 export function useServerList() {
-  const [servers, setServers] = useState([]);
+  const [partners, setPartners] = useState([]);
+  const [recent, setRecent] = useState([]);
 
   useEffect(() => {
     let alive = true;
     const bridge = api();
     if (!bridge) return undefined;
 
-    Promise.allSettled([bridge.getPartners?.(), bridge.getRecentServers?.()])
-      .then(([partnerResult, recentResult]) => {
-        if (!alive) return;
-        const partners = partnerResult.status === "fulfilled" && Array.isArray(partnerResult.value)
-          ? partnerResult.value
-          : [];
-        const recent = recentResult.status === "fulfilled" && Array.isArray(recentResult.value)
-          ? recentResult.value
-          : [];
-
-        // Partners always sit on top; the servers you actually play follow, in
-        // most-recent order. A partner you have also joined must not appear twice,
-        // so recent entries matching a partner address are dropped.
-        const partnerAddresses = new Set(
-          partners.map((server) => String(server.ip || "").toLowerCase()).filter(Boolean)
-        );
-        const rest = recent.filter(
-          (server) => !partnerAddresses.has(String(server.ip || "").toLowerCase())
-        );
-
-        setServers([...partners, ...rest]);
-      })
-      .catch(() => {});
-
+    // A long saved list can take minutes to ping. Show partner counts independently.
+    function load(request, update) {
+      Promise.resolve(request).then((rows) => {
+        if (alive && Array.isArray(rows)) update(rows);
+      }).catch(() => {});
+    }
+    load(bridge.getPartners?.(), setPartners);
+    load(bridge.getRecentServers?.(), setRecent);
     return () => { alive = false; };
   }, []);
 
-  /*
-    Only a server River actually confirmed is down counts as offline. One whose status
-    lookup failed is still unknown, and folding those away would hide working servers
-    behind a collapsed heading on nothing more than a failed request.
-  */
-  const offlineServers = servers.filter((s) => s.statusKnown !== false && !s.online);
-  const reachableServers = servers.filter((s) => !(s.statusKnown !== false && !s.online));
-  return { servers, reachableServers, offlineServers };
+  return serverRows(bundledPartners, partners, recent);
 }
 
 /** Launch (optionally straight into a server) and stop, with one busy flag for both. */

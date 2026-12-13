@@ -1,12 +1,8 @@
 {
-  "version": "0.3.4",
-  "title": "River Client 0.3.4",
-  "summary": "The Christmas theme, lyrics on walls and nicer dropdowns.",
+  "version": "0.3.4.1",
+  "title": "River Client 0.3.4.1",
+  "summary": "Nostalgia SMP is now a River partner.",
   "items": [
-    "Added: the Christmas theme, in the game and the launcher until 2 January. Snow on the buttons, lights, candy cane switches. Pick it in the settings.",
-    "Added: lyrics can sit on walls. Choose On walls in the Layout setting and the words lie flat on the blocks in front of you.",
-    "Improved: dropdowns in module settings open over the page instead of pushing everything down.",
-    "Fixed lyrics not working on some Windows PCs that block scripts, or when the music app starts slowly.",
-    "Fixed lyrics for songs with more than one artist."
+    "Added: Nostalgia SMP is a River partner. It sits at the top of the server list with a star, in the game and in the launcher."
   ]
 }

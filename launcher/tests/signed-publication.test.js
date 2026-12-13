@@ -122,11 +122,12 @@ test("Linux is mandatory and must match the reviewed source, version, targets an
   }
 });
 
-test("new releases use three parts while historical four-part versions remain comparable", () => {
+test("releases take three parts, or four for a hotfix", () => {
   assert.equal(compareVersions("0.3.1", "0.2.8.1"), 1);
   assert.equal(compareVersions("0.2.8.1", "0.2.8"), 1);
   assert.equal(compareVersions("0.3.0.0", "0.3.0"), 0);
-  assert.throws(() => releaseKeyFor("0.3.1.1", "c".repeat(40), "stable"), /MAJOR.MINOR.PATCH/);
+  assert.equal(releaseKeyFor("0.3.4.1", "c".repeat(40), "stable"), `releases/0.3.4.1-${"c".repeat(12)}`);
+  assert.throws(() => releaseKeyFor("0.3.4.1.1", "c".repeat(40), "stable"), /numeric|MAJOR.MINOR.PATCH/);
 });
 
 test("ZIP extraction rejects traversal, links, duplicate case-insensitive names and changed bytes", async (t) => {

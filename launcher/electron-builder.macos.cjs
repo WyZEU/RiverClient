@@ -6,14 +6,17 @@ if (signed && !process.env.CSC_NAME) throw new Error("Signed Mac builds require 
 if (notarize && (!signed || !process.env.APPLE_KEYCHAIN_PROFILE)) {
   throw new Error("Notarized Mac builds require signing and APPLE_KEYCHAIN_PROFILE.");
 }
-if (!/^\d+\.\d+\.\d+$/.test(pkg.riverVersion)) throw new Error("Mac builds require a three-part riverVersion.");
+if (!/^\d+\.\d+\.\d+(\.\d+)?$/.test(pkg.riverVersion)) throw new Error("Mac builds require a three or four part riverVersion.");
+// A hotfix adds a fourth number (0.3.4.1). The packaged app's own version has to stay
+// semver, so it keeps the first three; River compares and shows riverVersion.
+const appVersion = pkg.riverVersion.split(".").slice(0, 3).join(".");
 
 module.exports = {
   ...pkg.build,
   extends: null,
   directories: { ...pkg.build.directories, output: "dist/macos" },
-  extraMetadata: { version: pkg.riverVersion },
-  artifactName: "River-Client-${version}-macOS-${arch}.${ext}",
+  extraMetadata: { version: appVersion },
+  artifactName: `River-Client-${pkg.riverVersion}-macOS-\${arch}.\${ext}`,
   // Java needs real JARs outside ASAR. Keep just the extraResources copy, and
   // omit the Windows media helper from the Mac application.
   files: [...pkg.build.files, "!app/bundled/**/*", "!app/np-helper.exe", "!app/now-playing.ps1"],

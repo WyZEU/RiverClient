@@ -1,3 +1,9 @@
 {
-  "partners": []
+  "partners": [
+    {
+      "name": "Nostalgia SMP",
+      "type": "SMP",
+      "ip": "nostalgiasmp.net"
+    }
+  ]
 }

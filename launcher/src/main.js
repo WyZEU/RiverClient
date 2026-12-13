@@ -2536,21 +2536,29 @@ function readBundledPartnerServers() {
 }
 
 async function fetchPartnerServers() {
+  const pinned = readBundledPartnerServers();
   try {
     const res = await fetch(partnerDataUrl, {
+      signal: AbortSignal.timeout(4000),
       headers: { "Accept": "application/json", "User-Agent": `RiverClientLauncher/${app.getVersion()} (WyZ_EU)` }
     });
     if (!res.ok) throw new Error(`partner feed responded ${res.status}`);
     const data = await res.json();
     const list = Array.isArray(data) ? data : (data.partners || []);
-    const remote = list.map(normalizePartnerServer).filter(Boolean);
-    // An empty remote feed means the site has not been redeployed yet, not that the
-    // partnerships ended - fall back so a stale deploy never blanks the list.
-    if (remote.length) return remote;
-    return readBundledPartnerServers();
+    // Keep the shipped partners in order, even when the feed is stale.
+    return pinned.map((server) => {
+      const match = list.find((item) => String(item?.ip || "").trim().toLowerCase().replace(/:25565$/, "").replace(/\.$/, "") === server.ip);
+      if (!match) return server;
+      const remote = normalizePartnerServer({ ...match, name: server.name });
+      return {
+        ...server,
+        icon: remote.icon || server.icon,
+        description: remote.description || server.description,
+        discord: remote.discord || server.discord
+      };
+    });
   } catch {
-    // Offline, or the site is down: the bundled copy still lists our partners.
-    return readBundledPartnerServers();
+    return pinned;
   }
 }
 
@@ -8997,11 +9005,7 @@ ipcMain.handle("launcher:get-partners", async () => {
   if (!partners.length) return [];
   // Resolve live status too: the raw feed carries no online/player data, so without
   // this every partner renders as "Offline" no matter what the server is doing.
-  const results = (await mapWithConcurrency(partners, SERVER_STATUS_CONCURRENCY, fetchServerStatus))
-    .map((value) => ({ status: "fulfilled", value }));
-  return results.map((result, index) =>
-    result.status === "fulfilled" ? result.value : partners[index]
-  );
+  return mapWithConcurrency(partners, SERVER_STATUS_CONCURRENCY, fetchServerStatus);
 });
 
 async function autoSetupOnBoot() {

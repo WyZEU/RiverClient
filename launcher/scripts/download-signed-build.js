@@ -63,7 +63,7 @@ async function downloadSignedBuild({ runId, expectedCommit, outputDirectory, rec
     const source = await api(`/contents/launcher/package.json?ref=${expectedCommit}`);
     assert(source.encoding === "base64", "Missing source package metadata.");
     version = JSON.parse(Buffer.from(source.content, "base64").toString("utf8")).riverVersion;
-    assert(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version), "Invalid Mac source version.");
+    assert(/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2,3}$/.test(version), "Invalid Mac source version.");
   } else artifacts = [validateBuildSource(run, listed.artifacts, expectedCommit, comparison, platform)];
   const records = [];
   try {
