@@ -1,8 +1,10 @@
 {
-  "version": "0.3.4.1",
-  "title": "River Client 0.3.4.1",
-  "summary": "Nostalgia SMP is now a River partner.",
+  "version": "0.3.5",
+  "title": "River Client 0.3.5 beta",
+  "summary": "Global Phone, for testers.",
   "items": [
-    "Added: Nostalgia SMP is a River partner. It sits at the top of the server list with a star, in the game and in the launcher."
+    "Added: Global Phone on Minecraft 1.21.11. Press G in a world to text your River friends and call them with voice or video.",
+    "Calls connect your game straight to your friend's, so they can see your IP address.",
+    "Calls work between testers who both have this version."
   ]
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.5 (testers)
+
+- Global Phone on 1.21.11: text and call your River friends.
+
 ## 0.3.4.1
 
 - Nostalgia SMP is a River partner, pinned at the top of the server list in the game and the launcher.
