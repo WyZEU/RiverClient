@@ -561,6 +561,22 @@ object RiverMainMenu {
         return "$cut…"
     }
 
+    internal fun drawBrand(g: GuiGraphics, ix: Int, iy: Int, size: Int, fadeIn: Float = 1f) {
+        ensureTextures()
+        val logo = SeasonalFx.seasonLogo() ?: logoTex
+        if (logo != null) {
+            // The logo is full-colour art, so it only gets an alpha fade, not a tint.
+            val tint = ((fadeIn * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
+//? if >=1.21.6 {
+            g.riverBlit(logo, ix, iy, 0f, 0f, size, size, 500, 500, 500, 500, tint)
+//?} else {
+/*            g.riverBlit(logo, ix, iy, 0f, 0f, size, size, 500, 500, 500, 500, tint)
+*///?}
+        } else {
+            RiverIcons.draw(g, "sparkle", ix, iy, size, ClientUi.alpha(0xFFD7DCE6.toInt(), fadeIn))
+        }
+    }
+
     internal fun drawIconButton(
         g: GuiGraphics, font: net.minecraft.client.gui.Font, tooltip: String, icon: String?,
         x: Int, y: Int, hovered: Boolean, fadeIn: Float, cell: Int
@@ -577,20 +593,11 @@ object RiverMainMenu {
         val size = 12
         val ix = x + (cell - size) / 2
         val iy = y + 4
-        val logo = SeasonalFx.seasonLogo() ?: logoTex
         if (icon != null) {
             val tint = ClientUi.alpha(ClientUi.mix(0xFFD7DCE6.toInt(), 0xFFFFFFFF.toInt(), anim), fadeIn)
             RiverIcons.draw(g, icon, ix, iy, size, tint)
-        } else if (logo != null) {
-            // The logo is full-colour art, so it only gets an alpha fade, not a tint.
-            val tint = ((fadeIn * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
-//? if >=1.21.6 {
-            g.riverBlit(logo, ix, iy, 0f, 0f, size, size, 500, 500, 500, 500, tint)
-//?} else {
-/*            g.riverBlit(logo, ix, iy, 0f, 0f, size, size, 500, 500, 500, 500, tint)
-*///?}
         } else {
-            RiverIcons.draw(g, "sparkle", ix, iy, size, ClientUi.alpha(0xFFD7DCE6.toInt(), fadeIn))
+            drawBrand(g, ix, iy, size, fadeIn)
         }
 
         val caption = trimToWidth(font, tooltip, cell - 4)

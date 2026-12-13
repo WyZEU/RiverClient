@@ -637,6 +637,9 @@ object DevShot {
                     time.x = 40 + w; time.y = 40; time.placed = true; time.captureAnchor(client, sw, sh)
                 }
             }
+            "world-elements" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverHudEditorScreen(null).also { it.showElementsForDevShot() })
+            "world-search" -> client.setScreen(RiverMenuScreen(null).also { it.showSearchForDevShot("fps") })
+            "world-key-search" -> client.setScreen(RiverMenuScreen(null).also { it.showKeysPage(); it.showSearchForDevShot("zoom") })
             "world-menu" -> client.setScreen(RiverMenuScreen(null))
             "world-crosshair" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverCrosshairEditorScreen(null))
             "world-waypoints" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverWaypointsScreen(null))

@@ -278,7 +278,7 @@ abstract class Module(
 
     /** What the label colour is for in this module, and what the spacing slider spaces. */
     protected open val labelColorName: String = "Label color"
-    protected open val labelColorHint: String? = "The name next to a value, like FPS in FPS 240."
+    protected open val labelColorHint: String? = "Labels such as FPS and Ping."
     protected open val spacingName: String = "Line spacing"
 
     private fun addPanelStyleSettings(list: MutableList<Setting>) {
@@ -286,7 +286,7 @@ abstract class Module(
 
         list.add(SectionSetting("Style"))
         list.add(ChoiceSetting("Preset", STYLE_PRESETS + "Custom", { presetName(st()) }, { applyPreset(st(), it) })
-            .hint("A ready-made look. Changing anything below makes it Custom."))
+            .hint("Edits switch the preset to Custom."))
         list.add(IntSetting("Size", 50, 200, { editorScalePercent() }, { editorSetScalePercent(it) }, "%"))
 
         list.add(SectionSetting("Background"))

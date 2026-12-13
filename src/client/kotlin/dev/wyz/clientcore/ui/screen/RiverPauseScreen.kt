@@ -179,7 +179,7 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
     // ------------------------------------------------------------------ drawing
 
     /*
-      River's own look: the title screen's. The RIVER art with its splash, the same buttons
+      River's own look: the title screen's. The RIVER art, the same buttons
       (Back to Game in the accent, pairs side by side, the way out set apart in red) and the
       same row of square icon buttons, here down the left of the screen, with your player
       turning slowly on the right (PauseCamera).
@@ -218,7 +218,7 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
         val columnMouseX = (mouseX / columnScale).toInt()
         val columnMouseY = (mouseY / columnScale).toInt()
         val x = maxOf(layout.padding, (columnWidth * 0.07f).toInt())
-        val w = minOf(RiverMainMenu.BTN_W, columnWidth - x * 2)
+        val w = minOf(248, columnWidth - x * 2)
         drawShade(g, ((x + w) * columnScale).toInt(), ease(elapsed / 260f))
         dev.wyz.clientcore.ui.menu.SeasonalFx.mouse(mouseX, mouseY)
         dev.wyz.clientcore.ui.menu.SeasonalFx.drawPauseFx(g, width, height)
@@ -237,14 +237,12 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
         val total = (if (artH > 0) artH + 8 else 0) + 30 + buttonsH + tailH
         var y = maxOf(layout.padding, (columnHeight - total - 18) / 2)
 
-        // The title art and its splash, as on the title screen.
+        // Leave the session status clear of the title art.
         if (art != null && artH > 0) {
             val tIn = ease((elapsed - 40L) / 420f)
             val ty = y - ((1f - tIn) * 10f).toInt()
             val tint = ((tIn * 255f).toInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
             g.riverBlit(art.first, x, ty, 0f, 0f, artW, artH, art.second, art.third, art.second, art.third, tint)
-            // Higher up the art's side than on the title screen: here a line of text sits under the art.
-            if (tIn > 0.95f) RiverMainMenu.drawSplash(g, font, x + artW + 4, ty + artH * 3 / 5, splash)
             y += artH + 8
         }
 
@@ -280,6 +278,30 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
         }
         y -= RiverMainMenu.BTN_GAP
 
+        // Keep River tools together, above the separated disconnect action.
+        y += RiverMainMenu.ICON_ROW_GAP
+        val icons = listOf<Triple<String, String?, () -> Unit>>(
+            Triple("Modules", null) { client.setScreen(RiverMenuScreen(this)) },
+            Triple("HUD Editor", "layout") { client.setScreen(RiverHudEditorScreen(this)) },
+            Triple("Settings", "gear") { client.setScreen(RiverMenuScreen(this, openSettings = true)) },
+            Triple("Friends", "users") { client.setScreen(RiverFriendsScreen(this)) },
+            Triple("Cosmetics", "shirt") { client.setScreen(RiverCosmeticsScreen(this)) },
+            Triple("Music Jam", "music") { client.setScreen(RiverMusicJamScreen(this)) },
+            Triple("Servers", "server") { client.setScreen(RiverServerBrowserScreen(this)) },
+            Triple("More", "more") { showVanillaMenu() }
+        )
+        val iconIn = ease((elapsed - 120L - index * 35L) / 340f)
+        icons.forEachIndexed { i, (tooltip, icon, open) ->
+            val cell = (w - 3 * RiverMainMenu.ICON_GAP) / 4
+            val bx = x + (i % 4) * (cell + RiverMainMenu.ICON_GAP)
+            val by = y + (i / 4) * (RiverMainMenu.ICON_BTN + RiverMainMenu.ICON_GAP) + ((1f - iconIn) * 8f).toInt()
+            val hovered = columnMouseX in bx..(bx + cell) && columnMouseY in by..(by + RiverMainMenu.ICON_BTN)
+            RiverMainMenu.drawIconButton(g, font, tooltip, icon, bx, by, hovered, iconIn, cell)
+            hits += Hit(bx, by, bx + cell, by + RiverMainMenu.ICON_BTN, onClick = open)
+        }
+        y += RiverMainMenu.ICON_BTN * 2 + RiverMainMenu.ICON_GAP
+        index++
+
         // The way out, set apart and red on hover, as Quit is on the title screen.
         val leave = disconnect
         if (leave != null) {
@@ -290,28 +312,8 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
             RiverMainMenu.drawButton(g, font, leave.message.string, x, by, w, hovered, bIn, isQuit = true, primary = false)
             if (leave.active) hits += Hit(x, by, x + w, by + RiverMainMenu.BTN_H, sound = false) { press(leave) }
             y += RiverMainMenu.BTN_H
-            index++
         }
 
-        // River's own places, as the title screen's icon row: the River menu, Wardrobe, Friends, and More.
-        y += RiverMainMenu.ICON_ROW_GAP
-        val icons = listOf<Triple<String, String?, () -> Unit>>(
-            Triple("Modules", null) { client.setScreen(RiverMenuScreen(this)) },
-            Triple("Cosmetics", "shirt") { client.setScreen(RiverCosmeticsScreen(this)) },
-            Triple("Friends", "users") { client.setScreen(RiverFriendsScreen(this)) },
-            Triple("Music Jam", "music") { client.setScreen(RiverMusicJamScreen(this)) },
-            Triple("Servers", "server") { client.setScreen(RiverServerBrowserScreen(this)) },
-            Triple("More", "more") { showVanillaMenu() }
-        )
-        val iconIn = ease((elapsed - 120L - index * 35L) / 340f)
-        icons.forEachIndexed { i, (tooltip, icon, open) ->
-            val cell = (w - 2 * RiverMainMenu.ICON_GAP) / 3
-            val bx = x + (i % 3) * (cell + RiverMainMenu.ICON_GAP)
-            val by = y + (i / 3) * (RiverMainMenu.ICON_BTN + RiverMainMenu.ICON_GAP) + ((1f - iconIn) * 8f).toInt()
-            val hovered = columnMouseX in bx..(bx + cell) && columnMouseY in by..(by + RiverMainMenu.ICON_BTN)
-            RiverMainMenu.drawIconButton(g, font, tooltip, icon, bx, by, hovered, iconIn, cell)
-            hits += Hit(bx, by, bx + cell, by + RiverMainMenu.ICON_BTN, onClick = open)
-        }
 //? if >=1.21.6 {
         g.pose().popMatrix()
 //?} else {
@@ -343,7 +345,6 @@ class RiverPauseScreen(private val vanilla: PauseScreen) : Screen(Component.tran
         return rows
     }
 
-    private val splash: String = RiverMainMenu.randomSplash()
 
     private fun ease(t: Float): Float {
         val c = t.coerceIn(0f, 1f)

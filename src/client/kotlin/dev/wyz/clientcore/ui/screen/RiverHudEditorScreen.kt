@@ -40,6 +40,13 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
     override fun capsGuiScale(): Boolean = false
 
     private var selected: Module? = null
+    private var pickerOpen = false
+    private var listScroll = 0
+    private var maxListScroll = 0
+    private val elements by lazy {
+        ModuleRegistry.all.filter { it.showInMenu && !it.comingSoon && it.acceptsDraggablePosition() }
+            .sortedBy { it.displayName.lowercase() }
+    }
 
     /*
       The selected element's settings, in a panel on the side of the screen away from it, so
@@ -52,7 +59,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
     private var sideBodyBottom = 0
 
     private fun overSide(mx: Double, my: Double): Boolean =
-        selected != null && mx >= sideRect[0] && mx <= sideRect[2] && my >= sideRect[1] && my <= sideRect[3]
+        (selected != null || pickerOpen) && mx >= sideRect[0] && mx <= sideRect[2] && my >= sideRect[1] && my <= sideRect[3]
     private var dragging: Module? = null
     private var dragOffsetX = 0
     private var dragOffsetY = 0
@@ -152,18 +159,15 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
 
     /** Dev screenshots only: open with [module] selected. */
     fun selectForDevShot(module: Module?) = select(module)
+    internal fun showElementsForDevShot() { pickerOpen = true }
 
     private fun select(module: Module?) {
+        pickerOpen = false
         if (selected !== module) {
             settingsPanel.scrollToTop()
             settingsPanel.resetTransientState()
         }
         selected = module
-    }
-
-    /** The cog on a hovered element: its settings live in the menu, not in here. */
-    private fun openSettings(module: Module) {
-        minecraft?.setScreen(RiverMenuScreen(parent, module))
     }
 
 //? if >=26.1 {
@@ -197,14 +201,17 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
 
         editableModules().forEach { module ->
             val (mw, mh) = module.editorApproximateSize(client)
-            // Generous hover zone that includes the corner X, so it doesn't flicker away.
-            val hovered = mouseX in (module.x - 6)..(module.x + mw + 14) && mouseY in (module.y - 16)..(module.y + mh + 6)
+            val hovered = mouseX in module.x until module.x + mw && mouseY in module.y until module.y + mh &&
+                !overSide(mouseX.toDouble(), mouseY.toDouble())
             val isSelected = selected === module
             val isDragging = dragging === module
 
             ClientUi.menuFrame = false
+            try {
                 module.renderScaled(g) { module.renderEditorPreview(client, g, partialTick) }
+            } finally {
                 ClientUi.menuFrame = true
+            }
 
             if (isSelected) drawResizeHandle(g, module, mw, mh, mouseX.toDouble(), mouseY.toDouble())
 
@@ -215,45 +222,58 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
                 else -> ClientUi.alpha(ClientUi.BORDER, 0.55f)
             }
             ClientUi.drawRoundedBorder(g, module.x - 3, module.y - 3, mw + 6, mh + 6, 6, border)
-            if (hovered && !isDragging) {
-                ClientUi.fillRounded(g, module.x - 3, module.y - 14, font.width(module.displayName) + 6, 12, ClientUi.RADIUS_BUTTON, 0xA0101218.toInt())
-                g.drawString(font, module.displayName, module.x, module.y - 12, ClientUi.TEXT, false)
-
-                // Two corner buttons: the cog opens this module's settings in the menu,
-                // the X switches it off. Both sit on the element you are pointing at, so
-                // nothing has to cover the middle of the screen to configure it.
-                val xbX = module.x + mw - 4
-                val xbY = module.y - 11
-                val cogX = xbX - 16
-                val cogHovered = mouseX in (cogX - 3)..(cogX + 17) && mouseY in (xbY - 3)..(xbY + 17)
-                ClientUi.fillRounded(g, cogX, xbY, 14, 14, ClientUi.RADIUS_BUTTON, if (cogHovered) 0xF02B3350.toInt() else 0xE61B1E28.toInt())
-                ClientUi.drawRoundedBorder(g, cogX, xbY, 14, 14, 5, if (cogHovered) ClientUi.ACCENT_B else ClientUi.BORDER_STRONG)
-                RiverIcons.draw(g, "gear", cogX + 2, xbY + 2, 10, if (cogHovered) ClientUi.TEXT else ClientUi.MUTED)
-                hit(cogX - 4, xbY - 4, 22, 22) { openSettings(module) }
-
-                val xHovered = mouseX in (xbX - 3)..(xbX + 17) && mouseY in (xbY - 3)..(xbY + 17)
-                ClientUi.fillRounded(g, xbX, xbY, 14, 14, ClientUi.RADIUS_BUTTON, if (xHovered) 0xF0C33B4E.toInt() else 0xE61B1E28.toInt())
-                ClientUi.drawRoundedBorder(g, xbX, xbY, 14, 14, 5, if (xHovered) 0xFFFF8FA3.toInt() else ClientUi.BORDER_STRONG)
-                RiverIcons.draw(g, "x", xbX + 2, xbY + 2, 10, if (xHovered) ClientUi.TEXT else ClientUi.MUTED)
-                hit(xbX - 4, xbY - 4, 22, 22) {
-                    module.enabled = false
-                    if (selected === module) select(null)
-                    RiverRuntime.saveConfig()
-                }
+            if (hovered && !isDragging && !isSelected) {
+                val labelW = font.width(module.displayName) + 10
+                val left = module.x.coerceIn(2, maxOf(2, width - labelW - 2))
+                val top = if (module.y >= 22) module.y - 20 else min(height - 16, module.y + mh + 5)
+                ClientUi.fillRounded(g, left, top, labelW, 14, ClientUi.RADIUS_BUTTON, ClientUi.PANEL)
+                g.drawString(font, module.displayName, left + 5, top + 3, ClientUi.TEXT, false)
             }
         }
 
         ClientUi.withOverlayLayer(g) {
             drawTopBar(g, mouseX, mouseY)
-            selected?.let { drawSidePanel(g, client, it, mouseX, mouseY) }
+            if (pickerOpen) drawElements(g, mouseX, mouseY)
+            else selected?.let { drawSidePanel(g, client, it, mouseX, mouseY) }
         }
+    }
+
+    /** Choose an element without leaving the world or hunting for its current position. */
+    private fun drawElements(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        val w = min(218, width - 16)
+        val x = (width - w) / 2
+        val y = 44
+        val rowH = 24
+        val visible = ((height - y - 16) / rowH).coerceIn(1, maxOf(1, elements.size))
+        val h = visible * rowH + 8
+        sideRect = intArrayOf(x, y, x + w, y + h)
+        maxListScroll = maxOf(0, elements.size - visible)
+        listScroll = listScroll.coerceIn(0, maxListScroll)
+        ClientUi.drawPanel(g, x, y, w, h)
+        ClientUi.fillRounded(g, x, y, w, h, ClientUi.RADIUS_PANEL, ClientUi.alpha(ClientUi.PANEL_SOFT, 0.94f))
+        for (index in 0 until visible) {
+            val module = elements.getOrNull(listScroll + index) ?: break
+            val top = y + 4 + index * rowH
+            val hovered = mouseX in x + 4 until x + w - 10 && mouseY in top until top + rowH
+            if (hovered) ClientUi.fillRounded(g, x + 4, top, w - 14, rowH, ClientUi.RADIUS_BUTTON, ClientUi.PANEL_ALT)
+            RiverIcons.draw(g, module.icon, x + 12, top + 6, 12, if (module.enabled) ClientUi.ACCENT_B else ClientUi.MUTED)
+            g.drawString(font, trimTo(module.displayName, w - 94), x + 32, top + 8, ClientUi.TEXT, false)
+            val toggleX = x + w - 52
+            ClientUi.drawMinimalToggle(g, toggleX, top + 5, module.enabled, hovered && mouseX >= toggleX - 4, "editor:" + module.id)
+            hit(x + 4, top, w - 61, rowH - 1) {
+                module.enabled = true
+                select(module)
+            }
+            hit(toggleX - 4, top, 45, rowH - 1) { module.enabled = !module.enabled }
+        }
+        ClientUi.drawScrollbar(g, x + w - 8, y + 4, h - 8, elements.size * rowH, h - 8, listScroll * rowH)
     }
 
     /** The selected element's settings, on whichever side of the screen it is not on. */
     private fun drawSidePanel(g: GuiGraphics, client: net.minecraft.client.Minecraft, module: Module, mouseX: Int, mouseY: Int) {
         val (mw, _) = module.editorApproximateSize(client)
-        val pw = min(210, (width * 0.4f).roundToInt())
-        val top = 8 + 26 + 18
+        val pw = min(252, (width * 0.44f).roundToInt())
+        val top = 48
         val ph = height - top - 8
         if (ph < 80) return
         val onLeft = module.x + mw / 2 > width / 2
@@ -261,15 +281,23 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         sideRect = intArrayOf(px, top, px + pw, top + ph)
         ClientUi.drawPanel(g, px, top, pw, ph)
 
-        dev.wyz.clientcore.ui.RiverText.drawBold(g, font, trimTo(module.displayName, pw - 40), px + 10, top + 9, ClientUi.TEXT, false)
-        g.drawString(font, trimTo(module.description, pw - 20), px + 10, top + 21, ClientUi.DIM, false)
+        dev.wyz.clientcore.ui.RiverText.drawBold(g, font, trimTo(module.displayName, pw - 83), px + 10, top + 9, ClientUi.TEXT, false)
+        g.drawString(font, trimTo(module.description, pw - 20), px + 10, top + 24, ClientUi.MUTED, false)
+        val toggleX = px + pw - 64
+        val overToggle = mouseX in toggleX - 3..toggleX + 37 && mouseY in top + 3..top + 22
+        ClientUi.drawMinimalToggle(g, toggleX, top + 6, module.enabled, overToggle, "editor:" + module.id)
+        hit(toggleX - 3, top + 3, 40, 19) {
+            module.enabled = false
+            select(null)
+            RiverRuntime.saveConfig()
+        }
         val closeX = px + pw - 22
         val closeHovered = mouseX in closeX..(closeX + 14) && mouseY in (top + 6)..(top + 20)
         RiverIcons.draw(g, "x", closeX + 2, top + 8, 10, if (closeHovered) ClientUi.TEXT else ClientUi.MUTED)
         hit(closeX, top + 6, 14, 14) { select(null) }
-        g.fill(px + 1, top + 33, px + pw - 1, top + 34, ClientUi.BORDER)
+        g.fill(px + 1, top + 38, px + pw - 1, top + 39, ClientUi.BORDER)
 
-        sideBodyTop = top + 36
+        sideBodyTop = top + 40
         sideBodyBottom = top + ph - 4
         settingsPanel.render(g, font, px + 2, sideBodyTop, pw - 4, sideBodyBottom - sideBodyTop, mouseX, mouseY)
     }
@@ -282,21 +310,20 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
     }
 
     private fun drawTopBar(g: GuiGraphics, mouseX: Int, mouseY: Int) {
-        // Minimal, content-width, centred: just an icon, the two actions, and a thin hint
-        // line underneath - no wide bar spanning the screen.
         val resetArmed = System.currentTimeMillis() - resetArmedAt < 3000
         val resetLabel = if (resetArmed) "Confirm" else "Reset"
         val doneLabel = "Done"
         val pad = 8
         val gap = 6
         val btnH = 18
-        val barH = 26
-        val resetW = font.width(resetLabel) + 16
+        val barH = 30
+        val resetW = font.width("Confirm") + 16
         val doneW = font.width(doneLabel) + 16
         val iconGap = 6
         val labelW = 12 + iconGap + font.width("HUD Editor")
 
-        val barW = pad + labelW + 12 + resetW + gap + doneW + pad
+        val pickerW = font.width("Elements") + 18
+        val barW = pad + labelW + 12 + pickerW + gap + resetW + gap + doneW + pad
         val barX = (width - barW) / 2
         val barY = 8
         ClientUi.drawPanel(g, barX, barY, barW, barH)
@@ -309,6 +336,14 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         g.drawString(font, "HUD Editor", barX + pad + 12 + iconGap, barY + (barH - font.lineHeight) / 2, ClientUi.TEXT, true)
 
         val btnY = barY + (barH - btnH) / 2
+        val pickerX = barX + pad + labelW + 12
+        val overPicker = mouseX in pickerX..pickerX + pickerW && mouseY in btnY..btnY + btnH
+        ClientUi.drawFlatButton(g, font, pickerX, btnY, pickerW, btnH, "Elements", overPicker, pickerOpen)
+        hit(pickerX, btnY, pickerW, btnH) {
+            val opening = !pickerOpen
+            select(null)
+            pickerOpen = opening
+        }
         val doneX = barX + barW - pad - doneW
         val doneHovered = mouseX in doneX..(doneX + doneW) && mouseY in btnY..(btnY + btnH)
         ClientUi.drawFlatButton(g, font, doneX, btnY, doneW, btnH, doneLabel, doneHovered, true)
@@ -316,7 +351,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
 
         val resetX = doneX - gap - resetW
         val resetHovered = mouseX in resetX..(resetX + resetW) && mouseY in btnY..(btnY + btnH)
-        ClientUi.drawFlatButton(g, font, resetX, btnY, resetW, btnH, resetLabel, resetHovered, false)
+        ClientUi.drawFlatButton(g, font, resetX, btnY, resetW, btnH, resetLabel, resetHovered, false, danger = resetArmed)
         hit(resetX, btnY, resetW, btnH) {
             if (resetArmed) {
                 ModuleRegistry.all.filter { it.acceptsDraggablePosition() }.forEach { it.resetPosition() }
@@ -326,11 +361,15 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
             }
         }
 
-        val hint = if (selected != null) "Arrow keys nudge, Esc deselects" else "Click to edit, drag to move"
-        // Over the world, so it sits on a dark backing rather than relying on a text shadow.
+        if (pickerOpen || dragging != null || resizing != null) return
+        val hint = when {
+            selected != null -> "Scroll to resize"
+            elements.none { it.enabled } -> "Choose an element to start"
+            else -> "Drag to move"
+        }
         val hx = (width - font.width(hint)) / 2
-        ClientUi.fillRounded(g, hx - 6, barY + barH + 3, font.width(hint) + 12, 13, ClientUi.RADIUS_BUTTON, 0xA0101218.toInt())
-        g.drawString(font, hint, hx, barY + barH + 5, ClientUi.MUTED, false)
+        ClientUi.fillRounded(g, hx - 6, barY + barH + 3, font.width(hint) + 12, 14, ClientUi.RADIUS_BUTTON, ClientUi.alpha(ClientUi.PANEL, 0.9f))
+        g.drawString(font, hint, hx, barY + barH + 6, ClientUi.TEXT, false)
     }
 
     // ------------------------------------------------------------------ input
@@ -354,6 +393,10 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
             }
         }
 
+        if (pickerOpen) {
+            if (!overSide(mx, my)) pickerOpen = false
+            return true
+        }
         // The side panel owns every click inside it, so nothing behind it starts moving.
         if (overSide(mx, my)) {
             if (my >= sideBodyTop && my <= sideBodyBottom) settingsPanel.mouseClicked(mx, my)
@@ -526,6 +569,10 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
     }
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, deltaX: Double, deltaY: Double): Boolean {
+        if (pickerOpen) {
+            listScroll = (listScroll - (deltaY * 2).roundToInt()).coerceIn(0, maxListScroll)
+            return true
+        }
         if (overSide(mouseX, mouseY)) return settingsPanel.mouseScrolled(deltaY)
         val client = minecraft ?: return false
         editableModules().asReversed().forEach { module ->
@@ -548,10 +595,10 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
 //?} else {
 /*        val key = keyCode
 *///?}
-        if (settingsPanel.isCapturingKey && settingsPanel.keyPressed(key)) return true
+        if (settingsPanel.keyPressed(key)) return true
         when (key) {
             GLFW.GLFW_KEY_ESCAPE -> {
-                if (selected != null) { select(null); return true }
+                if (pickerOpen || selected != null) { select(null); return true }
                 onClose()
                 return true
             }
