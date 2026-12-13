@@ -20,7 +20,7 @@
     ]
   },
   "mixins": [
-    "clientcore.mixins.json"
+    "clientcore.mixins.json"${phone_mixins}
   ],
   "custom": {
     "badoptimizations:cache_hooks": {

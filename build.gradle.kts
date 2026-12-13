@@ -208,6 +208,7 @@ tasks.processResources {
     inputs.property("fabric_loader", fabricLoaderVersion)
     inputs.property("pack_format", packFormat)
     inputs.property("java_version", javaVersion)
+    inputs.property("with_phone", withPhone)
 
     // The mod metadata and the pack format are the only resources that differ
     // per version, so they are templated rather than duplicated per tree.
@@ -221,7 +222,8 @@ tasks.processResources {
             "fabric_loader" to fabricLoaderVersion,
             "pack_format" to packFormat,
             "pack_format_range" to packFormatRange,
-            "java_version" to javaVersion
+            "java_version" to javaVersion,
+            "phone_mixins" to if (withPhone) ", \"globalphone.mixins.json\"" else ""
         )
     }
 }

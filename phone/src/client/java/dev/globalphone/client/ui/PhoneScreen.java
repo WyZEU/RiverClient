@@ -5,6 +5,7 @@ import dev.globalphone.client.GlobalPhoneClient;
 import dev.globalphone.client.Textures;
 import dev.globalphone.client.Theme;
 import dev.globalphone.core.Phone;
+import dev.globalphone.core.call.CallManager;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -75,7 +76,7 @@ public final class PhoneScreen extends Screen {
          this.g.interactive = this.closingAt == 0L;
 
          try {
-            shell(this.g, () -> this.os.render(this.g));
+            shell(this.g, () -> this.os.render(this.g), true);
             boolean darkContent = this.os.showingCall() || this.os.top().darkStatusBar();
             float hx = 61.0F;
             float hy = 403.0F;
@@ -98,15 +99,35 @@ public final class PhoneScreen extends Screen {
       g.interactive = false;
 
       try {
-         shell(g, () -> os.renderDocked(g));
+         shell(g, () -> os.renderDocked(g), true);
          g.round(61.0F, 403.0F, 68.0F, 2.8F, 1.4F, -419430401);
       } finally {
          g.end();
       }
    }
 
-   private static void shell(Gfx g, Runnable content) {
-      drawBody(g);
+   /** The phone alone, for the picture shown on the phone held in hand. */
+   public static void renderHeld(GuiGraphics ctx, Phone phone, Gfx g, float originX, float originY, float scale) {
+      PhoneOS os = PhoneOS.get(phone);
+      g.begin(ctx, originX + 7.0F * scale, originY + 7.0F * scale, scale, -1.0, -1.0, os.theme());
+      g.interactive = false;
+
+      try {
+         shell(g, () -> {
+            if (phone.calls.phase() == CallManager.Phase.IDLE) {
+               os.render(g);
+            } else {
+               os.renderDocked(g);
+            }
+         }, false);
+         g.round(61.0F, 403.0F, 68.0F, 2.8F, 1.4F, -419430401);
+      } finally {
+         g.end();
+      }
+   }
+
+   private static void shell(Gfx g, Runnable content, boolean shadow) {
+      drawBody(g, shadow);
       g.pushClip(0.0F, 0.0F, 190.0F, 410.0F);
       g.roundClip(190.0F, 410.0F, 29.0F);
       content.run();
@@ -115,12 +136,15 @@ public final class PhoneScreen extends Screen {
       g.screenRim(190.0F, 410.0F, 29.0F);
    }
 
-   private static void drawBody(Gfx g) {
+   private static void drawBody(Gfx g, boolean shadow) {
       float b = 7.0F;
       float w = 190.0F + 2.0F * b;
       float h = 410.0F + 2.0F * b;
       float r = 36.0F;
-      g.shadow(-b + 4.0F, -b + 8.0F, w - 8.0F, h - 8.0F, 14.0F, 1426063360);
+      if (shadow) {
+         g.shadow(-b + 4.0F, -b + 8.0F, w - 8.0F, h - 8.0F, 14.0F, 1426063360);
+      }
+
       int metal = -11907758;
       g.round(-b - 1.6F, 70.0F, 4.0F, 18.0F, 1.5F, metal);
       g.round(-b - 1.6F, 100.0F, 4.0F, 30.0F, 1.5F, metal);

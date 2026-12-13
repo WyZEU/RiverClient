@@ -195,7 +195,8 @@ final class SettingsView extends Form {
          this.slider("Phone Size", (c.uiScale - 0.7F) / 0.6F, v -> this.set(cc -> cc.uiScale = (float)(0.7 + v * 0.6)), Math.round(c.uiScale * 100.0F) + "%");
          this.toggle("Animations", c.animations, v -> this.set(cc -> cc.animations = v));
          this.toggle("Phone During Calls", c.showCallPip, v -> this.set(cc -> cc.showCallPip = v));
-         this.footer("Keeps your phone on the right of the screen during a call, while you move and look around.");
+         this.toggle("Hold It In Your Hand", c.phoneInHand, v -> this.set(cc -> cc.phoneInHand = v));
+         this.footer("During a call your phone stays out while you move. Off, or in third person, it sits on the right of the screen.");
       }
    }
 

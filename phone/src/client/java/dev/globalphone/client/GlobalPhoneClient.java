@@ -34,6 +34,7 @@ public final class GlobalPhoneClient {
    public static KeyMapping openKey;
    public static KeyMapping answerKey;
    public static KeyMapping muteKey;
+   public static KeyMapping holdKey;
    private static HudOverlay hud;
    private static boolean inLiveCall;
    private static GameCapture capture;
@@ -46,6 +47,7 @@ public final class GlobalPhoneClient {
       openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.open", Type.KEYSYM, 71, CATEGORY));
       answerKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.answer", Type.KEYSYM, -1, CATEGORY));
       muteKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.mute", Type.KEYSYM, -1, CATEGORY));
+      holdKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.hold", Type.KEYSYM, 72, CATEGORY));
       ClientLifecycleEvents.CLIENT_STARTED.register(c -> startPhone());
       ClientLifecycleEvents.CLIENT_STOPPING.register(c -> phone.stop());
       ClientTickEvents.END_CLIENT_TICK.register(GlobalPhoneClient::tick);
@@ -105,6 +107,13 @@ public final class GlobalPhoneClient {
    }
 
    private static void tick(Minecraft mc) {
+      CaptureShield.tick();
+      while (holdKey.consumeClick()) {
+         if (mc.screen == null && phone.config.betaNoticeAccepted) {
+            PhoneHand.toggle();
+         }
+      }
+
       while (openKey.consumeClick()) {
          if (mc.screen == null) {
             openPhone();

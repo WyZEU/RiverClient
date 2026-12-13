@@ -71,7 +71,7 @@ public final class HudOverlay implements Notifier {
          CallManager.Phase phase = this.phone.calls.phase();
          boolean docked = this.phone.config.showCallPip && !PhoneScreen.isOpen()
             && phase != CallManager.Phase.IDLE && phase != CallManager.Phase.INCOMING;
-         if (docked) {
+         if (docked && !PhoneHand.showing()) {
             PhoneScreen.renderDocked(ctx, this.phone, this.dock);
          }
 

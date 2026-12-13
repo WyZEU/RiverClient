@@ -50,6 +50,11 @@ final class CallView extends View {
          }
       } else {
          g.rect(0.0F, 0.0F, w, h, -16777216);
+         // Only a camera shows a face; a shared game view can be captured like any other.
+         if (!"minecraft".equals(c.remoteSource())) {
+            dev.globalphone.client.CaptureShield.faceShown();
+         }
+
          this.remote.drawCover(g, 0.0F, 0.0F, w, h, false);
          g.gradient(0.0F, 0.0F, w, 90.0F, -1728053248, 0);
          g.gradient(0.0F, h - 140.0F, w, 140.0F, 0, -1291845632);

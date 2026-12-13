@@ -19,6 +19,7 @@ public final class PhoneConfig {
    public float uiScale = 1.0F;
    public boolean animations = true;
    public boolean showCallPip = true;
+   public boolean phoneInHand = true;
    public boolean notifications = true;
    public boolean doNotDisturb = false;
    public boolean notificationPreviews = true;
