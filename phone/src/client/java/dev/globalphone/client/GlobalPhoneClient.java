@@ -35,6 +35,7 @@ public final class GlobalPhoneClient {
    public static KeyMapping answerKey;
    public static KeyMapping muteKey;
    private static HudOverlay hud;
+   private static boolean inLiveCall;
    private static GameCapture capture;
 
    public static void init() {
@@ -130,5 +131,14 @@ public final class GlobalPhoneClient {
 
       ((PhoneLink) phone.backend).tick();
       phone.calls.tick();
+
+      // Once a call starts, the phone moves to the side so you can walk and look around.
+      CallManager.Phase phase = phone.calls.phase();
+      boolean live = phase != CallManager.Phase.IDLE && phase != CallManager.Phase.INCOMING && phase != CallManager.Phase.ENDED;
+      if (live && !inLiveCall && phone.config.showCallPip && mc.screen instanceof PhoneScreen screen) {
+         screen.onClose();
+      }
+
+      inLiveCall = live;
    }
 }

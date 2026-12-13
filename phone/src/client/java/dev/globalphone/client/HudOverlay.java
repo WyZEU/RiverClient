@@ -7,7 +7,6 @@ import dev.globalphone.core.Phone;
 import dev.globalphone.core.TimeFmt;
 import dev.globalphone.core.audio.Sounds;
 import dev.globalphone.core.call.CallManager;
-import dev.globalphone.core.rtc.RtcSession;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import net.fabricmc.api.EnvType;
@@ -25,8 +24,8 @@ public final class HudOverlay implements Notifier {
    private HudOverlay.Note current;
    private long shownAt;
    private final Gfx g = new Gfx();
+   private final Gfx dock = new Gfx();
    private String lastError;
-   private final VideoTexture pip = new VideoTexture("pip");
 
    public HudOverlay(Phone phone) {
       this.phone = phone;
@@ -69,6 +68,13 @@ public final class HudOverlay implements Notifier {
       Minecraft mc = Minecraft.getInstance();
       if (!mc.options.hideGui) {
          Theme t = this.phone.config.darkMode ? Theme.DARK : Theme.LIGHT;
+         CallManager.Phase phase = this.phone.calls.phase();
+         boolean docked = this.phone.config.showCallPip && !PhoneScreen.isOpen()
+            && phase != CallManager.Phase.IDLE && phase != CallManager.Phase.INCOMING;
+         if (docked) {
+            PhoneScreen.renderDocked(ctx, this.phone, this.dock);
+         }
+
          this.g.begin(ctx, 0.0F, 0.0F, 1.0F, -1.0, -1.0, t);
 
          try {
@@ -78,7 +84,7 @@ public final class HudOverlay implements Notifier {
             boolean phoneOpen = PhoneScreen.isOpen();
             if (calls.phase() == CallManager.Phase.INCOMING && !phoneOpen) {
                y = this.incomingBanner(sw, y) + 6.0F;
-            } else if (calls.inCall() && !phoneOpen) {
+            } else if (calls.inCall() && !phoneOpen && !docked) {
                y = this.callPill(sw, y) + 6.0F;
             }
 
@@ -189,27 +195,7 @@ public final class HudOverlay implements Notifier {
             this.g.glyph(Textures.Glyph.MIC_OFF, x + w - 16.0F, y + 4.0F, 10.0F, -47814);
          }
 
-         float bottom = y + h;
-         if (c.video() && this.phone.config.showCallPip && c.live()) {
-            RtcSession s = c.session();
-            float pw = 112.0F;
-            float ph = 63.0F;
-            float px = sw - pw - 6.0F;
-            float py = bottom + 4.0F;
-            this.g.round(px - 1.5F, py - 1.5F, pw + 3.0F, ph + 3.0F, 4.0F, -435023340);
-            this.g.rect(px, py, pw, ph, -16119284);
-            boolean has = s != null && c.remoteCamOn() && this.pip.update(s.remoteFrames) && s.remoteFrames.live(2500L);
-            if (has) {
-               this.pip.drawCover(this.g, px, py, pw, ph, false);
-            } else {
-               this.g.avatar(p.uuid, px + pw / 2.0F - 14.0F, py + 10.0F, 28.0F, 0);
-               this.g.textCentered("Camera off", px + pw / 2.0F, py + 44.0F, -6645088, 0.65F);
-            }
-
-            bottom = py + ph;
-         }
-
-         return bottom;
+         return y + h;
       }
    }
 

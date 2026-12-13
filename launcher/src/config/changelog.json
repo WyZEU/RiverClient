@@ -4,6 +4,7 @@
   "summary": "Global Phone, for testers.",
   "items": [
     "Added: Global Phone on Minecraft 1.21.11. Press G in a world to text your River friends and call them with voice or video.",
+    "During a call the phone stays on the side of your screen, so you can keep moving. Press G for its buttons.",
     "Calls connect your game straight to your friend's, so they can see your IP address.",
     "Calls work between testers who both have this version."
   ]

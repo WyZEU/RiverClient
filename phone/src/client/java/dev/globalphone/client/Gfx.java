@@ -34,6 +34,67 @@ public final class Gfx {
    public float ox;
    public float oy;
    public boolean interactive = true;
+   private float roundW;
+   private float roundH;
+   private float roundR;
+
+   /** Cuts fills and pictures to a rounded screen of this size until {@link #endRoundClip}. */
+   public void roundClip(float w, float h, float r) {
+      this.roundW = w;
+      this.roundH = h;
+      this.roundR = r;
+   }
+
+   public void endRoundClip() {
+      this.roundR = 0.0F;
+   }
+
+   private interface Part {
+      void draw(float x, float y, float w, float h);
+   }
+
+   /** Splits a quad into the parts that are inside the rounded screen: one row per unit in the corners. */
+   private void clipped(float x, float y, float w, float h, Part part) {
+      if (this.roundR <= 0.0F) {
+         part.draw(x, y, w, h);
+         return;
+      }
+      float left = Math.max(x + this.ox, 0.0F);
+      float right = Math.min(x + this.ox + w, this.roundW);
+      float top = Math.max(y + this.oy, 0.0F);
+      float bottom = Math.min(y + this.oy + h, this.roundH);
+      if (right <= left || bottom <= top) {
+         return;
+      }
+      float r = this.roundR;
+      if (!((left < r || right > this.roundW - r) && (top < r || bottom > this.roundH - r))) {
+         part.draw(left - this.ox, top - this.oy, right - left, bottom - top);
+         return;
+      }
+      float next;
+      for (float row = top; row < bottom; row = next) {
+         boolean straight = row >= r && row < this.roundH - r;
+         next = Math.min(bottom, straight ? this.roundH - r : (float)Math.floor(row) + 1.0F);
+         float mid = (row + next) / 2.0F;
+         float dy = mid < r ? r - mid : Math.max(0.0F, mid - (this.roundH - r));
+         float inset = r - (float)Math.sqrt(Math.max(0.0F, r * r - dy * dy));
+         float l = Math.max(left, inset);
+         float rr = Math.min(right, this.roundW - inset);
+         if (rr > l) {
+            part.draw(l - this.ox, row - this.oy, rr - l, next - row);
+         }
+      }
+   }
+
+   /** The smooth edge around the screen's corners, inside the phone's black border. */
+   public void screenRim(float w, float h, float r) {
+      Identifier c = Textures.rim();
+      float o = r + 2.5F;
+      this.tex(c, r - o, r - o, o, o, 0.0F, 0.0F, 64, 64, 128, 128, -16448250);
+      this.tex(c, w - r, r - o, o, o, 64.0F, 0.0F, 64, 64, 128, 128, -16448250);
+      this.tex(c, r - o, h - r, o, o, 0.0F, 64.0F, 64, 64, 128, 128, -16448250);
+      this.tex(c, w - r, h - r, o, o, 64.0F, 64.0F, 64, 64, 128, 128, -16448250);
+   }
 
    public void begin(GuiGraphics ctx, float originX, float originY, float scale, double guiMouseX, double guiMouseY, Theme theme) {
       this.font = Minecraft.getInstance().font;
@@ -49,6 +110,7 @@ public final class Gfx {
       this.clips.clear();
       this.offsets.clear();
       this.ox = this.oy = 0.0F;
+      this.roundR = 0.0F;
       this.interactive = true;
       ctx.pose().pushMatrix();
       ctx.pose().translate(originX, originY);
@@ -96,32 +158,50 @@ public final class Gfx {
 
    public void rect(float x, float y, float w, float h, int color) {
       if (!(w <= 0.0F) && !(h <= 0.0F) && color >>> 24 != 0) {
-         Matrix3x2fStack ms = this.ctx.pose();
-         ms.pushMatrix();
-         ms.translate(x, y);
-         ms.scale(w, h);
-         this.ctx.fill(0, 0, 1, 1, color);
-         ms.popMatrix();
+         this.clipped(x, y, w, h, (px, py, pw, ph) -> {
+            Matrix3x2fStack ms = this.ctx.pose();
+            ms.pushMatrix();
+            ms.translate(px, py);
+            ms.scale(pw, ph);
+            this.ctx.fill(0, 0, 1, 1, color);
+            ms.popMatrix();
+         });
       }
    }
 
    public void gradient(float x, float y, float w, float h, int top, int bottom) {
-      Matrix3x2fStack ms = this.ctx.pose();
-      ms.pushMatrix();
-      ms.translate(x, y);
-      ms.scale(w / 100.0F, h / 100.0F);
-      this.ctx.fillGradient(0, 0, 100, 100, top, bottom);
-      ms.popMatrix();
+      this.clipped(x, y, w, h, (px, py, pw, ph) -> {
+         Matrix3x2fStack ms = this.ctx.pose();
+         ms.pushMatrix();
+         ms.translate(px, py);
+         ms.scale(pw / 100.0F, ph / 100.0F);
+         this.ctx.fillGradient(0, 0, 100, 100, mix(top, bottom, (py - y) / h), mix(top, bottom, (py + ph - y) / h));
+         ms.popMatrix();
+      });
+   }
+
+   private static int mix(int a, int b, float k) {
+      int out = 0;
+      for (int shift = 0; shift < 32; shift += 8) {
+         int from = a >>> shift & 0xFF;
+         out |= Math.round(from + ((b >>> shift & 0xFF) - from) * Math.max(0.0F, Math.min(1.0F, k))) << shift;
+      }
+      return out;
    }
 
    public void tex(Identifier id, float x, float y, float w, float h, float u, float v, int rw, int rh, int tw, int th, int color) {
       if (!(w <= 0.0F) && !(h <= 0.0F)) {
-         Matrix3x2fStack ms = this.ctx.pose();
-         ms.pushMatrix();
-         ms.translate(x, y);
-         ms.scale(w / rw, h / rh);
-         this.ctx.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, u, v, rw, rh, rw, rh, tw, th, color);
-         ms.popMatrix();
+         this.clipped(x, y, w, h, (px, py, pw, ph) -> {
+            // Texture sizes are multiplied up so a part can start between two texture pixels.
+            final int fine = 256;
+            Matrix3x2fStack ms = this.ctx.pose();
+            ms.pushMatrix();
+            ms.translate(px, py);
+            ms.scale(pw, ph);
+            this.ctx.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, (u + (px - x) / w * rw) * fine, (v + (py - y) / h * rh) * fine, 1, 1,
+               Math.round(pw / w * rw * fine), Math.round(ph / h * rh * fine), tw * fine, th * fine, color);
+            ms.popMatrix();
+         });
       }
    }
 

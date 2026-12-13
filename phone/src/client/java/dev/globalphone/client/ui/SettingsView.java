@@ -194,8 +194,8 @@ final class SettingsView extends Form {
          this.header("Display");
          this.slider("Phone Size", (c.uiScale - 0.7F) / 0.6F, v -> this.set(cc -> cc.uiScale = (float)(0.7 + v * 0.6)), Math.round(c.uiScale * 100.0F) + "%");
          this.toggle("Animations", c.animations, v -> this.set(cc -> cc.animations = v));
-         this.toggle("Picture in Picture", c.showCallPip, v -> this.set(cc -> cc.showCallPip = v));
-         this.footer("Picture in Picture shows the other player's video in a corner of your screen while the phone is closed during a video call.");
+         this.toggle("Phone During Calls", c.showCallPip, v -> this.set(cc -> cc.showCallPip = v));
+         this.footer("Keeps your phone on the right of the screen during a call, while you move and look around.");
       }
    }
 

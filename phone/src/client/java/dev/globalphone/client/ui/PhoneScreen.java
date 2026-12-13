@@ -75,11 +75,7 @@ public final class PhoneScreen extends Screen {
          this.g.interactive = this.closingAt == 0L;
 
          try {
-            this.drawBody(this.g);
-            this.g.pushClip(0.0F, 0.0F, 190.0F, 410.0F);
-            this.os.render(this.g);
-            this.g.popClip();
-            this.g.roundMask(0.0F, 0.0F, 190.0F, 410.0F, 29.0F, -16448250);
+            shell(this.g, () -> this.os.render(this.g));
             boolean darkContent = this.os.showingCall() || this.os.top().darkStatusBar();
             float hx = 61.0F;
             float hy = 403.0F;
@@ -92,7 +88,34 @@ public final class PhoneScreen extends Screen {
       }
    }
 
-   private void drawBody(Gfx g) {
+   /** During a call the phone stays on the right of the screen while you play. It takes no input. */
+   public static void renderDocked(GuiGraphics ctx, Phone phone, Gfx g) {
+      PhoneOS os = PhoneOS.get(phone);
+      float scale = ctx.guiHeight() * 0.58F / 424.0F * phone.config.uiScale;
+      float x = ctx.guiWidth() - 204.0F * scale;
+      float y = ctx.guiHeight() - 428.0F * scale;
+      g.begin(ctx, x + 7.0F * scale, y + 7.0F * scale, scale, -1.0, -1.0, os.theme());
+      g.interactive = false;
+
+      try {
+         shell(g, () -> os.renderDocked(g));
+         g.round(61.0F, 403.0F, 68.0F, 2.8F, 1.4F, -419430401);
+      } finally {
+         g.end();
+      }
+   }
+
+   private static void shell(Gfx g, Runnable content) {
+      drawBody(g);
+      g.pushClip(0.0F, 0.0F, 190.0F, 410.0F);
+      g.roundClip(190.0F, 410.0F, 29.0F);
+      content.run();
+      g.endRoundClip();
+      g.popClip();
+      g.screenRim(190.0F, 410.0F, 29.0F);
+   }
+
+   private static void drawBody(Gfx g) {
       float b = 7.0F;
       float w = 190.0F + 2.0F * b;
       float h = 410.0F + 2.0F * b;
@@ -107,7 +130,7 @@ public final class PhoneScreen extends Screen {
       g.round(-b + 0.8F, -b + 0.8F, w - 1.6F, h - 1.6F, r - 0.8F, -12828859);
       g.round(-b + 2.0F, -b + 2.0F, w - 4.0F, h - 4.0F, r - 2.0F, -15921648);
       g.round(-b + 3.5F, -b + 3.5F, w - 7.0F, h - 7.0F, r - 3.5F, -16448250);
-      g.rect(0.0F, 0.0F, 190.0F, 410.0F, this.os.theme().bg);
+      g.round(0.0F, 0.0F, 190.0F, 410.0F, 29.0F, g.t.bg);
    }
 
    private void drawCloseButton(Gfx g) {

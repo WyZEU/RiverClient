@@ -58,6 +58,16 @@ public final class Textures {
       }, true);
    }
 
+   public static Identifier rim() {
+      return get("rim", 128, 128, gr -> {
+         double inner = 128.0 * 28.5 / 31.5;
+         Area a = new Area(new Double(0.0, 0.0, 128.0, 128.0));
+         a.subtract(new Area(new Double((128.0 - inner) / 2.0, (128.0 - inner) / 2.0, inner, inner)));
+         gr.setColor(Color.WHITE);
+         gr.fill(a);
+      }, true);
+   }
+
    public static Identifier shadow() {
       return get(
          "shadow",

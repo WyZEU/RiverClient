@@ -66,11 +66,7 @@ public final class VideoTexture {
          }
 
          if (mirror) {
-            g.m().pushMatrix();
-            g.m().translate(x + rw, y);
-            g.m().scale(-1.0F, 1.0F);
-            g.tex(this.id, 0.0F, 0.0F, rw, rh, u, v, cw, ch, this.w, this.h, -1);
-            g.m().popMatrix();
+            g.tex(this.id, x, y, rw, rh, u + cw, v, -cw, ch, this.w, this.h, -1);
          } else {
             g.tex(this.id, x, y, rw, rh, u, v, cw, ch, this.w, this.h, -1);
          }

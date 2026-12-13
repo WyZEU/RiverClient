@@ -19,6 +19,7 @@ import net.minecraft.util.FormattedCharSequence;
 final class CallView extends View {
    private final VideoTexture remote = new VideoTexture("call_remote");
    private final VideoTexture local = new VideoTexture("call_local");
+   boolean docked;
 
    CallView(PhoneOS os) {
       super(os);
@@ -141,14 +142,30 @@ final class CallView extends View {
          case CONNECTING:
          case ACTIVE:
          case RECONNECTING:
-            this.activeControls(g, c, w, h);
+            if (this.docked) {
+               this.dockedHint(g, c, w, h);
+            } else {
+               this.activeControls(g, c, w, h);
+            }
             break;
          case ENDED:
-            this.endedCard(g, c, p, w, h);
+            if (!this.docked) {
+               this.endedCard(g, c, p, w, h);
+            }
       }
 
-      if (phase != CallManager.Phase.INCOMING && phase != CallManager.Phase.ENDED) {
+      if (!this.docked && phase != CallManager.Phase.INCOMING && phase != CallManager.Phase.ENDED) {
          W.iconButton(g, Textures.Glyph.DOWN, 10.0F, 24.0F + (videoUp ? 34 : 6), 12.0F, -1, this.os::home);
+      }
+   }
+
+   private void dockedHint(Gfx g, CallManager c, float w, float h) {
+      float py = h - 50.0F;
+      g.round(16.0F, py, w - 32.0F, 26.0F, 13.0F, 1713512994);
+      String key = GlobalPhoneClient.openKey.getTranslatedKeyMessage().getString();
+      g.textCentered("Press " + key + " for buttons", w / 2.0F, py + 9.0F, -1, 0.95F);
+      if (!c.micOn()) {
+         g.textCentered("Muted", w / 2.0F, py - 14.0F, -47814, 0.95F);
       }
    }
 

@@ -205,6 +205,24 @@ public final class PhoneOS {
       this.sheet = s;
    }
 
+   /** The call screen alone, for the phone kept on screen while you play. */
+   public void renderDocked(Gfx g) {
+      if (this.callView == null) {
+         this.callView = new CallView(this);
+      }
+
+      this.callMinimized = false;
+      this.callView.docked = true;
+
+      try {
+         this.callView.render(g, 190.0F, 410.0F);
+      } finally {
+         this.callView.docked = false;
+      }
+
+      this.statusBar(g, 190.0F);
+   }
+
    public void render(Gfx g) {
       CallManager.Phase p = this.phone.calls.phase();
       String id = this.phone.calls.callId();
