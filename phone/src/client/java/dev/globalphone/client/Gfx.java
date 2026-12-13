@@ -229,6 +229,41 @@ public final class Gfx {
       }
    }
 
+   /** A rounded box with its own radius for each corner, so stacked bubbles can join up. */
+   public void round4(float x, float y, float w, float h, float tl, float tr, float br, float bl, int color) {
+      if (color >>> 24 == 0 || w <= 0.0F || h <= 0.0F) {
+         return;
+      }
+
+      float most = Math.min(w, h) / 2.0F;
+      tl = Math.min(tl, most);
+      tr = Math.min(tr, most);
+      br = Math.min(br, most);
+      bl = Math.min(bl, most);
+      this.corners(Textures.circle(), x, y, w, h, tl, tr, br, bl, color);
+      float top = Math.max(tl, tr);
+      float bottom = Math.max(bl, br);
+      this.rect(x + tl, y, w - tl - tr, top, color);
+      this.rect(x, y + tl, tl, top - tl, color);
+      this.rect(x + w - tr, y + tr, tr, top - tr, color);
+      this.rect(x, y + top, w, h - top - bottom, color);
+      this.rect(x + bl, y + h - bottom, w - bl - br, bottom, color);
+      this.rect(x, y + h - bottom, bl, bottom - bl, color);
+      this.rect(x + w - br, y + h - bottom, br, bottom - br, color);
+   }
+
+   /** Paints over everything outside those corners, to round off a picture. */
+   public void roundMask4(float x, float y, float w, float h, float tl, float tr, float br, float bl, int color) {
+      this.corners(Textures.circleMask(), x, y, w, h, tl, tr, br, bl, color);
+   }
+
+   private void corners(Identifier c, float x, float y, float w, float h, float tl, float tr, float br, float bl, int color) {
+      this.tex(c, x, y, tl, tl, 0.0F, 0.0F, 64, 64, 128, 128, color);
+      this.tex(c, x + w - tr, y, tr, tr, 64.0F, 0.0F, 64, 64, 128, 128, color);
+      this.tex(c, x + w - br, y + h - br, br, br, 64.0F, 64.0F, 64, 64, 128, 128, color);
+      this.tex(c, x, y + h - bl, bl, bl, 0.0F, 64.0F, 64, 64, 128, 128, color);
+   }
+
    public void roundMask(float x, float y, float w, float h, float r, int color) {
       Identifier c = Textures.circleMask();
       this.tex(c, x, y, r, r, 0.0F, 0.0F, 64, 64, 128, 128, color);

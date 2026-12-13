@@ -9,6 +9,9 @@ import dev.globalphone.core.Json;
 import dev.globalphone.core.Model;
 import dev.globalphone.core.TimeFmt;
 import dev.globalphone.core.audio.VoiceNote;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.EnvType;
@@ -73,8 +76,20 @@ final class ConversationView extends View {
    };
    private List<ConversationView.Item> laid;
    private long laidSum;
+   /* Message bubbles, in phone units. */
+   private static final float LINE = 9.2F;
+   private static final float PAD_X = 9.0F;
+   private static final float PAD_Y = 6.0F;
+   private static final float ROUND = 10.0F;
+   /** The corner where two bubbles of one person meet. */
+   private static final float JOIN = 3.0F;
+   private static final float STAMP = 0.52F;
+   private static final float QUOTE_H = 21.0F;
+   private static final long GROUP_MS = 120_000L;
+   /** A quiet stretch this long gets the time written above what follows. */
+   private static final long PAUSE_MS = 20 * 60_000L;
    private final String partner;
-   private final TextInput input = new TextInput("iMessage");
+   private final TextInput input = new TextInput("Message");
    private Model.ChatMessage replyTo;
    private boolean emojiOpen;
    private boolean stickBottom = true;
@@ -467,16 +482,19 @@ final class ConversationView extends View {
          W.iconButton(g, Textures.Glyph.SMILE, 28.0F, by, 14.0F, this.emojiOpen ? -16087809 : t.text2, () -> this.emojiOpen = !this.emojiOpen);
          float fx = 46.0F;
          float fw = w - fx - 12.0F;
-         g.round(fx, composerY, fw, composerH, Math.min(12.0F, composerH / 2.0F), t.dark ? -14935010 : -1);
+         g.round(fx, composerY, fw, composerH, Math.min(12.0F, composerH / 2.0F), t.field);
          this.input.render(g, fx + 8.0F, composerY + 7.0F, fw - 30.0F, 0.8F, t.text, t.text3, 5);
          g.hit(fx, composerY, fw, composerH, () -> this.input.focused = true);
          boolean canSend = !this.input.get().isBlank();
          float sx = fx + fw - 21.0F;
          float sy = composerY + composerH - 21.0F;
+         boolean talk = !canSend && this.editing == null;
          g.circle(sx + 9.0F, sy + 9.0F, 9.0F, canSend ? -16087809 : Theme.alpha(t.text3, 0.5F));
-         g.glyph(this.editing != null ? Textures.Glyph.CHECK : Textures.Glyph.SEND, sx + 3.5F, sy + 3.5F, 11.0F, -1);
+         g.glyph(this.editing != null ? Textures.Glyph.CHECK : talk ? Textures.Glyph.MIC : Textures.Glyph.SEND, sx + 3.5F, sy + 3.5F, 11.0F, -1);
          if (canSend) {
             g.hit(sx, sy, 18.0F, 18.0F, this::send);
+         } else if (talk) {
+            g.hit(sx, sy, 18.0F, 18.0F, this::record);
          }
 
          if (this.input.get().length() > 450) {
@@ -589,7 +607,8 @@ final class ConversationView extends View {
 
    /** The layout from last frame, unless something in the chat has changed since. */
    private List<ConversationView.Item> laidOut(Gfx g, Model.Conversation c, float w) {
-      long sum = Float.floatToIntBits(w);
+      long sum = Float.floatToIntBits(w) + 31L * (System.currentTimeMillis() / 3_600_000L)
+         + 7L * this.phone.profile(this.partner).username.hashCode();
       for (Model.ChatMessage m : c.messages) {
          sum = sum * 31 + System.identityHashCode(m);
          sum = sum * 31 + System.identityHashCode(m.body) + 7L * System.identityHashCode(m.replyTo) + 13L * System.identityHashCode(m.attach);
@@ -606,106 +625,163 @@ final class ConversationView extends View {
 
    private List<ConversationView.Item> layout(Gfx g, Model.Conversation c, float w) {
       List<ConversationView.Item> out = new ArrayList<>();
-      float maxW = w * 0.72F;
-      String prevDay = null;
       List<Model.ChatMessage> msgs = c.messages;
+      int count = msgs.size();
+      float maxW = w * 0.74F;
+      float textW = maxW - 2.0F * PAD_X;
       Model.ChatMessage lastMine = null;
+      String[] pauses = new String[count];
+      boolean[] joins = new boolean[count];
+      LocalDate today = LocalDate.now();
+      LocalDate previous = null;
 
-      for (Model.ChatMessage m : msgs) {
+      for (int i = 0; i < count; i++) {
+         Model.ChatMessage m = msgs.get(i);
          if (this.mine(m)) {
             lastMine = m;
          }
-      }
 
-      for (int i = 0; i < msgs.size(); i++) {
-         Model.ChatMessage mx = msgs.get(i);
-         String day = TimeFmt.longDate(mx.createdAt);
-         String dayLabel = day.equals(prevDay) ? null : day;
-         prevDay = day;
-         String kind = mx.deleted || mx.attach == null ? "" : Json.str(mx.attach, "kind", "");
-         List<FormattedCharSequence> lines = kind.isEmpty() ? g.wrap(mx.deleted ? "Message deleted" : mx.body, maxW - 16.0F, 0.8F) : List.of();
-         float bw = 24.0F;
-         float bh = lines.size() * 8.700001F + 10.0F;
-
-         for (FormattedCharSequence l : lines) {
-            bw = Math.max(bw, g.width(l, 0.8F) + 16.0F);
+         LocalDate day = Instant.ofEpochMilli(m.createdAt).atZone(ZoneId.systemDefault()).toLocalDate();
+         if (!day.equals(previous) || m.createdAt - msgs.get(i - 1).createdAt >= PAUSE_MS) {
+            String name = day.equals(today) ? "Today" : day.equals(today.minusDays(1L)) ? "Yesterday" : TimeFmt.longDate(m.createdAt);
+            pauses[i] = name + "  " + TimeFmt.clock(m.createdAt);
          }
 
+         previous = day;
+      }
+
+      for (int i = 0; i + 1 < count; i++) {
+         Model.ChatMessage m = msgs.get(i);
+         Model.ChatMessage next = msgs.get(i + 1);
+         joins[i] = pauses[i + 1] == null && this.mine(m) == this.mine(next) && next.createdAt - m.createdAt < GROUP_MS;
+      }
+
+      for (int i = 0; i < count; i++) {
+         Model.ChatMessage m = msgs.get(i);
+         boolean above = i > 0 && joins[i - 1];
+         boolean below = joins[i];
+         String kind = m.deleted || m.attach == null ? "" : Json.str(m.attach, "kind", "");
+         // Something a newer version sends: the text says what it is.
+         if (!kind.equals("photo") && !kind.equals("voice") && !kind.equals("loc")) {
+            kind = "";
+         }
+
+         String time = below ? "" : TimeFmt.clock(m.createdAt);
+         String stamp = m.editedAt > 0L ? ("edited " + time).trim() : time;
+         float stampW = stamp.isEmpty() ? 0.0F : g.width(stamp, STAMP);
+         String who = null;
+         String quote = null;
+         if (m.replyTo != null && !m.deleted) {
+            Model.ChatMessage about = c.findRid(m.replyTo);
+            who = about == null ? "Reply" : this.mine(about) ? "You" : this.phone.profile(this.partner).username;
+            quote = about == null ? "Original message" : oneLine(about.deleted ? "Message deleted" : about.body);
+         }
+
+         String body = m.deleted ? "Message deleted" : m.body;
+         boolean big = kind.isEmpty() && !m.deleted && who == null && onlyEmoji(body);
+         boolean stampRow = false;
+         List<FormattedCharSequence> lines = List.of();
+         float bw;
+         float bh;
          switch (kind) {
             case "photo" -> {
-               float pw = Math.max(1L, Json.num(mx.attach, "w", 16L));
-               float ph = Math.max(1L, Json.num(mx.attach, "h", 9L));
+               float pw = Math.max(1L, Json.num(m.attach, "w", 16L));
+               float ph = Math.max(1L, Json.num(m.attach, "h", 9L));
                bw = maxW;
                bh = Math.max(50.0F, Math.min(maxW, maxW * ph / pw));
             }
             case "voice" -> {
-               bw = 120.0F;
-               bh = 24.0F;
+               bw = 132.0F;
+               bh = 28.0F;
             }
             case "loc" -> {
                bw = maxW;
-               bh = 52.0F;
-            }
-            case "" -> {
+               bh = 76.0F;
             }
             default -> {
-               // Something a newer version sends: the text says what it is.
-               kind = "";
-               lines = g.wrap(mx.body, maxW - 16.0F, 0.8F);
-               bw = maxW;
-               bh = lines.size() * 8.700001F + 10.0F;
+               if (big) {
+                  bw = Math.max(g.width(body, 1.8F), stampW) + 4.0F;
+                  bh = stamp.isEmpty() ? 18.0F : 25.0F;
+               } else {
+                  lines = g.wrap(body, textW, 0.8F);
+                  float inner = 0.0F;
+                  for (FormattedCharSequence line : lines) {
+                     inner = Math.max(inner, g.width(line, 0.8F));
+                  }
+
+                  if (!stamp.isEmpty()) {
+                     float last = lines.isEmpty() ? 0.0F : g.width(lines.get(lines.size() - 1), 0.8F);
+                     // Beside the last line if it fits there, else on a line of its own.
+                     stampRow = last + 5.0F + stampW > textW;
+                     inner = Math.max(inner, stampRow ? stampW : last + 5.0F + stampW);
+                  }
+
+                  if (who != null) {
+                     inner = Math.max(inner, Math.min(textW, Math.max(g.width(who, 0.58F), g.width(quote, 0.6F)) + 6.0F));
+                  }
+
+                  bw = Math.max(20.0F, inner + 2.0F * PAD_X);
+                  bh = lines.size() * LINE - 2.8F + 2.0F * PAD_Y + (stampRow ? 6.0F : 0.0F) + (who != null ? QUOTE_H : 0.0F);
+               }
             }
          }
 
-         Model.ChatMessage next = i + 1 < msgs.size() ? msgs.get(i + 1) : null;
-         boolean tail = next == null || this.mine(next) != this.mine(mx) || next.createdAt - mx.createdAt > 120000L;
-         boolean status = mx == lastMine || mx.failed;
-         float h = bh + (tail ? 6 : 2);
-         if (dayLabel != null) {
-            h += 20.0F;
-         }
-
-         if (mx.replyTo != null && !mx.deleted) {
-            h += 22.0F;
-         }
-
-         if (mx.editedAt > 0L) {
-            h += 8.0F;
-         }
-
-         if (status) {
-            h += 11.0F;
-         }
-
-         out.add(new ConversationView.Item(mx, kind, lines, bw, bh, h, dayLabel, tail, status));
+         boolean status = m == lastMine || m.failed;
+         float h = bh + (below ? 1.5F : 5.0F) + (pauses[i] != null ? 18.0F : 0.0F) + (status ? 10.0F : 0.0F)
+            + (who != null && !kind.isEmpty() ? QUOTE_H + 2.0F : 0.0F);
+         out.add(new ConversationView.Item(m, kind, lines, bw, bh, h, pauses[i], above, below, stamp, stampRow, big, who, quote, status));
       }
 
       return out;
+   }
+
+   private static boolean onlyEmoji(String s) {
+      int found = 0;
+      int at = 0;
+
+      while (at < s.length() && found < 4) {
+         int before = at;
+         for (String emoji : EMOJI) {
+            if (s.startsWith(emoji, at)) {
+               at += emoji.length();
+               found++;
+               break;
+            }
+         }
+
+         if (at == before) {
+            return false;
+         }
+      }
+
+      return found > 0 && found < 4;
    }
 
    private void drawItem(Gfx g, ConversationView.Item it, float y, float w, Model.Profile p) {
       Theme t = g.t;
       Model.ChatMessage m = it.m;
       boolean me = this.mine(m);
-      if (it.day != null) {
-         g.textCentered(it.day + "  " + TimeFmt.clock(m.createdAt), w / 2.0F, y + 5.0F, t.text2, 0.6F);
-         y += 20.0F;
+      if (it.pause != null) {
+         g.textCentered(it.pause, w / 2.0F, y + 6.0F, t.text2, 0.58F);
+         y += 18.0F;
       }
 
-      float bx = me ? w - 10.0F - it.bw : 10.0F;
-      if (m.replyTo != null && !m.deleted) {
-         Model.ChatMessage orig = this.phone.conversation(this.partner).findRid(m.replyTo);
-         String who = orig == null ? "" : (this.mine(orig) ? "You" : p.username) + ": ";
-         String text = orig == null ? "Original message" : oneLine(orig.deleted ? "Message deleted" : orig.body);
-         float qw = Math.min(w * 0.7F, g.width(who + text, 0.62F) + 14.0F);
-         float qx = me ? w - 12.0F - qw : 12.0F;
-         g.round(qx, y, qw, 18.0F, 9.0F, Theme.alpha(t.bubbleThem, 0.55F));
-         g.text(g.ellipsize(who + text, qw - 12.0F, 0.62F), qx + 6.0F, y + 5.5F, t.text2, 0.62F);
-         g.rect(me ? w - 16.0F : 16.0F, y + 18.0F, 1.0F, 4.0F, Theme.alpha(t.text3, 0.6F));
-         y += 22.0F;
-      }
-
+      float bw = it.bw;
       float bh = it.bh;
+      float bx = me ? w - 10.0F - bw : 10.0F;
+      // A reply to a photo, voice message or location is quoted above it.
+      if (it.who != null && !it.kind.isEmpty()) {
+         float qw = Math.max(70.0F, Math.min(bw, Math.max(g.width(it.who, 0.58F), g.width(it.quote, 0.6F)) + 16.0F));
+         float qx = me ? w - 10.0F - qw : 10.0F;
+         g.round(qx, y, qw, 19.0F, 6.0F, t.bubbleThem);
+         this.drawQuote(g, it, qx, y, qw, t.accent, t.text2);
+         y += QUOTE_H + 2.0F;
+      }
+
+      float tl = !me && it.above ? JOIN : ROUND;
+      float tr = me && it.above ? JOIN : ROUND;
+      float bl = !me && it.below ? JOIN : ROUND;
+      float br = me && it.below ? JOIN : ROUND;
       int bg = me ? (m.failed ? Theme.alpha(-16087809, 0.5F) : (m.pending ? Theme.mix(-16087809, t.bg, 0.25F) : -16087809)) : t.bubbleThem;
       int fg = me ? -1 : t.bubbleThemText;
       if (m.deleted) {
@@ -713,70 +789,94 @@ final class ConversationView extends View {
          fg = t.text2;
       }
 
-      boolean hov = g.hover(bx, y, it.bw, bh);
+      int quiet = me && !m.deleted ? Theme.alpha(-1, 0.7F) : t.text2;
+      boolean hov = g.hover(bx, y, bw, bh);
       if (hov) {
          bg = Theme.mix(bg, t.dark ? -1 : -16777216, 0.08F);
       }
 
-      g.round(bx, y, it.bw, bh, Math.min(11.0F, bh / 2.0F), bg);
-      if (it.tail && !m.deleted && !it.kind.equals("photo")) {
-         float tx = me ? bx + it.bw - 5.0F : bx - 1.0F;
-         g.round(tx, y + bh - 8.0F, 6.0F, 8.0F, 3.0F, bg);
-      }
-
-      float ly = y + 5.5F;
-
-      for (FormattedCharSequence l : it.lines) {
-         g.text(l, bx + 8.0F, ly, fg, 0.8F);
-         ly += 8.700001F;
+      if (!it.big) {
+         g.round4(bx, y, bw, bh, tl, tr, br, bl, bg);
       }
 
       // The list of choices is only made when it is asked for.
       Runnable menuHere = m.rid == null || m.deleted ? null : () -> this.openMenu(g.lmx(), g.lmy(), this.choices(m, me));
       Runnable primary = m.failed ? () -> this.phone.retry(m) : null;
       Runnable secondary = m.failed ? () -> this.phone.deleteFailed(this.partner, m) : menuHere;
-      g.hit(bx, y, it.bw, bh, primary == null ? () -> {} : primary, secondary);
+      g.hit(bx, y, bw, bh, primary == null ? () -> {} : primary, secondary);
       switch (it.kind) {
-         case "photo" -> this.drawPhoto(g, m, bx, y, it.bw, bh, primary, secondary);
-         case "voice" -> this.drawVoice(g, m, bx, y, it.bw, fg, primary, secondary);
-         case "loc" -> this.drawLocation(g, m, me, bx, y, it.bw, fg, secondary);
+         case "photo" -> {
+            this.drawPhoto(g, m, bx, y, bw, bh, primary, secondary);
+            g.roundMask4(bx, y, bw, bh, tl, tr, br, bl, t.bg);
+            if (!it.stamp.isEmpty()) {
+               float sw = g.width(it.stamp, STAMP);
+               g.round(bx + bw - sw - 11.0F, y + bh - 12.0F, sw + 7.0F, 8.5F, 4.25F, -1728053248);
+               g.text(it.stamp, bx + bw - sw - 7.5F, y + bh - 10.0F, -1, STAMP);
+            }
+         }
+         case "voice" -> {
+            this.drawVoice(g, m, me, bx, y, bw, fg, primary, secondary);
+            g.textRight(it.stamp, bx + bw - PAD_X, y + 18.5F, quiet, STAMP);
+         }
+         case "loc" -> {
+            this.drawLocation(g, m, me, bx, y, bw, bh, fg, secondary);
+            g.textRight(it.stamp, bx + bw - 8.0F, y + 29.0F, Theme.alpha(-1, 0.8F), STAMP);
+         }
          default -> {
+            if (it.big) {
+               g.text(m.body, me ? bx + bw - g.width(m.body, 1.8F) - 2.0F : bx + 2.0F, y + 2.0F, t.text, 1.8F);
+               if (me) {
+                  g.textRight(it.stamp, bx + bw - 2.0F, y + 19.0F, t.text2, STAMP);
+               } else {
+                  g.text(it.stamp, bx + 2.0F, y + 19.0F, t.text2, STAMP);
+               }
+            } else {
+               float ly = y + PAD_Y;
+               if (it.who != null) {
+                  g.round(bx + 4.0F, y + 4.0F, bw - 8.0F, 19.0F, 6.0F, Theme.alpha(me ? -1 : t.text, me ? 0.16F : 0.08F));
+                  this.drawQuote(g, it, bx + 4.0F, y + 4.0F, bw - 8.0F, me ? -1 : t.accent, quiet);
+                  ly += QUOTE_H;
+               }
+
+               for (FormattedCharSequence line : it.lines) {
+                  g.text(line, bx + PAD_X, ly, fg, 0.8F);
+                  ly += LINE;
+               }
+
+               g.textRight(it.stamp, bx + bw - PAD_X, ly - LINE + (it.stampRow ? 8.5F : 2.0F), quiet, STAMP);
+            }
          }
       }
 
-      if (hov && menuHere != null && !m.failed) {
+      // Inside a group the time shows when pointed at.
+      if (hov && it.below && menuHere != null && !m.failed) {
          String hint = TimeFmt.clock(m.createdAt);
-         float hx = me ? bx - 4.0F - g.width(hint, 0.55F) : bx + it.bw + 4.0F;
+         float hx = me ? bx - 4.0F - g.width(hint, 0.55F) : bx + bw + 4.0F;
          if (hx > 2.0F && hx + g.width(hint, 0.55F) < w - 2.0F) {
             g.text(hint, hx, y + bh / 2.0F - 2.5F, t.text3, 0.55F);
          }
       }
 
-      y += bh;
-      if (m.editedAt > 0L) {
-         if (me) {
-            g.textRight("Edited", w - 12.0F, y + 2.0F, t.text2, 0.55F);
-         } else {
-            g.text("Edited", 12.0F, y + 2.0F, t.text2, 0.55F);
-         }
-
-         y += 8.0F;
-      }
-
-      y += it.tail ? 6 : 2;
       if (it.showStatus) {
+         float sy = y + bh + 3.0F;
          if (m.failed) {
             String s = "Not delivered" + (m.error != null ? " (" + m.error + ")" : "") + " · tap to retry, right-click to remove";
-            g.textRight(g.ellipsize(s, w - 20.0F, 0.58F), w - 10.0F, y - 3.0F, -47814, 0.58F);
+            g.textRight(g.ellipsize(s, w - 20.0F, 0.58F), w - 10.0F, sy, -47814, 0.58F);
          } else if (me) {
             String s = m.status();
             if (m.readAt > 0L && !this.phone.privacyBool("readReceipts", true)) {
                s = "Delivered";
             }
 
-            g.textRight(s, w - 12.0F, y - 3.0F, t.text2, 0.58F);
+            g.textRight(s, w - 12.0F, sy, t.text2, 0.58F);
          }
       }
+   }
+
+   private void drawQuote(Gfx g, ConversationView.Item it, float x, float y, float w, int mark, int words) {
+      g.round(x + 3.0F, y + 3.0F, 1.6F, 13.0F, 0.8F, mark);
+      g.bold(g.ellipsize(it.who, w - 14.0F, 0.58F), x + 8.0F, y + 3.5F, mark, 0.58F);
+      g.text(g.ellipsize(it.quote, w - 12.0F, 0.6F), x + 8.0F, y + 11.0F, words, 0.6F);
    }
 
    /** What a right-click on a message offers. */
@@ -825,7 +925,7 @@ final class ConversationView extends View {
       }
 
       if (photo != null && photo.id() != null) {
-         photo.draw(g, x + 2.0F, y + 2.0F, w - 4.0F, h - 4.0F);
+         photo.draw(g, x, y, w, h);
          Photos.Photo shown = photo;
          g.hit(x, y, w, h, primary != null ? primary : () -> this.os.push(new PhotoView(this.os, shown)), secondary);
       } else if (problem != null || photo != null) {
@@ -835,30 +935,44 @@ final class ConversationView extends View {
       }
    }
 
-   private void drawVoice(Gfx g, Model.ChatMessage m, float x, float y, float w, int fg, Runnable primary, Runnable secondary) {
+   private void drawVoice(Gfx g, Model.ChatMessage m, boolean me, float x, float y, float w, int fg, Runnable primary, Runnable secondary) {
+      Theme t = g.t;
       boolean on = this.playing == m;
-      g.glyph(on ? Textures.Glyph.STOP : Textures.Glyph.PLAY, x + 9.0F, y + 7.0F, 10.0F, fg);
-      float bar = w - 56.0F;
+      g.circle(x + 14.0F, y + 14.0F, 9.0F, me ? -1 : t.accent);
+      g.glyph(on ? Textures.Glyph.STOP : Textures.Glyph.PLAY, x + 9.5F, y + 9.5F, 9.0F, me ? t.accent : -1);
+      float from = x + 28.0F;
+      float length = w - 28.0F - PAD_X;
       float done = on && this.player != null ? this.player.progress() : 0.0F;
-      g.round(x + 25.0F, y + 11.0F, bar, 2.0F, 1.0F, Theme.alpha(fg, 0.35F));
-      g.round(x + 25.0F, y + 11.0F, Math.max(2.0F, bar * done), 2.0F, 1.0F, fg);
-      g.textRight(TimeFmt.duration(Json.num(m.attach, "ms", 0L)), x + w - 8.0F, y + 9.0F, fg, 0.65F);
-      g.hit(x, y, w, 24.0F, primary != null ? primary : () -> this.play(m), secondary);
+      g.round(from, y + 11.0F, length, 2.0F, 1.0F, Theme.alpha(fg, 0.35F));
+      g.round(from, y + 11.0F, length * done, 2.0F, 1.0F, fg);
+      g.circle(from + length * done, y + 12.0F, 2.6F, fg);
+      g.text(TimeFmt.duration(Json.num(m.attach, "ms", 0L)), from, y + 18.5F, Theme.alpha(fg, 0.75F), STAMP);
+      g.hit(x, y, w, 28.0F, primary != null ? primary : () -> this.play(m), secondary);
    }
 
-   private void drawLocation(Gfx g, Model.ChatMessage m, boolean me, float x, float y, float w, int fg, Runnable secondary) {
+   private void drawLocation(Gfx g, Model.ChatMessage m, boolean me, float x, float y, float w, float h, int fg, Runnable secondary) {
       JsonObject at = m.attach;
-      g.glyph(Textures.Glyph.PIN, x + 8.0F, y + 7.0F, 11.0F, fg);
+      String dimension = Json.str(at, "dim", "minecraft:overworld");
+      // A small map in the colour of the dimension, with the pin on it.
+      int ground = dimension.endsWith("the_nether") ? 0xFF7A2E2A : dimension.endsWith("the_end") ? 0xFF4F3D7A : 0xFF2F6B45;
+      g.round(x + 4.0F, y + 4.0F, w - 8.0F, 32.0F, 7.0F, ground);
+      for (float gx = x + 16.0F; gx < x + w - 8.0F; gx += 14.0F) {
+         g.rect(gx, y + 4.0F, 0.6F, 32.0F, 0x22FFFFFF);
+      }
+
+      g.rect(x + 4.0F, y + 17.0F, w - 8.0F, 0.6F, 0x22FFFFFF);
+      g.rect(x + 4.0F, y + 29.0F, w - 8.0F, 0.6F, 0x22FFFFFF);
+      g.glyph(Textures.Glyph.PIN, x + w / 2.0F - 7.0F, y + 11.0F, 14.0F, -1);
       String coords = Json.num(at, "x", 0L) + " " + Json.num(at, "y", 0L) + " " + Json.num(at, "z", 0L);
-      g.bold(g.ellipsize(coords, w - 30.0F, 0.75F), x + 22.0F, y + 7.0F, fg, 0.75F);
+      g.bold(g.ellipsize(coords, w - 2.0F * PAD_X, 0.72F), x + PAD_X, y + 40.0F, fg, 0.72F);
       String server = Json.str(at, "server", "");
-      String where = dimensionName(Json.str(at, "dim", "minecraft:overworld")) + (server.isEmpty() ? "" : " · " + server);
-      g.text(g.ellipsize(where, w - 30.0F, 0.6F), x + 22.0F, y + 17.0F, Theme.alpha(fg, 0.75F), 0.6F);
-      float by = y + 30.0F;
-      boolean over = g.hover(x + 8.0F, by, w - 16.0F, 16.0F);
-      g.round(x + 8.0F, by, w - 16.0F, 16.0F, 8.0F, Theme.alpha(fg, over ? 0.3F : 0.18F));
-      g.textCentered("Save waypoint", x + w / 2.0F, by + 5.0F, fg, 0.65F);
-      g.hit(x + 8.0F, by, w - 16.0F, 16.0F, () -> this.saveWaypoint(at, me), secondary);
+      String where = dimensionName(dimension) + (server.isEmpty() ? "" : " · " + server);
+      g.text(g.ellipsize(where, w - 2.0F * PAD_X, 0.56F), x + PAD_X, y + 49.5F, Theme.alpha(fg, 0.75F), 0.56F);
+      float by = y + h - 17.0F;
+      boolean over = g.hover(x + 4.0F, by, w - 8.0F, 13.0F);
+      g.round(x + 4.0F, by, w - 8.0F, 13.0F, 6.5F, Theme.alpha(fg, over ? 0.3F : 0.18F));
+      g.textCentered("Save waypoint", x + w / 2.0F, by + 4.0F, fg, 0.62F);
+      g.hit(x + 4.0F, by, w - 8.0F, 13.0F, () -> this.saveWaypoint(at, me), secondary);
    }
 
    private void drawTyping(Gfx g, float x, float y) {
@@ -916,7 +1030,8 @@ final class ConversationView extends View {
 
    @Environment(EnvType.CLIENT)
    private record Item(
-      Model.ChatMessage m, String kind, List<FormattedCharSequence> lines, float bw, float bh, float h, String day, boolean tail, boolean showStatus
+      Model.ChatMessage m, String kind, List<FormattedCharSequence> lines, float bw, float bh, float h, String pause,
+      boolean above, boolean below, String stamp, boolean stampRow, boolean big, String who, String quote, boolean showStatus
    ) {
    }
 
