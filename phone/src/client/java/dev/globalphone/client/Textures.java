@@ -171,7 +171,6 @@ public final class Textures {
             g.fill(handset(32.0, 32.0, 46.0, 0.0));
             break;
          case VIDEO:
-         case CAMERA:
             g.fill(new java.awt.geom.RoundRectangle2D.Double(6.0, 18.0, 36.0, 28.0, 10.0, 10.0));
             Path2D tri = new java.awt.geom.Path2D.Double();
             tri.moveTo(44.0, 28.0);
@@ -180,10 +179,6 @@ public final class Textures {
             tri.lineTo(44.0, 36.0);
             tri.closePath();
             g.fill(tri);
-            if (glyph == Textures.Glyph.CAMERA) {
-               g.setComposite(AlphaComposite.Clear);
-               g.fill(new Double(17.0, 25.0, 14.0, 14.0));
-            }
             break;
          case MIC:
          case MIC_OFF:
@@ -544,7 +539,6 @@ public final class Textures {
       SMILE,
       DOWN,
       CUBE,
-      CAMERA,
       REPLY,
       SIGNAL,
       MINUS,

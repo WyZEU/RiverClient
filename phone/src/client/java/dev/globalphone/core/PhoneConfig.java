@@ -34,13 +34,10 @@ public final class PhoneConfig {
    public String speaker = "";
    public boolean noiseSuppression = true;
    public boolean echoCancellation = true;
-   public String videoSource = "minecraft";
-   public String camera = "";
    public int videoHeight = 360;
    public int videoFps = 20;
    public boolean cameraOnForCalls = true;
    public boolean microphonePermission = false;
-   public boolean cameraPermission = false;
    public boolean gameCapturePermission = false;
    private transient Path path;
 
@@ -76,10 +73,6 @@ public final class PhoneConfig {
 
       if (this.videoFps < 5 || this.videoFps > 30) {
          this.videoFps = 20;
-      }
-
-      if (!"minecraft".equals(this.videoSource) && !"webcam".equals(this.videoSource)) {
-         this.videoSource = "minecraft";
       }
 
       if (this.backendUrl == null || this.backendUrl.isBlank()) {

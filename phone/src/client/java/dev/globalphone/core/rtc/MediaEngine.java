@@ -7,7 +7,6 @@ import dev.onvoid.webrtc.media.audio.AudioDevice;
 import dev.onvoid.webrtc.media.audio.AudioDeviceModule;
 import dev.onvoid.webrtc.media.audio.AudioDeviceModuleBase;
 import dev.onvoid.webrtc.media.audio.HeadlessAudioDeviceModule;
-import dev.onvoid.webrtc.media.video.VideoDevice;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -171,39 +170,6 @@ public final class MediaEngine {
          }
 
          return out;
-      }
-   }
-
-   public List<String> cameras() {
-      List<String> out = new ArrayList<>();
-      if (!this.available()) {
-         return out;
-      } else {
-         try {
-            for (VideoDevice d : this.query(MediaDevices::getVideoCaptureDevices)) {
-               out.add(d.getName());
-            }
-         } catch (Throwable var4) {
-         }
-
-         return out;
-      }
-   }
-
-   static VideoDevice camera(String name) {
-      List<VideoDevice> list = MediaDevices.getVideoCaptureDevices();
-      if (list.isEmpty()) {
-         return null;
-      } else {
-         if (name != null && !name.isEmpty()) {
-            for (VideoDevice d : list) {
-               if (name.equals(d.getName())) {
-                  return d;
-               }
-            }
-         }
-
-         return list.get(0);
       }
    }
 

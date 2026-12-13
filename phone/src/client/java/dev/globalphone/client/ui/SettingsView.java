@@ -56,7 +56,7 @@ final class SettingsView extends Form {
                "Java " + System.getProperty("java.version") + " · " + System.getProperty("os.name") + " " + System.getProperty("os.arch"),
                "Status " + status,
                "Voice and video " + (media.error() == null ? "ready" : media.error()),
-               "Video source " + this.phone.config.videoSource + ", " + this.phone.config.videoHeight + "p " + this.phone.config.videoFps + " fps"
+               "Video " + this.phone.config.videoHeight + "p " + this.phone.config.videoFps + " fps"
             );
             Path log = FabricLoader.getInstance().getGameDir().resolve("logs").resolve("latest.log");
             mc.keyboardHandler.setClipboard(BugReport.build(facts, log, System.getProperty("user.home")));
@@ -224,28 +224,12 @@ final class SettingsView extends Form {
 
    @Environment(EnvType.CLIENT)
    static final class FaceTimePage extends SettingsView.Page {
-      private static final String[] SOURCES = new String[]{"Minecraft View", "Webcam"};
       private static final String[] QUALITY = new String[]{"240p", "360p", "480p", "720p"};
       private static final int[] HEIGHTS = new int[]{240, 360, 480, 720};
       private static final String[] FPS = new String[]{"10 fps", "15 fps", "20 fps", "30 fps"};
       private static final int[] FPS_V = new int[]{10, 15, 20, 30};
-      private List<String> cams = List.of();
-      private boolean loaded;
-
       FaceTimePage(PhoneOS os) {
          super(os);
-      }
-
-      @Override
-      public void onShow() {
-         MediaEngine media = this.phone.calls.media;
-         CompletableFuture.runAsync(() -> {
-            List<String> l = media.cameras();
-            this.phone.clientThread.execute(() -> {
-               this.cams = l;
-               this.loaded = true;
-            });
-         });
       }
 
       @Override
@@ -256,22 +240,9 @@ final class SettingsView extends Form {
       @Override
       void rows() {
          PhoneConfig c = this.phone.config;
-         this.header("Camera");
-         this.toggle("Camera On When Calls Start", c.cameraOnForCalls, v -> this.set(cc -> cc.cameraOnForCalls = v));
-         this.choice("Video Source", SOURCES, "webcam".equals(c.videoSource) ? 1 : 0, ix -> this.set(cc -> cc.videoSource = ix == 1 ? "webcam" : "minecraft"));
-         if ("webcam".equals(c.videoSource)) {
-            List<String> opts = new ArrayList<>();
-            opts.add("Default Camera");
-            opts.addAll(this.cams);
-            String[] arr = opts.toArray(new String[0]);
-            int idx = c.camera != null && !c.camera.isEmpty() ? Math.max(0, opts.indexOf(c.camera)) : 0;
-            this.choice("Webcam", arr, idx, ix -> this.set(cc -> cc.camera = ix == 0 ? "" : arr[ix]));
-         }
-
-         this.footer(
-            "Minecraft View sends what you see in game, without your HUD, chat or this phone. Webcam uses your computer's camera."
-               + (this.loaded && this.cams.isEmpty() && "webcam".equals(c.videoSource) ? " No webcam was found." : "")
-         );
+         this.header("Video");
+         this.toggle("Video On When Calls Start", c.cameraOnForCalls, v -> this.set(cc -> cc.cameraOnForCalls = v));
+         this.footer("Your friend sees what you see in game, without your HUD, chat or this phone. Flip shows your character instead.");
          this.header("Quality");
          int qi = 1;
 
@@ -297,11 +268,6 @@ final class SettingsView extends Form {
             c.microphonePermission ? "Revoke Microphone Access" : "Microphone: Not Allowed Yet",
             -47814,
             c.microphonePermission ? () -> this.set(cc -> cc.microphonePermission = false) : null
-         );
-         this.button(
-            c.cameraPermission ? "Revoke Camera Access" : "Camera: Not Allowed Yet",
-            -47814,
-            c.cameraPermission ? () -> this.set(cc -> cc.cameraPermission = false) : null
          );
          this.button(
             c.gameCapturePermission ? "Revoke Minecraft View Sharing" : "Minecraft View: Not Allowed Yet",

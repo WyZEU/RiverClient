@@ -243,29 +243,12 @@ public final class CallManager {
       return this.selfie;
    }
 
-   /** The other way round: your character or what you see, or the next webcam. */
+   /** Turns the view round: your own character, or what you see. */
    public void flip() {
-      if (!this.video || this.videoMode == RtcSession.VideoMode.OFF) {
-         return;
-      }
-
-      if (this.videoMode == RtcSession.VideoMode.MINECRAFT) {
+      if (this.video && this.videoMode != RtcSession.VideoMode.OFF) {
          this.selfie = !this.selfie;
          this.sendMediaState();
-         return;
       }
-
-      // Listing devices can take a moment, so not on the game's thread.
-      java.util.concurrent.CompletableFuture.supplyAsync(this.media::cameras).thenAccept(cameras -> this.phone.clientThread.execute(() -> {
-         if (cameras.size() < 2 || this.session == null) {
-            return;
-         }
-
-         int now = Math.max(0, cameras.indexOf(this.phone.config.camera));
-         this.phone.config.camera = cameras.get((now + 1) % cameras.size());
-         this.phone.config.save();
-         this.session.restartCamera();
-      }));
    }
 
    public void applyCallVolume() {
@@ -431,8 +414,6 @@ public final class CallManager {
    private RtcSession.VideoMode defaultVideoMode() {
       if (!this.phone.config.cameraOnForCalls) {
          return RtcSession.VideoMode.OFF;
-      } else if ("webcam".equals(this.phone.config.videoSource)) {
-         return this.phone.config.cameraPermission ? RtcSession.VideoMode.WEBCAM : RtcSession.VideoMode.OFF;
       } else {
          return this.phone.config.gameCapturePermission ? RtcSession.VideoMode.MINECRAFT : RtcSession.VideoMode.OFF;
       }
@@ -463,7 +444,7 @@ public final class CallManager {
 
    private void sendMediaState() {
       if (this.callId != null && this.live()) {
-         String src = this.videoMode == RtcSession.VideoMode.WEBCAM ? "webcam" : (this.videoMode == RtcSession.VideoMode.MINECRAFT ? (this.selfie ? "selfie" : "minecraft") : "");
+         String src = this.videoMode == RtcSession.VideoMode.MINECRAFT ? (this.selfie ? "selfie" : "minecraft") : "";
          this.phone
             .backend
             .request("call.media", "callId", this.callId, "mic", this.micOn, "cam", this.video && this.videoMode != RtcSession.VideoMode.OFF, "source", src);

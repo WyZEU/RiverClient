@@ -35,6 +35,7 @@ public final class Selfie {
    private static boolean reading;
    private static long drawnAt;
    private static String lastError;
+   private static boolean drawing;
 
    private Selfie() {
    }
@@ -42,6 +43,11 @@ public final class Selfie {
    /** The character on {@link #KEY}; null until one has been drawn. */
    static NativeImage image() {
       return latest;
+   }
+
+   /** Whether the character being drawn right now is the one in the selfie. */
+   public static boolean drawing() {
+      return drawing;
    }
 
    private static boolean wanted(Phone phone) {
@@ -103,7 +109,12 @@ public final class Selfie {
             (int)(gh * 0.8F), 0.0F, gw / 2.0F, gh, mc.player);
          RenderSystem.getDevice().createCommandEncoder()
             .clearColorAndDepthTextures(target.getColorTexture(), KEY, target.getDepthTexture(), 1.0);
-         PhoneHand.drawInto(target, renderer, fog);
+         drawing = true;
+         try {
+            PhoneHand.drawInto(target, renderer, fog);
+         } finally {
+            drawing = false;
+         }
          reading = true;
          Screenshot.takeScreenshot(target, 1, image -> {
             if (latest != null) {

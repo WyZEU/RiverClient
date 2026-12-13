@@ -23,7 +23,6 @@ import dev.onvoid.webrtc.RTCStats;
 import dev.onvoid.webrtc.RTCStatsType;
 import dev.onvoid.webrtc.SetSessionDescriptionObserver;
 import dev.onvoid.webrtc.media.FourCC;
-import dev.onvoid.webrtc.media.MediaDevices;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
 import dev.onvoid.webrtc.media.audio.AudioOptions;
 import dev.onvoid.webrtc.media.audio.AudioTrack;
@@ -33,9 +32,6 @@ import dev.onvoid.webrtc.media.audio.CustomAudioSource;
 import dev.onvoid.webrtc.media.video.CustomVideoSource;
 import dev.onvoid.webrtc.media.video.NativeI420Buffer;
 import dev.onvoid.webrtc.media.video.VideoBufferConverter;
-import dev.onvoid.webrtc.media.video.VideoCaptureCapability;
-import dev.onvoid.webrtc.media.video.VideoDevice;
-import dev.onvoid.webrtc.media.video.VideoDeviceSource;
 import dev.onvoid.webrtc.media.video.VideoFrame;
 import dev.onvoid.webrtc.media.video.VideoTrack;
 import dev.onvoid.webrtc.media.video.VideoTrackSink;
@@ -61,8 +57,6 @@ public final class RtcSession implements PeerConnectionObserver {
    private AudioTrack micTrack;
    private CustomVideoSource gameSource;
    private VideoTrack gameTrack;
-   private VideoDeviceSource camSource;
-   private VideoTrack camTrack;
    private RTCRtpSender videoSender;
    private AudioTrack remoteAudio;
    private VideoTrack remoteVideo;
@@ -86,7 +80,6 @@ public final class RtcSession implements PeerConnectionObserver {
    private long lastPacketsLost;
    private long lastPacketsReceived;
    private final VideoTrackSink remoteSink = this::onRemoteFrame;
-   private final VideoTrackSink camPreviewSink = this::onCamFrame;
    private final AudioTrackSink remoteMeter = (data, bits, rate, channels, frames) -> {
       if (bits == 16 && frames != 0) {
          double sum = 0.0;
@@ -101,7 +94,6 @@ public final class RtcSession implements PeerConnectionObserver {
          this.remoteLevel = this.remoteLevel * 0.7 + Math.min(1.0, rms * 4.0) * 0.3;
       }
    };
-   private byte[] camBuf = new byte[0];
 
    public RtcSession(MediaEngine engine, PhoneConfig cfg, JsonArray iceServers, boolean video, RtcSession.Listener listener) {
       this.engine = engine;
@@ -329,96 +321,17 @@ public final class RtcSession implements PeerConnectionObserver {
       });
    }
 
-   /** Opens the camera again, after another one was chosen. */
-   public void restartCamera() {
-      this.rtc.execute(() -> {
-         if (!this.closed && this.pc != null && this.video && this.mode == RtcSession.VideoMode.WEBCAM) {
-            this.stopCamera();
-            this.applyVideoMode(RtcSession.VideoMode.WEBCAM);
-         }
-      });
-   }
-
    private void applyVideoMode(RtcSession.VideoMode m) {
       this.videoError = null;
-      if (m == RtcSession.VideoMode.WEBCAM) {
-         try {
-            this.startCamera();
-            this.videoSender.replaceTrack(this.camTrack);
-            this.camTrack.setEnabled(true);
-            this.gameTrack.setEnabled(false);
-         } catch (Throwable var3) {
-            this.videoError = "Camera unavailable: " + var3.getMessage();
-            this.stopCamera();
-            this.mode = RtcSession.VideoMode.OFF;
-            m = RtcSession.VideoMode.OFF;
-         }
-      }
-
       if (m == RtcSession.VideoMode.MINECRAFT) {
-         this.stopCamera();
          this.videoSender.replaceTrack(this.gameTrack);
          this.gameTrack.setEnabled(true);
       }
 
       if (m == RtcSession.VideoMode.OFF) {
-         this.stopCamera();
          this.videoSender.replaceTrack(this.gameTrack);
          this.gameTrack.setEnabled(false);
          this.localFrames.clear();
-      }
-   }
-
-   private void startCamera() {
-      if (this.camTrack == null) {
-         VideoDevice dev = MediaEngine.camera(this.cfg.camera);
-         if (dev == null) {
-            throw new IllegalStateException("no camera found");
-         }
-
-         this.camSource = new VideoDeviceSource();
-         this.camSource.setVideoCaptureDevice(dev);
-         VideoCaptureCapability best = null;
-
-         for (VideoCaptureCapability c : MediaDevices.getVideoCaptureCapabilities(dev)) {
-            if (best == null || this.score(c) < this.score(best)) {
-               best = c;
-            }
-         }
-
-         if (best != null) {
-            this.camSource.setVideoCaptureCapability(best);
-         }
-
-         this.camSource.start();
-         this.camTrack = this.factory.createVideoTrack("camera", this.camSource);
-         this.camTrack.addSink(this.camPreviewSink);
-      }
-   }
-
-   private int score(VideoCaptureCapability c) {
-      return Math.abs(c.height - this.cfg.videoHeight) * 4 + Math.abs(c.frameRate - this.cfg.videoFps) * 10;
-   }
-
-   private void stopCamera() {
-      if (this.camTrack != null) {
-         try {
-            this.camTrack.removeSink(this.camPreviewSink);
-            this.camTrack.dispose();
-         } catch (Throwable var3) {
-         }
-
-         this.camTrack = null;
-      }
-
-      if (this.camSource != null) {
-         try {
-            this.camSource.stop();
-            this.camSource.dispose();
-         } catch (Throwable var2) {
-         }
-
-         this.camSource = null;
       }
    }
 
@@ -475,20 +388,6 @@ public final class RtcSession implements PeerConnectionObserver {
 
          VideoBufferConverter.convertFromI420(frame.buffer, this.remoteBuf, FourCC.ABGR);
          this.remoteFrames.putRgba(this.remoteBuf, w, h);
-      } catch (Throwable var4) {
-      }
-   }
-
-   private void onCamFrame(VideoFrame frame) {
-      try {
-         int w = frame.buffer.getWidth();
-         int h = frame.buffer.getHeight();
-         if (this.camBuf.length != w * h * 4) {
-            this.camBuf = new byte[w * h * 4];
-         }
-
-         VideoBufferConverter.convertFromI420(frame.buffer, this.camBuf, FourCC.ABGR);
-         this.localFrames.putRgba(this.camBuf, w, h);
       } catch (Throwable var4) {
       }
    }
@@ -580,7 +479,6 @@ public final class RtcSession implements PeerConnectionObserver {
             } catch (Throwable var9) {
             }
 
-            this.stopCamera();
 
             try {
                if (this.pc != null) {
@@ -634,7 +532,6 @@ public final class RtcSession implements PeerConnectionObserver {
 
    public static enum VideoMode {
       MINECRAFT,
-      WEBCAM,
       OFF;
    }
 }

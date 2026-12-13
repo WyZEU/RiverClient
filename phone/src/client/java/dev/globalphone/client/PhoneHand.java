@@ -17,6 +17,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.state.GuiRenderState;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+import net.minecraft.world.entity.player.PlayerModelPart;
+import org.joml.Quaternionf;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
@@ -25,15 +31,17 @@ import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 
 /**
- * The phone held in the player's hand in first person. The ordinary phone screen is drawn
- * into an off-screen picture each frame, and that picture is put on a slab in the hand.
+ * The phone held in the player's hand. The ordinary phone screen is drawn into an off-screen
+ * picture each frame, and that picture is put on a slab held by the player's own hand.
  */
 @Environment(EnvType.CLIENT)
 public final class PhoneHand {
    /* The picture's size in phone units: the body and its side buttons. */
    private static final float W = 208.0F;
    private static final float H = 426.0F;
-   private static final float HEIGHT = 0.62F;
+   private static final float HEIGHT = 0.56F;
+   /** How far the arm is raised to hold the phone, seen from outside. */
+   public static final float HOLD_PITCH = -0.95F;
    private static final int FULL_BRIGHT = 15728880;
    private static final Identifier ID = Identifier.fromNamespaceAndPath("globalphone", "hand");
    private static final Gfx GFX = new Gfx();
@@ -66,9 +74,9 @@ public final class PhoneHand {
       return drawing != null ? drawing : usual;
    }
 
-   private static boolean wanted(Minecraft mc, Phone phone) {
-      if (phone == null || !phone.config.phoneInHand || mc.player == null || mc.level == null || mc.options.hideGui
-         || !mc.options.getCameraType().isFirstPerson() || mc.player.isSpectator() || PhoneScreen.isOpen()) {
+   /** Whether the player has the phone in their hand, however they are looked at. */
+   private static boolean holding(Minecraft mc, Phone phone) {
+      if (phone == null || !phone.config.phoneInHand || mc.player == null || mc.level == null || mc.player.isSpectator()) {
          return false;
       }
 
@@ -77,13 +85,19 @@ public final class PhoneHand {
       return onCall || out && phone.config.betaNoticeAccepted;
    }
 
+   /** Whether this is the player's own character, holding the phone. */
+   public static boolean heldBy(HumanoidRenderState drawn) {
+      Minecraft mc = Minecraft.getInstance();
+      return drawn instanceof AvatarRenderState avatar && holding(mc, GlobalPhoneClient.phone) && avatar.id == mc.player.getId();
+   }
+
    /** Draws the picture, before the frame starts. */
    public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers, SubmitNodeCollector nodes,
       FeatureRenderDispatcher features) {
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
       showing = false;
-      if (!wanted(mc, phone)) {
+      if (!holding(mc, phone) || PhoneScreen.isOpen()) {
          return;
       }
 
@@ -117,7 +131,7 @@ public final class PhoneHand {
          RenderSystem.getDevice().createCommandEncoder()
             .clearColorAndDepthTextures(target.getColorTexture(), 0, target.getDepthTexture(), 1.0);
          drawInto(target, renderer, fog);
-         showing = true;
+         showing = !mc.options.hideGui && mc.options.getCameraType().isFirstPerson();
       } catch (RuntimeException error) {
          if (!String.valueOf(error).equals(lastError)) {
             lastError = String.valueOf(error);
@@ -142,24 +156,63 @@ public final class PhoneHand {
    public static void draw(PoseStack pose, SubmitNodeCollector nodes, int light, int side, float equip, float swing) {
       float swung = (float)Math.sin(Math.sqrt(swing) * Math.PI);
       pose.pushPose();
-      pose.translate(side * (0.50F - 0.12F * swung), -0.20F - 0.6F * equip, -0.80F - 0.08F * swung);
+      pose.translate(side * (0.45F - 0.12F * swung), -0.12F - 0.6F * equip, -0.80F - 0.08F * swung);
       pose.mulPose(Axis.YP.rotationDegrees(side * -19.0F));
       pose.mulPose(Axis.XP.rotationDegrees(-5.0F - 18.0F * swung));
       pose.mulPose(Axis.ZP.rotationDegrees(side * 4.0F));
       float halfH = HEIGHT / 2.0F;
       float halfW = halfH * W / H;
+      slab(pose, nodes, light, halfW, halfH, FULL_BRIGHT);
+      arm(pose, nodes, light, side, halfH);
+      pose.popPose();
+   }
+
+   /** The phone alone, at the size it has in a character's hand. */
+   static void drawSmall(PoseStack pose, SubmitNodeCollector nodes, int light) {
+      float halfH = 0.2F;
+      float halfW = halfH * W / H;
+      slab(pose, nodes, light, halfW, halfH, FULL_BRIGHT);
+      // Its back, for whoever looks from the other side.
+      float u = usedU;
+      nodes.submitCustomGeometry(pose, RenderTypes.text(ID), (matrix, buffer) -> {
+         buffer.addVertex(matrix, halfW, halfH, -0.02F).setColor(0xFF101014).setUv(u, 1.0F).setLight(light);
+         buffer.addVertex(matrix, halfW, -halfH, -0.02F).setColor(0xFF101014).setUv(u, 0.0F).setLight(light);
+         buffer.addVertex(matrix, -halfW, -halfH, -0.02F).setColor(0xFF101014).setUv(0.0F, 0.0F).setLight(light);
+         buffer.addVertex(matrix, -halfW, halfH, -0.02F).setColor(0xFF101014).setUv(0.0F, 1.0F).setLight(light);
+      });
+   }
+
+   private static void slab(PoseStack pose, SubmitNodeCollector nodes, int light, float halfW, float halfH, int screenLight) {
       float u = usedU;
       // Layers behind the screen give the phone its edge; the rounded outline comes with the picture.
       for (int layer = 5; layer >= 0; layer--) {
          float z = -layer * 0.0036F;
          int color = layer == 0 ? -1 : (layer == 5 ? 0xFF26262A : 0xFF55555C);
-         int lit = layer == 0 ? FULL_BRIGHT : light;
+         int lit = layer == 0 ? screenLight : light;
          nodes.submitCustomGeometry(pose, RenderTypes.text(ID), (matrix, buffer) -> {
             buffer.addVertex(matrix, -halfW, halfH, z).setColor(color).setUv(0.0F, 1.0F).setLight(lit);
             buffer.addVertex(matrix, -halfW, -halfH, z).setColor(color).setUv(0.0F, 0.0F).setLight(lit);
             buffer.addVertex(matrix, halfW, -halfH, z).setColor(color).setUv(u, 0.0F).setLight(lit);
             buffer.addVertex(matrix, halfW, halfH, z).setColor(color).setUv(u, 1.0F).setLight(lit);
          });
+      }
+   }
+
+   /** The player's own arm, with the phone resting in its hand. */
+   private static void arm(PoseStack pose, SubmitNodeCollector nodes, int light, int side, float halfH) {
+      Minecraft mc = Minecraft.getInstance();
+      AbstractClientPlayer player = mc.player;
+      AvatarRenderer<AbstractClientPlayer> model = mc.getEntityRenderDispatcher().getPlayerRenderer(player);
+      Identifier skin = player.getSkin().body().texturePath();
+      pose.pushPose();
+      pose.translate(side * 0.02F, -halfH + 0.13F, -0.17F);
+      pose.mulPose(new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, side * -0.35F, 0.9F, -0.25F));
+      // The end of the arm model, which is the hand, goes to the point above.
+      pose.translate(side * 0.437F, -0.741F, 0.0F);
+      if (side > 0) {
+         model.renderRightHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
+      } else {
+         model.renderLeftHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
       }
 
       pose.popPose();

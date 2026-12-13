@@ -10,6 +10,7 @@ import dev.globalphone.core.PhoneConfig;
 import dev.globalphone.core.TimeFmt;
 import dev.globalphone.core.call.CallManager;
 import java.util.ArrayDeque;
+import java.util.function.IntConsumer;
 import java.util.Deque;
 import java.util.List;
 import net.fabricmc.api.EnvType;
@@ -35,6 +36,7 @@ public final class PhoneOS {
    private boolean callMinimized;
    private String lastCallId;
    private PhoneOS.Sheet sheet;
+   private Dropdown dropdown;
 
    public static PhoneOS get(Phone phone) {
       if (instance == null || instance.phone != phone) {
@@ -57,7 +59,12 @@ public final class PhoneOS {
       return (View)(this.stack.isEmpty() ? this.home : this.stack.peek());
    }
 
+   void showDropdown(float rowTop, String[] options, int index, IntConsumer pick) {
+      this.dropdown = new Dropdown(rowTop, options, index, pick);
+   }
+
    public void push(View v) {
+      this.dropdown = null;
       View from = this.top();
       from.onHide();
       this.stack.push(v);
@@ -66,7 +73,9 @@ public final class PhoneOS {
    }
 
    public void back() {
-      if (this.sheet != null) {
+      if (this.dropdown != null) {
+         this.dropdown = null;
+      } else if (this.sheet != null) {
          this.sheet = null;
       } else if (!this.stack.isEmpty()) {
          View from = this.stack.pop();
@@ -77,6 +86,7 @@ public final class PhoneOS {
    }
 
    public void home() {
+      this.dropdown = null;
       if (this.showingCall()) {
          this.callMinimized = true;
       } else if (!this.stack.isEmpty()) {
@@ -89,6 +99,7 @@ public final class PhoneOS {
    }
 
    public void openApp(Textures.AppIcon app) {
+      this.dropdown = null;
       this.stack.clear();
 
       View v = (View)(switch (app) {
@@ -128,6 +139,7 @@ public final class PhoneOS {
    }
 
    public void onClosed() {
+      this.dropdown = null;
       this.top().onHide();
       this.phone.viewingConversation = null;
    }
@@ -169,25 +181,7 @@ public final class PhoneOS {
          );
       } else {
          if (video && cfg.cameraOnForCalls) {
-            boolean webcam = "webcam".equals(cfg.videoSource);
-            if (webcam && !cfg.cameraPermission) {
-               this.sheet = new PhoneOS.Sheet(
-                  Textures.Glyph.CAMERA,
-                  "“Global Phone” Would Like to Access the Camera",
-                  "Your webcam is shown only to the player you are calling, only during the call. You can turn it off at any time.",
-                  "Allow",
-                  "Don't Allow",
-                  () -> {
-                     cfg.cameraPermission = true;
-                     cfg.save();
-                     then.run();
-                  },
-                  then
-               );
-               return;
-            }
-
-            if (!webcam && !cfg.gameCapturePermission) {
+            if (!cfg.gameCapturePermission) {
                this.sheet = new PhoneOS.Sheet(
                   Textures.Glyph.CUBE,
                   "Share Your Minecraft View?",
@@ -276,7 +270,11 @@ public final class PhoneOS {
             g.interactive = true;
          } else {
             this.leaving = null;
+            // Nothing under an open list can be touched.
+            boolean usable = g.interactive;
+            g.interactive = usable && this.dropdown == null;
             this.top().render(g, w, h);
+            g.interactive = usable;
          }
 
          if (this.callView != null && this.callMinimized && this.phone.calls.inCall()) {
@@ -285,6 +283,12 @@ public final class PhoneOS {
             g.boldCentered("Touch to return to call", w / 2.0F, by + 5.0F, -1, 0.75F);
             g.hit(8.0F, by, w - 16.0F, 18.0F, this::restoreCall);
          }
+      }
+
+      if (this.showingCall() || this.sheet != null) {
+         this.dropdown = null;
+      } else if (this.dropdown != null) {
+         this.dropdown.render(g, w, h, this);
       }
 
       if (this.sheet != null) {
@@ -333,7 +337,10 @@ public final class PhoneOS {
    }
 
    public boolean scroll(double amount) {
-      if (this.sheet != null) {
+      if (this.dropdown != null) {
+         this.dropdown.scroll -= (float)amount * 20.0F;
+         return true;
+      } else if (this.sheet != null) {
          return true;
       } else {
          return this.showingCall() ? this.callView.scroll(amount) : this.top().scroll(amount);
@@ -357,7 +364,64 @@ public final class PhoneOS {
    }
 
    public boolean hasSheet() {
-      return this.sheet != null;
+      return this.sheet != null || this.dropdown != null;
+   }
+
+   /** The list a row with a down arrow opens. */
+   private static final class Dropdown {
+      private static final float ROW = 22.0F;
+      private final float rowTop;
+      private final String[] options;
+      private final int index;
+      private final IntConsumer pick;
+      float scroll;
+
+      Dropdown(float rowTop, String[] options, int index, IntConsumer pick) {
+         this.rowTop = rowTop;
+         this.options = options;
+         this.index = index;
+         this.pick = pick;
+         // Starts with the chosen one in sight.
+         this.scroll = Math.max(0.0F, (index - 3) * ROW);
+      }
+
+      void render(Gfx g, float w, float h, PhoneOS os) {
+         Theme t = os.theme();
+         g.hit(0.0F, 0.0F, w, h, () -> os.dropdown = null);
+         float width = w - 50.0F;
+         float x = w - width - 14.0F;
+         float full = this.options.length * ROW;
+         float height = Math.min(full, 6.5F * ROW);
+         float y = this.rowTop + 30.0F + height <= h - 20.0F ? this.rowTop + 27.0F : Math.max(30.0F, this.rowTop + 3.0F - height);
+         this.scroll = Math.max(0.0F, Math.min(full - height, this.scroll));
+         g.shadow(x, y, width, height, 8.0F, 1879048192);
+         g.round(x, y, width, height, 8.0F, t.dark ? -13882322 : -1);
+         g.pushClip(x, y + 1.0F, width, height - 2.0F);
+
+         for (int i = 0; i < this.options.length; i++) {
+            float ry = y + i * ROW - this.scroll;
+            int chosen = i;
+            if (g.hover(x, ry, width, ROW)) {
+               g.rect(x, ry, width, ROW, Theme.alpha(t.text, 0.08F));
+            }
+
+            if (i > 0) {
+               g.rect(x + 8.0F, ry, width - 8.0F, 0.5F, t.separator);
+            }
+
+            if (i == this.index) {
+               g.glyph(Textures.Glyph.CHECK, x + 8.0F, ry + 7.0F, 8.0F, -16087809);
+            }
+
+            g.text(g.ellipsize(this.options[i], width - 30.0F, 0.72F), x + 22.0F, ry + 7.5F, t.text, 0.72F);
+            g.hit(x, ry, width, ROW, () -> {
+               os.dropdown = null;
+               this.pick.accept(chosen);
+            });
+         }
+
+         g.popClip();
+      }
    }
 
    static float ease(float x) {

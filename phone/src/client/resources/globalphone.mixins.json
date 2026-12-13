@@ -5,6 +5,7 @@
   "client": [
     "GameRendererMixin",
     "GuiRendererMixin",
+    "HumanoidModelMixin",
     "ItemInHandRendererMixin"
   ],
   "injectors": {

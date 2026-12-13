@@ -38,9 +38,8 @@ abstract class Form extends View {
       this.w = w;
       Theme t = g.t;
       g.rect(0.0F, 0.0F, w, h, t.grouped);
-      float navBottom = 54.0F;
-      this.top = navBottom;
-      this.viewportHeight = h - this.top;
+      this.top = this.topSpace();
+      this.viewportHeight = h - this.top - this.bottomSpace();
       this.clampScroll();
       g.pushClip(0.0F, this.top, w, this.viewportHeight);
       this.y = this.top + 6.0F - this.scrollY;
@@ -48,7 +47,29 @@ abstract class Form extends View {
       this.closeSection();
       g.popClip();
       this.contentHeight = this.y + this.scrollY - this.top + 16.0F;
+      this.chrome(g, w, h);
+   }
+
+   /** Where the rows start; what is above belongs to {@link #chrome}. */
+   float topSpace() {
+      return 54.0F;
+   }
+
+   /** Room kept free under the rows. */
+   float bottomSpace() {
+      return 0.0F;
+   }
+
+   /** What stays put around the rows: the title bar. */
+   void chrome(Gfx g, float w, float h) {
       W.nav(g, this.os, w, this.title(), this.backLabel());
+   }
+
+   /** Something drawn straight on the page, with no card behind it. */
+   void plain(float h, Consumer<Float> draw) {
+      this.closeSection();
+      draw.accept(this.y);
+      this.y += h;
    }
 
    void header(String text) {
@@ -154,9 +175,9 @@ abstract class Form extends View {
       float right = this.w - 12.0F - 10.0F;
       this.g.glyph(Textures.Glyph.DOWN, right - 7.0F, this.y + 11.5F, 7.0F, t.text3);
       this.g.textRight(this.g.ellipsize(v, this.w * 0.45F, 0.75F), right - 10.0F, this.y + 11.5F, -16087809, 0.75F);
-      int n = options.length;
-      if (n > 0) {
-         this.g.hit(12.0F, this.y, this.w - 24.0F, 30.0F, () -> set.accept((index + 1) % n), () -> set.accept((index - 1 + n) % n));
+      if (options.length > 0) {
+         float rowTop = this.y;
+         this.g.hit(12.0F, this.y, this.w - 24.0F, 30.0F, () -> this.os.showDropdown(rowTop, options, index, set::accept));
       }
 
       this.y += 30.0F;

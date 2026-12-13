@@ -42,7 +42,7 @@ final class CallView extends View {
       if (!hasRemote || phase != CallManager.Phase.ACTIVE && phase != CallManager.Phase.RECONNECTING) {
          if (hasLocal && phase != CallManager.Phase.ENDED) {
             g.rect(0.0F, 0.0F, w, h, -16777216);
-            this.local.drawCover(g, 0.0F, 0.0F, w, h, c.videoMode() == RtcSession.VideoMode.WEBCAM);
+            this.local.drawCover(g, 0.0F, 0.0F, w, h, false);
             g.rect(0.0F, 0.0F, w, h, 1493172224);
          } else {
             g.tex(Textures.wallpaper(this.phone.config.wallpaper, true), 0.0F, 0.0F, w, h, 270, 540, -1);
@@ -107,12 +107,12 @@ final class CallView extends View {
          float py = 64.0F;
          g.shadow(px, py, pw, ph, 5.0F, 1711276032);
          g.rect(px, py, pw, ph, -16777216);
-         this.local.drawCover(g, px, py, pw, ph, c.videoMode() == RtcSession.VideoMode.WEBCAM);
+         this.local.drawCover(g, px, py, pw, ph, false);
          g.rect(px, py, pw, 0.6F, 1728053247);
          g.rect(px, py + ph - 0.6F, pw, 0.6F, 1728053247);
          g.rect(px, py, 0.6F, ph, 1728053247);
          g.rect(px + pw - 0.6F, py, 0.6F, ph, 1728053247);
-         g.text(c.videoMode() == RtcSession.VideoMode.WEBCAM || c.selfie() ? "You" : "Your view", px + 4.0F, py + ph - 9.0F, -855638017, 0.55F);
+         g.text(c.selfie() ? "You" : "Your view", px + 4.0F, py + ph - 9.0F, -855638017, 0.55F);
       } else if (c.video() && c.live() && c.videoMode() == RtcSession.VideoMode.OFF && videoUp) {
          float px = w - 62.0F;
          float py = 64.0F;
@@ -230,7 +230,7 @@ final class CallView extends View {
       float r = 15.0F;
       float cy = py + 26.0F;
       boolean live = c.live();
-      int n = c.video() ? 5 : 3;
+      int n = c.video() ? 4 : 3;
       float gap = (w - 20.0F) / n;
       int i = 0;
       float x = 10.0F + gap * (i++ + 0.5F);
@@ -256,24 +256,11 @@ final class CallView extends View {
             r,
             camOn ? 1509949439 : -1,
             camOn ? -1 : -14935010,
-            "camera",
+            "video",
             () -> this.toggleCamera(c)
          );
          x = 10.0F + gap * (i++ + 0.5F);
-         boolean mc = c.videoMode() == RtcSession.VideoMode.MINECRAFT;
-         W.roundButton(
-            g,
-            mc ? Textures.Glyph.CUBE : Textures.Glyph.CAMERA,
-            x,
-            cy,
-            r,
-            1509949439,
-            -1,
-            mc ? "game view" : (c.videoMode() == RtcSession.VideoMode.WEBCAM ? "webcam" : "source"),
-            camOn ? () -> this.switchSource(c) : null
-         );
-         x = 10.0F + gap * (i++ + 0.5F);
-         W.roundButton(g, Textures.Glyph.FLIP, x, cy, r, c.selfie() && mc ? -1 : 1509949439, c.selfie() && mc ? -14935010 : -1, "flip",
+         W.roundButton(g, Textures.Glyph.FLIP, x, cy, r, c.selfie() ? -1 : 1509949439, c.selfie() ? -14935010 : -1, "flip",
             camOn ? c::flip : null);
       } else {
          x = 10.0F + gap * (i++ + 0.5F);
@@ -297,34 +284,14 @@ final class CallView extends View {
       if (c.videoMode() != RtcSession.VideoMode.OFF) {
          c.setVideoMode(RtcSession.VideoMode.OFF);
       } else {
-         this.setSource(c, "webcam".equals(this.phone.config.videoSource) ? RtcSession.VideoMode.WEBCAM : RtcSession.VideoMode.MINECRAFT);
+         this.shareView(c);
       }
    }
 
-   private void switchSource(CallManager c) {
-      this.setSource(c, c.videoMode() == RtcSession.VideoMode.MINECRAFT ? RtcSession.VideoMode.WEBCAM : RtcSession.VideoMode.MINECRAFT);
-   }
-
-   private void setSource(CallManager c, RtcSession.VideoMode m) {
+   private void shareView(CallManager c) {
+      RtcSession.VideoMode m = RtcSession.VideoMode.MINECRAFT;
       PhoneConfig cfg = this.phone.config;
-      if (m == RtcSession.VideoMode.WEBCAM && !cfg.cameraPermission) {
-         this.os
-            .showSheet(
-               new PhoneOS.Sheet(
-                  Textures.Glyph.CAMERA,
-                  "“Global Phone” Would Like to Access the Camera",
-                  "Your webcam is shown only to the player you are calling, only during the call.",
-                  "Allow",
-                  "Don't Allow",
-                  () -> {
-                     cfg.cameraPermission = true;
-                     cfg.save();
-                     c.setVideoMode(m);
-                  },
-                  null
-               )
-            );
-      } else if (m == RtcSession.VideoMode.MINECRAFT && !cfg.gameCapturePermission) {
+      if (!cfg.gameCapturePermission) {
          this.os
             .showSheet(
                new PhoneOS.Sheet(

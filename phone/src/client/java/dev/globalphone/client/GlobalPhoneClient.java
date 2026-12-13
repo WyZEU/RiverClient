@@ -15,6 +15,8 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
@@ -51,6 +53,11 @@ public final class GlobalPhoneClient {
       ClientLifecycleEvents.CLIENT_STARTED.register(c -> startPhone());
       ClientLifecycleEvents.CLIENT_STOPPING.register(c -> phone.stop());
       ClientTickEvents.END_CLIENT_TICK.register(GlobalPhoneClient::tick);
+      LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
+         if (renderer instanceof AvatarRenderer<?> avatar) {
+            helper.register(new HeldPhoneLayer(avatar));
+         }
+      });
       HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("globalphone", "overlay"), (ctx, tickCounter) -> hud.render(ctx));
       WorldRenderEvents.END_MAIN.register(ctx -> capture.onWorldRendered());
    }
