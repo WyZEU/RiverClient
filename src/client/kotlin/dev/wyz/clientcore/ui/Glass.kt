@@ -46,7 +46,7 @@ object Glass {
     private const val REFRESH_NS = 16_000_000L
 
     /** River's setting (Settings > Appearance). On unless turned off. */
-    fun enabled(): Boolean = dev.wyz.clientcore.RiverRuntime.configOrNull()?.glassEffect != false && !ClientUi.minecraftUi
+    fun enabled(): Boolean = dev.wyz.clientcore.RiverRuntime.configOrNull()?.glassEffect != false
 
 //? if >=1.21.11 {
     private val ID: McId = McId.fromNamespaceAndPath("clientcore", "glass/backdrop")
