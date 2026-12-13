@@ -108,21 +108,23 @@ class CrosshairModule : Module("crosshair", "Custom Crosshair", "Pick, shape or 
         val edit = { change: (CrosshairSettings) -> Unit -> change(c()); c().normalPreset = PRESET_CUSTOM }
         val drawn = s.normalPreset.equals(PRESET_DRAWN, true)
 
-        list.add(SectionSetting("Crosshair"))
         list.add(ChoiceSetting("Style", PRESET_LABELS, { labelOf(c().normalPreset) }, { v -> applyPreset(c(), keyOf(v)) }))
+        if (!drawn) {
+            list.add(IntSetting("Gap", 0, 12, { c().gap }, { v -> edit { it.gap = v } }))
+            list.add(IntSetting("Arm length", 1, 14, { c().length }, { v -> edit { it.length = v } }))
+            list.add(IntSetting("Thickness", 1, 5, { c().thickness }, { v -> edit { it.thickness = v } }))
+            list.add(BoolSetting("Centre dot", { c().showCenterDot }, { v -> edit { it.showCenterDot = v } }))
+        }
+        list.add(BoolSetting("Outline", { c().useOutline }, { c().useOutline = it }))
         list.add(ActionSetting("Draw it pixel by pixel", if (drawn) "Edit drawing" else "Open editor") { openEditor(false) })
         list.add(BoolSetting("Hide the vanilla crosshair", { c().hideVanillaCrosshair }, { c().hideVanillaCrosshair = it }))
 
         if (!drawn) {
             list.add(SectionSetting("Shape"))
-            list.add(IntSetting("Gap", 0, 12, { c().gap }, { v -> edit { it.gap = v } }))
-            list.add(IntSetting("Arm length", 1, 14, { c().length }, { v -> edit { it.length = v } }))
-            list.add(IntSetting("Thickness", 1, 5, { c().thickness }, { v -> edit { it.thickness = v } }))
             list.add(BoolSetting("Top arm", { c().showTop && !c().tShape }, { v -> edit { it.showTop = v; it.tShape = false } }))
             list.add(BoolSetting("Bottom arm", { c().showBottom }, { v -> edit { it.showBottom = v } }))
             list.add(BoolSetting("Left arm", { c().showLeft }, { v -> edit { it.showLeft = v } }))
             list.add(BoolSetting("Right arm", { c().showRight }, { v -> edit { it.showRight = v } }))
-            list.add(BoolSetting("Centre dot", { c().showCenterDot }, { v -> edit { it.showCenterDot = v } }))
             if (s.showCenterDot) list.add(IntSetting("Dot size", 1, 6, { c().dotSize }, { v -> edit { it.dotSize = v } }))
             list.add(BoolSetting("Spread while attack recharges", { c().dynamicAttackGap }, { v -> edit { it.dynamicAttackGap = v } }))
         }
@@ -143,7 +145,6 @@ class CrosshairModule : Module("crosshair", "Custom Crosshair", "Pick, shape or 
                 { v -> c().alpha = (v ushr 24) and 0xFF; c().red = (v ushr 16) and 0xFF; c().green = (v ushr 8) and 0xFF; c().blue = v and 0xFF }
             ))
         }
-        list.add(BoolSetting("Outline", { c().useOutline }, { c().useOutline = it }))
         if (s.useOutline) {
             list.add(IntSetting("Outline width", 1, 3, { c().outlineThickness.coerceAtLeast(1) }, { c().outlineThickness = it }))
             list.add(ColorSetting("Outline colour", true,
@@ -361,6 +362,14 @@ class CrosshairModule : Module("crosshair", "Custom Crosshair", "Pick, shape or 
       toggle works on it. Presets used to be applied on every frame instead, so while one
       was selected nothing below the dropdown did anything at all.
     */
+    /** The menu swatches use the same shape and colours as the crosshair in play. */
+    internal fun drawPreset(g: GuiGraphics, preset: String, x: Int, y: Int) {
+        val style = presetShape(editorSettings(), preset)
+        drawRects(g, shapeRects(style), x, y, 1, style)
+    }
+
+    internal fun choosePreset(key: String) = applyPreset(editorSettings(), key)
+
     private fun applyPreset(target: CrosshairSettings, key: String) {
         val p = presetShape(target, key)
         target.normalPreset = key

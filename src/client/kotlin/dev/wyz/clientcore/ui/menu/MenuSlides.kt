@@ -41,9 +41,20 @@ object MenuSlides {
 
     private fun path(index: Int) = "/assets/clientcore/textures/menu/slide_%02d.jpg".format(index)
 
-    private fun decode(index: Int): NativeImage? = runCatching {
+    private fun decode(index: Int, maxWidth: Int = Int.MAX_VALUE): NativeImage? = runCatching {
         val stream = MenuSlides::class.java.getResourceAsStream(path(index)) ?: return@runCatching null
-        val image = stream.use { javax.imageio.ImageIO.read(it) } ?: return@runCatching null
+        val source = stream.use { javax.imageio.ImageIO.read(it) } ?: return@runCatching null
+        val image = if (source.width <= maxWidth) source else {
+            val height = maxOf(1, source.height * maxWidth / source.width)
+            val small = java.awt.image.BufferedImage(maxWidth, height, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            val canvas = small.createGraphics()
+            try {
+                canvas.drawImage(source, 0, 0, maxWidth, height, null)
+            } finally {
+                canvas.dispose()
+            }
+            small
+        }
         val png = java.io.ByteArrayOutputStream()
         javax.imageio.ImageIO.write(image, "png", png)
         NativeImage.read(java.io.ByteArrayInputStream(png.toByteArray()))
@@ -62,6 +73,18 @@ object MenuSlides {
 
     private fun release(slide: Slide?) {
         if (slide != null) runCatching { Minecraft.getInstance().textureManager.release(slide.id) }
+    }
+
+    // One static, small world photograph for the crosshair preview. Never advance the title slideshow here.
+    private val preview by lazy { CompletableFuture.supplyAsync({ decode(0, 640) }, loader) }
+    private var previewSlide: Slide? = null
+
+    fun drawPreview(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int): Boolean {
+        val slide = previewSlide ?: preview.getNow(null)?.let(::register)?.also { previewSlide = it } ?: return false
+        val sw = minOf(slide.w, slide.h * w / h)
+        val sh = minOf(slide.h, slide.w * h / w)
+        g.riverBlit(slide.id, x, y, (slide.w - sw) / 2f, (slide.h - sh) / 2f, w, h, sw, sh, slide.w, slide.h, -1)
+        return true
     }
 
     private fun loadNext() {

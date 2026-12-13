@@ -35,6 +35,8 @@ data class ClientCoreConfig(
     var inventoryButtons: MutableList<String>? = null,
     /** Frosted glass behind River's panels, HUD and popups (see ui.Glass). */
     var glassEffect: Boolean = true,
+    /** Right Shift uses the split module list unless this profile opts into preview cards. */
+    var moduleCards: Boolean = false,
     /** Cinematic mode: hides every module and the watermark for clean footage. */
     var cinematicMode: Boolean = false,
     /** Watermark screen corner: 0=top-left, 1=top-right, 2=bottom-left, 3=bottom-right. */

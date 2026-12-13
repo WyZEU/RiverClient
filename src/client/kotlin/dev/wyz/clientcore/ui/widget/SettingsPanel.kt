@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
  * Immediate-mode renderer for a list of [Setting]s inside a scissored, scrollable rect.
  * The host screen forwards mouse/key events. Hit regions are rebuilt every frame.
  */
-class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
+class SettingsPanel(private val compactSliders: Boolean = false, private val settingsProvider: () -> List<Setting>) {
 
     var scroll = 0
         private set
@@ -198,21 +198,34 @@ class SettingsPanel(private val settingsProvider: () -> List<Setting>) {
             }
             is IntSetting -> {
                 val value = setting.get().coerceIn(setting.min, setting.max)
-                g.drawString(font, trim(font, setting.label, w - 50), x, y + 2, ClientUi.MUTED, false)
                 val valueText = "$value${setting.suffix}"
-                g.drawString(font, valueText, x + w - font.width(valueText), y + 2, ClientUi.TEXT, false)
-                val sliderY = y + 15
-                val x0 = x
-                val x1 = x + w
+                val fieldW = max(25, font.width(valueText) + 10)
+                val inline = compactSliders && w >= 168 && font.width(setting.label) + fieldW + 84 <= w
+                val x0 = if (inline) x + max(w * 2 / 5, font.width(setting.label) + 10) else x
+                val x1 = if (inline) x + w - fieldW - 9 else x + w
+                val sliderY = if (inline) y + 6 else y + 15
+                if (inline) {
+                    ClientUi.fillRounded(g, x + w - fieldW, y + 1, fieldW, 17, ClientUi.RADIUS_BUTTON, ClientUi.alpha(ClientUi.PANEL, 0.8f))
+                    g.drawString(font, setting.label, x, y + 5, ClientUi.TEXT, false)
+                    g.drawString(font, valueText, x + w - (fieldW + font.width(valueText)) / 2, y + 5, ClientUi.TEXT, false)
+                } else {
+                    g.drawString(font, trim(font, setting.label, w - fieldW - 5), x, y + 2, ClientUi.MUTED, false)
+                    g.drawString(font, valueText, x + w - font.width(valueText), y + 2, ClientUi.TEXT, false)
+                }
                 val t = (value - setting.min).toFloat() / (setting.max - setting.min).coerceAtLeast(1).toFloat()
                 val hovered = mouseY in sliderY - 4..(sliderY + 11) && mouseX in x0..x1
-                ClientUi.drawSlider(g, x0, x1, sliderY, t, hovered)
+                if (inline) {
+                    val knob = x0 + ((x1 - x0) * t).roundToInt()
+                    ClientUi.fillRounded(g, x0, sliderY + 2, x1 - x0, 3, 1, ClientUi.BORDER)
+                    if (knob > x0) ClientUi.fillRounded(g, x0, sliderY + 2, knob - x0, 3, 1, ClientUi.ACCENT_A)
+                    ClientUi.fillRounded(g, knob - 4, sliderY, 8, 8, if (ClientUi.minecraftUi) 0 else 4, if (hovered) ClientUi.ACCENT_B else ClientUi.TEXT)
+                } else ClientUi.drawSlider(g, x0, x1, sliderY, t, hovered)
                 val drag: (Double) -> Unit = { mx ->
                     val nt = ((mx - x0) / (x1 - x0).coerceAtLeast(1)).coerceIn(0.0, 1.0)
                     setting.set((setting.min + nt * (setting.max - setting.min)).roundToInt())
                 }
                 sliderHits.add(SliderHit(x0, sliderY - 5, x1, sliderY + 12, drag))
-                32
+                if (inline) 22 else 32
             }
             is ChoiceSetting -> {
                 val open = openChoiceLabel == setting.label

@@ -6,6 +6,8 @@ import dev.wyz.clientcore.config.ServerProfiles
 import dev.wyz.clientcore.module.Module
 import dev.wyz.clientcore.module.ModuleCategory
 import dev.wyz.clientcore.module.ModuleRegistry
+import dev.wyz.clientcore.module.impl.CrosshairModule
+import dev.wyz.clientcore.ui.menu.MenuSlides
 import dev.wyz.clientcore.net.RiverSocial
 import dev.wyz.clientcore.safety.ServerSafety
 import dev.wyz.clientcore.ui.ClientUi
@@ -60,13 +62,24 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
     private var page = when {
         openSettings -> Page.SETTINGS
         focusModule != null -> Page.entries.firstOrNull { it.category == focusModule.category } ?: Page.ALL
-        else -> lastPage ?: Page.HUD
+        else -> lastPage ?: Page.ALL
     }
     /** Filter the current category without affecting global search. */
     private var onlyOn = false
     private var contentHeight = 0
     private var scrollStep = 0
     private var browserColumns = 1
+    private val cards get() = RiverRuntime.config.moduleCards
+    private var tooltip: String? = null
+    private var scenePreview = true
+    private val quickPresets = listOf(
+        CrosshairModule.PRESET_CROSS_DOT to "Cross + dot",
+        CrosshairModule.PRESET_DOT to "Dot",
+        CrosshairModule.PRESET_CLASSIC to "Classic",
+        CrosshairModule.PRESET_T to "T",
+        CrosshairModule.PRESET_TACTICAL to "Tactical",
+        CrosshairModule.PRESET_MICRO to "Micro"
+    )
 
     private var searchText = ""
         set(value) {
@@ -85,14 +98,14 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
     private var showDetail = focusModule != null
     private var resetUntil = 0L
 
-    private var selectedModule: Module? = focusModule
+    private var selectedModule: Module? = focusModule ?: if (page == Page.ALL) ModuleRegistry.get<Module>("crosshair") else null
 
     /** Whether the screen this was opened from was drawn behind it this frame. */
     private var parentShown = false
 
     /** The frame's partial tick, so a preview animates at the same rate as the HUD. */
     private var previewPartialTick = 0f
-    private val settingsPanel = SettingsPanel { selectedModule?.settings() ?: emptyList() }
+    private val settingsPanel = SettingsPanel(compactSliders = true) { selectedModule?.settings() ?: emptyList() }
 
     private var profileEdit = ProfileEdit.NONE
     private var profileInput = ""
@@ -147,13 +160,25 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         val h = min(494, height - 2 * pad)
         val x = (width - w) / 2
         val y = (height - h) / 2
-        val topH = if (compact) 32 else 40
-        val dockH = if (compact) 30 else 36
+        val topH = if (compact) 25 else 30
         val bodyY = y + topH + gap
-        val bodyH = h - topH - dockH - gap * 2
-        singlePane = w < 506
-        drawTabs(g, x, y, w, topH, mouseX, mouseY)
-        drawDock(g, x, y + h - dockH, w, dockH, mouseX, mouseY)
+        val bodyH = h - topH - gap
+        singlePane = cards || w < 506
+        tooltip = null
+        drawNavigation(g, x, y, w, topH, mouseX, mouseY)
+        drawBody(g, x, bodyY, w, bodyH, gap, mouseX, mouseY)
+        tooltip?.let { label ->
+            val tw = font.width(label) + 12
+            val tx = (mouseX - tw / 2).coerceIn(2, width - tw - 2)
+            val ty = if (mouseY + 31 < height) mouseY + 12 else mouseY - 22
+            ClientUi.withOverlayLayer(g) {
+                ClientUi.fillRounded(g, tx, ty, tw, 17, ClientUi.RADIUS_BUTTON, ClientUi.PANEL_ALT)
+                g.drawString(font, label, tx + 6, ty + 5, ClientUi.TEXT, false)
+            }
+        }
+    }
+
+    private fun drawBody(g: GuiGraphics, x: Int, bodyY: Int, w: Int, bodyH: Int, gap: Int, mouseX: Int, mouseY: Int) {
         if (page == Page.KEYS || page == Page.SETTINGS && searchText.isBlank()) {
             ClientUi.drawPanel(g, x, bodyY, w, bodyH, seeThrough = parentShown)
             RiverText.drawBold(g, font, page.label, x + 14, bodyY + 13, ClientUi.TEXT)
@@ -180,22 +205,31 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         }
         if (current !== selectedModule) selectModule(current)
         if (current == null) showDetail = false
-        // Preserve room for editing settings even when a third list column fits.
-        val listW = when {
-            singlePane || current == null -> w
-            w >= 800 -> min(520, w - 312)
-            w >= 596 -> min(w - 292, w * 56 / 100)
-            else -> (w * 41 / 100).coerceAtLeast(192)
+        val listW = if (singlePane || current == null) w else w - gap - max(218, w * 32 / 100)
+        val detail = singlePane && showDetail && current != null
+        if (!detail || cards) {
+            drawBrowser(g, modules, x, bodyY, listW, bodyH, if (detail) -1 else mouseX, if (detail) -1 else mouseY)
         }
-        if (!singlePane || !showDetail) {
-            drawBrowser(g, modules, x, bodyY, listW, bodyH, mouseX, mouseY)
-        } else {
+        if (current == null || singlePane && !detail) return
+        if (detail) {
             contentRect = intArrayOf(0, 0, 0, 0)
+            if (cards) {
+                // The card grid remains visible underneath, but never receives dialog input.
+                hits.clear()
+                tooltip = null
+                val editorW = min(348, w)
+                val left = x + (w - editorW) / 2
+                ClientUi.withOverlayLayer(g) {
+                    g.fill(0, 0, width, height, 0x99050910.toInt())
+                    hit(0, 0, width, height) { showDetail = false }
+                    hit(left, bodyY, editorW, bodyH) {}
+                    drawEditor(g, current, left, bodyY, editorW, bodyH, mouseX, mouseY)
+                }
+                return
+            }
         }
-        if (current != null && (!singlePane || showDetail)) {
-            val offset = if (singlePane) 0 else listW + gap
-            drawEditor(g, current, x + offset, bodyY, w - offset, bodyH, mouseX, mouseY)
-        }
+        val offset = if (singlePane) 0 else listW + gap
+        drawEditor(g, current, x + offset, bodyY, w - offset, bodyH, mouseX, mouseY)
     }
 
     private fun drawScroll(g: GuiGraphics, x: Int, y: Int, h: Int) {
@@ -213,84 +247,57 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
     else if (ClientUi.glassFrame) ClientUi.alpha(0xFF000000.toInt(), 0.38f)
         else ClientUi.over(ClientUi.alpha(0xFF000000.toInt(), 0.32f), ClientUi.PANEL)
 
-    private val categories = listOf(Page.ALL, Page.HUD, Page.VISUAL, Page.GAMEPLAY, Page.UTILITY, Page.FAVORITES)
+    private val categories = listOf(Page.ALL, Page.HUD, Page.VISUAL, Page.GAMEPLAY, Page.UTILITY)
 
-    private fun drawTabs(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
-        ClientUi.drawPanel(g, x, y, w, h, seeThrough = parentShown)
+    private fun drawNavigation(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
         val mid = y + h / 2
-        val brand = w >= 570
-        val icons = w >= 496
-        val start = x + if (brand) 112 else 34
-        RiverMainMenu.drawBrand(g, x + 10, mid - 9, 18)
-        if (brand) RiverText.drawBold(g, font, "River Client", x + 34, mid - 4, ClientUi.TEXT)
-        val space = w - (start - x) - 34
-        val tabW = min(94, space / categories.size)
-        val left = start + (space - tabW * categories.size) / 2
-        categories.forEachIndexed { index, entry ->
-            val tx = left + index * tabW
-            val selected = entry == page && searchText.isBlank()
-            val over = mx in tx until tx + tabW && my in y until y + h
-            val label = if (entry == Page.ALL) "All" else entry.label
-            val textW = font.width(label)
-            val useIcon = icons && textW + 22 <= tabW || textW + 4 > tabW
-            val useText = textW + 4 <= tabW
-            val group = (if (useText) textW else 0) + (if (!useIcon) 0 else if (useText) 16 else 11)
-            var cursor = tx + (tabW - group) / 2
-            val ink = if (selected || over) ClientUi.TEXT else ClientUi.MUTED
-            if (selected || over) {
-                ClientUi.fillRounded(g, tx + 1, y + 5, tabW - 2, h - 10, ClientUi.RADIUS_BUTTON,
-                    if (selected) ClientUi.alpha(ClientUi.ACCENT_A, 0.28f) else ClientUi.alpha(ClientUi.LIFT, 0.08f))
+        val gap = if (w >= 570) 5 else 3
+        val brand = w >= 460
+        val logoW = if (brand) font.width("River Client") + 43 else h
+        val labels = w >= 440
+        var bx = x
+        fun panel(size: Int) {
+            ClientUi.drawPanel(g, bx, y, size, h, ClientUi.RADIUS_BUTTON, parentShown, shadowSize = 6f)
+        }
+        panel(logoW)
+        RiverMainMenu.drawBrand(g, bx + if (brand) 7 else (h - 17) / 2, mid - 8, 17)
+        if (brand) RiverText.drawBold(g, font, "River Client", bx + 30, mid - 4, ClientUi.TEXT)
+        bx += logoW + gap
+        fun action(icon: String, label: String, text: Boolean = false, active: Boolean = false, click: () -> Unit) {
+            val size = if (text) font.width(label) + 35 else h
+            val over = mx in bx until bx + size && my in y until y + h
+            if (active) ClientUi.fillRounded(g, bx, y, size, h, ClientUi.RADIUS_BUTTON, ClientUi.ACCENT_A)
+            else panel(size)
+            if (over) {
+                if (!text) tooltip = label
+                ClientUi.fillRounded(g, bx, y, size, h, ClientUi.RADIUS_BUTTON, ClientUi.alpha(ClientUi.LIFT, 0.1f))
             }
-            if (useIcon) {
-                RiverIcons.draw(g, entry.icon, cursor, mid - 5, 11, if (selected) ClientUi.ACCENT_B else ink)
-                cursor += 16
-            }
-            if (useText) g.drawString(font, label, cursor, mid - 4, ink, false)
-            hit(tx, y + 2, tabW - 1, h - 4) { switchPage(entry) }
+            val ink = if (active) 0xFFF4F8FF.toInt() else if (text || over) ClientUi.TEXT else ClientUi.MUTED
+            RiverIcons.draw(g, icon, bx + if (text) 9 else (h - 12) / 2, mid - 6, 12, ink)
+            if (text) g.drawString(font, label, bx + 26, mid - 4, ink, false)
+            if (icon == "users" && (RiverSocial.unreadTotal > 0 || RiverSocial.requests.isNotEmpty()))
+                ClientUi.fillRounded(g, bx + size - 7, y + 3, 4, 4, 2, ClientUi.ACCENT_B)
+            hit(bx, y, size - 1, h - 1, click)
+            bx += size + gap
         }
-        val closeX = x + w - 30
-        val closeOver = mx in closeX..closeX + 24 && my in mid - 12..mid + 12
-        if (closeOver) ClientUi.fillRounded(g, closeX, mid - 12, 24, 24, ClientUi.RADIUS_BUTTON, ClientUi.PANEL_ALT)
-        RiverIcons.draw(g, "x", closeX + 7, mid - 5, 10, if (closeOver) ClientUi.TEXT else ClientUi.MUTED)
-        hit(closeX, mid - 12, 24, 24) { onClose() }
-    }
-
-    private fun drawDock(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
-        val showProfile = w >= 570
-        val profileW = if (showProfile) 104 else 0
-        val cell = min(90, (w - profileW - 12) / 5)
-        val dockW = cell * 5 + profileW + 12
-        val left = x + (w - dockW) / 2
-        val mid = y + h / 2
-        ClientUi.drawPanel(g, left, y, dockW, h, seeThrough = parentShown)
-        if (showProfile) {
-            val me = RiverSocial.selfName.ifEmpty { minecraft?.user?.name ?: "" }
-            PlayerHeads.draw(g, RiverSocial.selfUuid, me, left + 10, mid - 9, 18)
-            g.drawString(font, trim(me, 65), left + 34, mid - 9, ClientUi.TEXT, false)
-            g.drawString(font, trim(ConfigService.activeProfile(), 65), left + 34, mid + 2, ClientUi.MUTED, false)
-            g.fill(left + 103, y + 7, left + 104, y + h - 7, ClientUi.BORDER)
-            hit(left + 2, y + 2, profileW, h - 4) { switchPage(Page.SETTINGS) }
+        action("grid", "Modules", labels, page != Page.KEYS && page != Page.SETTINGS) { switchPage(Page.ALL) }
+        action("layout", "HUD editor", labels) { minecraft?.setScreen(RiverHudEditorScreen(this)) }
+        action("keyboard", "Keybinds", active = page == Page.KEYS) { switchPage(Page.KEYS) }
+        action("gear", "Settings", active = page == Page.SETTINGS) { switchPage(Page.SETTINGS) }
+        val end = x + w - h * 3 - gap * 2
+        if (end - bx >= 110) {
+            bx = end - 102 - gap
+            val name = RiverSocial.selfName.ifEmpty { minecraft?.user?.name ?: "" }
+            panel(102)
+            PlayerHeads.draw(g, RiverSocial.selfUuid, name, bx + 6, mid - 8, 16)
+            g.drawString(font, trim(name, 70), bx + 28, mid - 9, ClientUi.TEXT, false)
+            g.drawString(font, trim(ConfigService.activeProfile(), 70), bx + 28, mid + 2, ClientUi.MUTED, false)
+            hit(bx, y, 102, h) { switchPage(Page.SETTINGS) }
         }
-        fun action(i: Int, icon: String, label: String, active: Boolean = false, click: () -> Unit) {
-            val bx = left + profileW + 6 + i * cell
-            val hover = mx in bx until bx + cell && my in y until y + h
-            if (hover || active || i == 0) ClientUi.fillRounded(g, bx + 1, y + 4, cell - 2, h - 8, ClientUi.RADIUS_BUTTON,
-                ClientUi.alpha(if (active || i == 0) ClientUi.ACCENT_A else ClientUi.LIFT, if (active || hover) 0.24f else 0.14f))
-            val iconW = if (font.width(label) + 22 <= cell) 17 else 0
-            val text = trim(label, cell - iconW - 5)
-            val tx = bx + (cell - font.width(text) - iconW) / 2
-            val fg = if (active || hover || i == 0) ClientUi.TEXT else ClientUi.MUTED
-            if (iconW > 0) RiverIcons.draw(g, icon, tx, mid - 5, 11, if (i == 0 || active) ClientUi.ACCENT_B else fg)
-            g.drawString(font, text, tx + iconW, mid - 4, fg, false)
-            if (i == 1 && (RiverSocial.unreadTotal > 0 || RiverSocial.requests.isNotEmpty()))
-                ClientUi.fillRounded(g, bx + cell - 7, y + 5, 4, 4, 2, ClientUi.ACCENT_B)
-            hit(bx, y + 2, cell - 1, h - 4, click)
-        }
-        action(0, "layout", "HUD Editor") { minecraft?.setScreen(RiverHudEditorScreen(this)) }
-        action(1, "users", "Friends") { minecraft?.setScreen(RiverFriendsScreen(this)) }
-        action(2, "shirt", "Cosmetics") { minecraft?.setScreen(RiverCosmeticsScreen(this)) }
-        action(3, "keyboard", "Keybinds", page == Page.KEYS) { switchPage(Page.KEYS) }
-        action(4, "gear", "Settings", page == Page.SETTINGS && searchText.isBlank()) { switchPage(Page.SETTINGS) }
+        bx = end
+        action("users", "Friends") { minecraft?.setScreen(RiverFriendsScreen(this)) }
+        action("shirt", "Cosmetics") { minecraft?.setScreen(RiverCosmeticsScreen(this)) }
+        action("x", "Close") { onClose() }
     }
 
     private fun switchPage(target: Page) {
@@ -341,12 +348,15 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         }
     }
 
-    private val catalog by lazy {
-        ModuleRegistry.all.sortedWith(compareByDescending<Module> { it.id == "stats" }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.displayName })
+    private val catalog by lazy { ModuleRegistry.all.sortedBy { it.displayName.lowercase() } }
+
+    private val cardCatalog by lazy {
+        val first = listOf("stats", "armor_hud", "keystrokes", "crosshair", "coordinates", "potion_hud",
+            "toggle_sprint", "zoom", "inventory_hud", "block_outline", "counters", "now_playing")
+        catalog.sortedBy { first.indexOf(it.id).takeIf { i -> i >= 0 } ?: first.size }
     }
 
-    private fun pageModules(): List<Module> = catalog.filter { module ->
+    private fun pageModules(): List<Module> = (if (cards && page == Page.ALL) cardCatalog else catalog).filter { module ->
         module.showInMenu && when (page) {
             Page.FAVORITES -> module.favorite
             Page.ALL -> true
@@ -372,7 +382,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
                     .thenBy { it.displayName.lowercase() }
             )
         }
-        return matches
+        return if (onlyOn) matches.filter { it.enabled } else matches
     }
 
     private fun selectModule(module: Module?) {
@@ -389,105 +399,204 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         searchFocused = false
     }
 
+    private fun browserTools(g: GuiGraphics, x: Int, y: Int, w: Int, mx: Int, my: Int): Int {
+        val twoLines = w < 380
+        val tx = x + 7
+        val ty = y + 6
+        val sy = if (twoLines) ty + 27 else ty
+        val right = x + w - 7
+        val gap = 3
+        val toolStart = right - 3 * (24 + gap) + gap
+        val tabsEnd = if (twoLines) right else toolStart - min(182, w / 4) - 6
+        val widths = categories.map { font.width(if (it == Page.ALL) "All" else it.label) }
+        val pad = ((tabsEnd - tx - widths.sum()) / categories.size).coerceIn(0, 27)
+        val useIcons = pad < 7
+        var tabX = tx
+        fun button(bx: Int, by: Int, bw: Int, icon: String, label: String, active: Boolean, text: Boolean, click: () -> Unit) {
+            val over = mx in bx until bx + bw && my in by until by + 24
+            val bg = when {
+                active -> ClientUi.alpha(ClientUi.ACCENT_A, 0.3f)
+                over -> ClientUi.alpha(ClientUi.LIFT, 0.14f)
+                else -> ClientUi.alpha(ClientUi.LIFT, 0.065f)
+            }
+            ClientUi.fillRounded(g, bx, by, bw, 24, ClientUi.RADIUS_BUTTON, bg)
+            val ink = if (over || active) ClientUi.TEXT else ClientUi.MUTED
+            if (text && font.width(label) <= bw - 4) {
+                g.drawString(font, label, bx + (bw - font.width(label)) / 2, by + 8, ink, false)
+            } else {
+                RiverIcons.draw(g, icon, bx + (bw - 11) / 2, by + 6, 11, if (active) ClientUi.ACCENT_B else ink)
+                if (over) tooltip = label
+            }
+            hit(bx, by, bw - 1, 23, click)
+        }
+        categories.forEachIndexed { index, tab ->
+            val tabW = if (useIcons) (tabsEnd - tx) / categories.size else widths[index] + pad
+            button(tabX, ty, tabW - gap, tab.icon, if (tab == Page.ALL) "All" else tab.label,
+                tab == page && searchText.isBlank(), !useIcons) { switchPage(tab) }
+            tabX += tabW
+        }
+        val sx = if (twoLines) tx else tabsEnd + 3
+        drawSearch(g, sx, sy, toolStart - sx - 5, mx, my)
+        button(toolStart, sy, 24, "power", if (onlyOn) "Show all" else "Enabled only", onlyOn, false) {
+            onlyOn = !onlyOn
+            scrollByPage[page] = 0
+            resultIndex = 0
+        }
+        button(toolStart + 27, sy, 24, "star", "Favorites", page == Page.FAVORITES, false) {
+            switchPage(if (page == Page.FAVORITES) Page.ALL else Page.FAVORITES)
+        }
+        button(toolStart + 54, sy, 24, if (cards) "list" else "grid", if (cards) "Compact view" else "Preview cards", false, false) {
+            RiverRuntime.config.moduleCards = !cards
+            showDetail = false
+            scrollByPage.clear()
+            revealResult = false
+            saveNow()
+        }
+        return sy + 31
+    }
+
     private fun drawBrowser(g: GuiGraphics, modules: List<Module>, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
         ClientUi.drawPanel(g, x, y, w, h, seeThrough = parentShown)
-        val searching = searchText.isNotBlank()
-        val filter = when {
-            searching -> if (modules.size == 1) "1 result" else modules.size.toString() + " results"
-            onlyOn -> "Show all"
-            w < 280 -> "Enabled"
-            else -> "Enabled only"
-        }
-        val filterW = font.width(filter) + 18
-        val fx = x + w - filterW - 8
-        drawSearch(g, x + 8, y + 7, fx - x - 14, mx, my)
-        val overFilter = !searching && mx in fx until fx + filterW && my in y + 7 until y + 31
-        if (!searching) {
-            val tint = if (onlyOn || overFilter) ClientUi.alpha(ClientUi.ACCENT_A, 0.24f) else ClientUi.alpha(ClientUi.LIFT, 0.07f)
-            ClientUi.fillRounded(g, fx, y + 7, filterW, 24, ClientUi.RADIUS_BUTTON, tint)
-            hit(fx, y + 7, filterW, 24) { onlyOn = !onlyOn; scrollByPage[page] = 0 }
-        }
-        g.drawString(font, filter, fx + 9, y + 15, if (overFilter || onlyOn) ClientUi.TEXT else ClientUi.MUTED, false)
-
-        // Aim for whole rows. Only use three columns when two would need scrolling.
-        val top = y + 37
-        val available = h - 45
-        val capacity = max(1, available / if (available < 150) 18 else 21)
-        val cols = when {
-            w >= 500 && modules.size > capacity * 2 -> 3
-            w >= 304 -> 2
-            else -> 1
-        }
+        if (ClientUi.glassFrame) ClientUi.fillRounded(g, x, y, w, h, ClientUi.RADIUS_PANEL, ClientUi.alpha(ClientUi.PANEL, 0.41f))
+        val top = browserTools(g, x, y, w, mx, my)
+        val left = x + 7
+        val layout = ModuleLayout(cards, w - 17, y + h - top - 6, modules.size, !cards && searchText.isBlank())
+        val cols = layout.columns
+        val rowH = layout.stride
+        val viewH = layout.viewport
         browserColumns = cols
-        val totalRows = (modules.size + cols - 1) / cols
-        val rowH = min(28, available / totalRows.coerceIn(1, capacity))
-        val viewH = available / rowH * rowH
         scrollStep = rowH
-        val left = x + 6
-        val gap = 7
-        val rowW = (w - 15 - (cols - 1) * gap) / cols
         contentRect = intArrayOf(x, top, x + w, top + viewH)
-        contentHeight = totalRows * rowH
+        contentHeight = layout.content
         if (modules.isEmpty()) {
             val empty = when {
-                searching -> "No matching modules"
+                searchText.isNotBlank() -> "No matching modules"
                 onlyOn -> "No enabled modules"
                 else -> "Star a module to add it here"
             }
-            val tx = x + (w - font.width(empty)) / 2
-            g.drawString(font, empty, tx, top + viewH / 2 - 4, ClientUi.MUTED, false)
+            g.drawString(font, empty, x + (w - font.width(empty)) / 2, top + viewH / 2 - 4, ClientUi.MUTED, false)
             return
         }
         val limit = max(0, contentHeight - viewH)
         var scroll = (scrollByPage.getOrDefault(page, 0) / rowH * rowH).coerceIn(0, limit)
         if (revealResult) {
-            val selectedY = modules.indexOf(selectedModule).coerceAtLeast(0) / cols * rowH
+            val selectedY = layout.row(modules.indexOf(selectedModule).coerceAtLeast(0)) * rowH
             scroll = scroll.coerceIn(selectedY + rowH - viewH, selectedY).coerceIn(0, limit)
             revealResult = false
         }
         scrollByPage[page] = scroll
-        val first = scroll / rowH * cols
-        val end = min(modules.size, first + viewH / rowH * cols)
-        for (col in 1 until cols) {
-            val divider = left + col * (rowW + gap) - 4
-            g.fill(divider, top + 2, divider + 1, top + min(viewH, contentHeight) - 2, ClientUi.alpha(ClientUi.MUTED, 0.16f))
-        }
-        ClientUi.withScissor(g, left, top, x + w - 7, top + viewH) {
-            for (index in first until end) {
-                val module = modules[index]
-                val rowX = left + index % cols * (rowW + gap)
-                val rowY = top + index / cols * rowH - scroll
-                val mid = rowY + rowH / 2
-                val over = mx in rowX until rowX + rowW && my in rowY until rowY + rowH && my in top until top + viewH
-                val selected = selectedModule === module
-                val tint = ClientUi.hover("browser:" + module.id, over)
-                if (selected || tint > 0.01f) {
-                    val bg = if (selected) ClientUi.alpha(ClientUi.ACCENT_A, 0.22f) else ClientUi.alpha(ClientUi.LIFT, 0.08f * tint)
-                    ClientUi.fillRounded(g, rowX, rowY + 1, rowW, rowH - 2, ClientUi.RADIUS_BUTTON, bg)
-                }
-                if (selected) ClientUi.fillRounded(g, rowX, mid - 7, 2, 14, 1, ClientUi.ACCENT_B)
-                val ink = when {
-                    module.comingSoon -> ClientUi.DIM
-                    module.enabled && !ServerSafety.allows(module) -> ClientUi.WARNING
-                    selected || over || module.enabled -> ClientUi.TEXT
-                    else -> ClientUi.MUTED
-                }
-                RiverIcons.draw(g, module.icon, rowX + 7, mid - 6, 12, if (selected) ClientUi.ACCENT_B else ink)
-                val toggleX = rowX + rowW - 33
-                val nameX = rowX + 24
-                val name = trim(module.displayName, toggleX - 6 - nameX - if (module.favorite) 15 else 0)
-                g.drawString(font, name, nameX, mid - 4, ink, false)
-                if (module.favorite) RiverIcons.draw(g, "star", nameX + font.width(name) + 5, mid - 5, 10, 0xFFFFC14B.toInt())
-                if (module.comingSoon) {
-                    g.drawString(font, "Soon", toggleX, mid - 4, ClientUi.DIM, false)
-                } else {
-                    contentHit(rowX, rowY, rowW - 1, rowH - 1) { resultIndex = index; openPanelFor(module) }
-                    ClientUi.drawCompactToggle(g, toggleX, mid - 6, module.enabled, over && mx >= toggleX - 4, module.id)
-                    contentHit(toggleX - 4, rowY, 36, rowH - 1) { module.enabled = !module.enabled }
-                }
+        val cell = layout.cellWidth
+        for (col in 0 until cols) {
+            val cx = left + col * (cell + layout.gap)
+            if (!cards && col != 0 && modules.size > col) {
+                g.fill(cx - 4, top, cx - 3, top + min(viewH, contentHeight), ClientUi.alpha(ClientUi.MUTED, 0.18f))
+            }
+            for (row in 0 until min(viewH, contentHeight) / rowH) {
+                val index = layout.index(row + scroll / rowH, col)
+                val module = modules.getOrNull(index) ?: break
+                val cy = top + row * rowH
+                if (cards) drawCard(g, module, index, cx, cy, cell, rowH - 4, mx, my)
+                else drawEntry(g, module, index, cx, cy, cell, rowH, mx, my)
             }
         }
         drawScroll(g, x + w - 6, top, viewH)
+    }
+
+    private fun drawEntry(g: GuiGraphics, module: Module, index: Int, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
+        val mid = y + h / 2
+        val hover = mx in x until x + w && my in y until y + h
+        val selected = selectedModule === module
+        val accent = ClientUi.ACCENT_B
+        val blocked = module.enabled && !ServerSafety.allows(module)
+        val ink = when {
+            module.comingSoon -> ClientUi.DIM
+            blocked -> ClientUi.WARNING
+            hover || selected || module.enabled -> ClientUi.TEXT
+            else -> ClientUi.MUTED
+        }
+        if (selected || hover) {
+            ClientUi.fillRounded(g, x, y, w, h, ClientUi.RADIUS_BUTTON,
+                if (selected) ClientUi.alpha(ClientUi.ACCENT_A, 0.25f) else ClientUi.alpha(ClientUi.LIFT, 0.09f))
+            if (selected) g.fill(x, y + 2, x + 2, y + h - 2, accent)
+        }
+        val checkX = x + 6
+        if (module.enabled) {
+            ClientUi.fillRounded(g, checkX, mid - 5, 10, 10, 2, if (blocked) ClientUi.WARNING else accent)
+            RiverIcons.draw(g, "check", checkX + 1, mid - 4, 8, 0xFF101722.toInt())
+        } else {
+            ClientUi.drawRoundedBorder(g, checkX, mid - 5, 10, 10, 2, if (hover && mx < x + 20) accent else ClientUi.MUTED)
+        }
+        val star = module.favorite || hover
+        val room = w - 24 - if (star) 15 else 0
+        val icon = w >= font.width(module.displayName) + 54
+        if (icon) RiverIcons.draw(g, module.icon, x + 21, mid - 6, 12, ink)
+        val textX = x + if (icon) 36 else 21
+        val name = trim(module.displayName, room - if (icon) 15 else 0)
+        g.drawString(font, name, textX, mid - 4, ink, false)
+        if (hover && name != module.displayName) tooltip = module.displayName
+        if (module.comingSoon) return
+        contentHit(x + 20, y, w - 21, h - 1) { resultIndex = index; openPanelFor(module) }
+        contentHit(x, y, 19, h - 1) { module.enabled = !module.enabled }
+        if (star) {
+            RiverIcons.draw(g, "star", x + w - 14, mid - 5, 10, if (module.favorite) accent else ink)
+            contentHit(x + w - 17, y, 16, h - 1) { module.favorite = !module.favorite }
+        }
+    }
+
+    private fun drawCard(g: GuiGraphics, module: Module, index: Int, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
+        val hover = mx in x until x + w && my in y until y + h
+        val highlight = hover || searchFocused && searchText.isNotBlank() && selectedModule === module
+        val ink = if (module.enabled || highlight) ClientUi.TEXT else ClientUi.MUTED
+        val bg = if (ClientUi.glassFrame) ClientUi.alpha(ClientUi.PANEL, 0.59f) else ClientUi.PANEL
+        ClientUi.fillRounded(g, x, y, w, h, ClientUi.RADIUS_CARD, bg)
+        ClientUi.drawRoundedBorder(g, x, y, w, h, ClientUi.RADIUS_CARD, if (highlight) ClientUi.ACCENT_B else ClientUi.alpha(ClientUi.MUTED, 0.15f))
+        val titleW = w - 24
+        val scale = (titleW.toFloat() / font.width(module.displayName)).coerceIn(0.82f, 1f)
+        val name = trim(module.displayName, (titleW / scale).toInt())
+        ClientUi.withTransform(g, (x + 6).toFloat(), (y + 6).toFloat(), scale) {
+            g.drawString(font, name, 0, 0, ink, false)
+        }
+        if (hover && my < y + 16 && name != module.displayName) tooltip = module.displayName
+        RiverIcons.draw(g, "star", x + w - 15, y + 5, 10, if (module.favorite) ClientUi.ACCENT_B else ClientUi.MUTED)
+        val buttonH = if (h >= 80) 18 else 15
+        val by = y + h - buttonH - 5
+        val previewH = by - y - 20
+        val client = minecraft
+        val bounds = if (client?.level != null && (module.category == ModuleCategory.HUD || module is CrosshairModule))
+            module.previewBounds(client) else null
+        if (client != null && bounds != null && bounds[3] <= previewH * 2 && bounds[2] <= (w - 8) * 2) {
+            drawModulePreview(g, client, module, bounds, x + 4, y + 17, w - 8, previewH, card = true)
+        } else {
+            val size = min(26, previewH)
+            RiverIcons.draw(g, module.icon, x + (w - size) / 2, y + 17 + (previewH - size) / 2, size, ink)
+        }
+        val blocked = module.enabled && !ServerSafety.allows(module)
+        val sx = x + buttonH + 8
+        val sw = w - buttonH - 13
+        val actionHover = hover && my >= by && mx >= sx
+        val toggleColor = when {
+            blocked -> ClientUi.alpha(ClientUi.WARNING, 0.23f)
+            module.enabled -> ClientUi.alpha(ClientUi.ACCENT_A, if (actionHover) 0.51f else 0.31f)
+            else -> ClientUi.alpha(ClientUi.LIFT, if (actionHover) 0.16f else 0.08f)
+        }
+        ClientUi.fillRounded(g, x + 5, by, buttonH, buttonH, ClientUi.RADIUS_BUTTON,
+            ClientUi.alpha(ClientUi.LIFT, if (hover && my >= by && mx < sx) 0.16f else 0.08f))
+        RiverIcons.draw(g, "gear", x + 5 + (buttonH - 10) / 2, by + (buttonH - 10) / 2, 10, ink)
+        ClientUi.fillRounded(g, sx, by, sw, buttonH, ClientUi.RADIUS_BUTTON, toggleColor)
+        val label = when {
+            module.comingSoon -> "Soon"
+            blocked -> "Paused"
+            module.enabled -> "Enabled"
+            else -> "Disabled"
+        }
+        val check = module.enabled && !blocked && sw > font.width(label) + 18
+        val tx = sx + (sw - font.width(label) + if (check) 13 else 0) / 2
+        if (check) RiverIcons.draw(g, "check", tx - 13, by + buttonH / 2 - 5, 10, ClientUi.TEXT)
+        g.drawString(font, label, tx, by + buttonH / 2 - 4, if (blocked) ClientUi.WARNING else ink, false)
+        if (module.comingSoon) return
+        contentHit(x, y, w - 1, h - 1) { resultIndex = index; openPanelFor(module) }
+        contentHit(x + w - 19, y, 18, 17) { module.favorite = !module.favorite }
+        contentHit(sx - 1, by - 2, sw + 3, buttonH + 4) { module.enabled = !module.enabled }
     }
 
     // Short alternatives for the narrow editor header.
@@ -533,6 +642,29 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         else -> module.description
     }
 
+    private fun drawPresets(g: GuiGraphics, module: CrosshairModule, left: Int, y: Int, w: Int, mx: Int, my: Int) {
+        val step = (w + 4) / quickPresets.size
+        val selected = module.editorSettings().normalPreset
+        quickPresets.forEachIndexed { index, (id, label) ->
+            val px = left + index * step
+            val over = mx in px until px + step - 4 && my in y until y + 22
+            val active = id == selected
+            val fill = when {
+                active -> ClientUi.alpha(ClientUi.ACCENT_A, 0.28f)
+                over -> ClientUi.alpha(ClientUi.LIFT, 0.16f)
+                else -> ClientUi.alpha(ClientUi.LIFT, 0.07f)
+            }
+            ClientUi.fillRounded(g, px, y, step - 4, 22, ClientUi.RADIUS_BUTTON, fill)
+            if (active) ClientUi.drawRoundedBorder(g, px, y, step - 4, 22, ClientUi.RADIUS_BUTTON, ClientUi.ACCENT_B)
+            module.drawPreset(g, id, px + (step - 4) / 2, y + 11)
+            if (over) tooltip = label
+            hit(px, y, step - 5, 21) {
+                module.choosePreset(id)
+                settingsPanel.scrollToTop()
+            }
+        }
+    }
+
     private fun drawEditor(g: GuiGraphics, module: Module, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
         ClientUi.drawPanel(g, x, y, w, h, seeThrough = parentShown)
         if (ClientUi.glassFrame) ClientUi.fillRounded(g, x, y, w, h, ClientUi.RADIUS_PANEL, ClientUi.alpha(ClientUi.PANEL_SOFT, 0.38f))
@@ -542,14 +674,13 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         val switchX = x + w - 50
         val starX = switchX - 25
         val overStar = mx in starX - 5..starX + 16 && my in y + 14..y + 36
-        val starInk = if (module.favorite) 0xFFFFC14B.toInt() else if (overStar) ClientUi.TEXT else ClientUi.MUTED
+        val starInk = if (module.favorite) ClientUi.ACCENT_B else if (overStar) ClientUi.TEXT else ClientUi.MUTED
         RiverIcons.draw(g, "star", starX, y + 19, 12, starInk)
         hit(starX - 5, y + 14, 21, 22) { module.favorite = !module.favorite }
         ClientUi.drawMinimalToggle(g, switchX, y + 18, module.enabled, mx in switchX - 4..switchX + 38 && my in y + 14..y + 36, "detail:" + module.id)
         hit(switchX - 4, y + 14, 42, 22) { module.enabled = !module.enabled }
 
         RiverIcons.draw(g, module.icon, left, y + 15, 20, ClientUi.ACCENT_B)
-        RiverText.drawBold(g, font, trim(module.displayName, starX - tx - 16), tx, y + 14, ClientUi.TEXT)
         val blocked = module.enabled && !ServerSafety.allows(module)
         val caption = when {
             blocked && ServerSafety.cinematicMode -> "Paused by cinematic mode"
@@ -557,15 +688,31 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
             font.width(module.description) > starX - tx - 10 -> cardCaption(module)
             else -> module.description
         }
-        g.drawString(font, trim(caption, starX - tx - 10), tx, y + 27, if (blocked) ClientUi.WARNING else ClientUi.MUTED, false)
+        val showCaption = blocked || font.width(caption) <= starX - tx - 10
+        RiverText.drawBold(g, font, trim(module.displayName, starX - tx - 10), tx, y + if (showCaption) 14 else 21, ClientUi.TEXT)
+        if (showCaption) g.drawString(font, trim(caption, starX - tx - 10), tx, y + 27, if (blocked) ClientUi.WARNING else ClientUi.MUTED, false)
+        else if (mx in left until starX && my in y until y + 40) tooltip = module.description
 
         var cy = y + 49
         val client = minecraft
         val bounds = client?.let { module.previewBounds(it) }
         if (bounds != null && client != null && h >= 212) {
-            val previewH = (h / 4).coerceIn(47, 96)
+            val previewH = (h / if (module is CrosshairModule && h < 400) 5 else 4).coerceIn(47, 96)
             drawModulePreview(g, client, module, bounds, left, cy, w - 28, previewH)
             cy += previewH + 8
+            if (module is CrosshairModule) {
+                val label = if (scenePreview) "World" else "Grid"
+                val bw = font.width(label) + 10
+                val bx = x + w - bw - 18
+                val by = cy - 27
+                ClientUi.fillRounded(g, bx, by, bw, 15, ClientUi.RADIUS_BUTTON, ClientUi.alpha(ClientUi.PANEL, 0.9f))
+                g.drawString(font, label, bx + 5, by + 4, ClientUi.TEXT, false)
+                hit(bx, by, bw, 15) { scenePreview = !scenePreview }
+                if (h >= 285) {
+                    drawPresets(g, module, left, cy, w - 28, mx, my)
+                    cy += 24
+                }
+            }
         } else {
             g.fill(left, cy - 1, x + w - 14, cy, ClientUi.BORDER)
         }
@@ -591,10 +738,20 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         if (singlePane) {
             ClientUi.drawFlatButton(g, font, left, footer + 6, 62, 20, "Back", mx in left..left + 62 && my in footer + 6..footer + 26)
             hit(left, footer + 6, 62, 20) { showDetail = false; settingsPanel.resetTransientState() }
-        } else if (module.keybind >= 0) {
-            RiverIcons.draw(g, "keyboard", left, footer + 11, 12, ClientUi.MUTED)
-            val key = dev.wyz.clientcore.ui.widget.InputNames.keyName(module.keybind)
-            g.drawString(font, key, left + 18, footer + 12, ClientUi.MUTED, false)
+        } else {
+            val id = "toggle:" + module.id
+            val key = when {
+                capturingKeyId == id -> "Press a key"
+                module.keybind < 0 -> "Unbound"
+                else -> dev.wyz.clientcore.ui.widget.InputNames.keyName(module.keybind)
+            }
+            val keyWidth = min(font.width(key) + 30, bx - left - 5)
+            val over = mx in left until left + keyWidth && my in footer + 6 until footer + 26
+            ClientUi.fillRounded(g, left, footer + 6, keyWidth, 20, ClientUi.RADIUS_BUTTON,
+                if (over) ClientUi.PANEL_ALT else wellBg())
+            RiverIcons.draw(g, "keyboard", left + 6, footer + 11, 10, ClientUi.MUTED)
+            g.drawString(font, trim(key, keyWidth - 25), left + 21, footer + 12, ClientUi.TEXT, false)
+            hit(left, footer + 6, keyWidth, 20) { capturingKeyId = id }
         }
         settingsPanel.render(g, font, x + 4, cy, w - 8, panelBodyBottom - cy, mx, my, y + 3, y + h - 3)
     }
@@ -612,24 +769,28 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         x: Int,
         y: Int,
         w: Int,
-        h: Int
+        h: Int,
+        card: Boolean = false
     ) {
-        ClientUi.fillRoundedGradient(g, x, y, w, h, ClientUi.RADIUS_CARD,
-            ClientUi.over(ClientUi.alpha(ClientUi.ACCENT_A, 0.16f), ClientUi.PANEL), ClientUi.PANEL)
-        val dot = ClientUi.alpha(ClientUi.MUTED, 0.18f)
-        for (dy in 8 until h - 4 step 12) {
-            for (dx in 8 until w - 4 step 12) g.fill(x + dx, y + dy, x + dx + 1, y + dy + 1, dot)
+        val scene = module is CrosshairModule && scenePreview && MenuSlides.drawPreview(g, x, y, w, h)
+        if (scene) {
+            g.fill(x, y, x + w, y + h, 0x40060911)
+        } else if (!card) {
+            ClientUi.fillRoundedGradient(g, x, y, w, h, ClientUi.RADIUS_CARD,
+                ClientUi.over(ClientUi.alpha(ClientUi.ACCENT_A, 0.16f), ClientUi.PANEL), ClientUi.PANEL)
+            val dot = ClientUi.alpha(ClientUi.MUTED, 0.18f)
+            for (dy in 8 until h - 4 step 12) {
+                for (dx in 8 until w - 4 step 12) g.fill(x + dx, y + dy, x + dx + 1, y + dy + 1, dot)
+            }
         }
 
         val bw = bounds[2].coerceAtLeast(1)
         val bh = bounds[3].coerceAtLeast(1)
         // Fits what is there, then stays inside a range: a one-pixel crosshair blown up
         // to fill the box would be a lie about its size, and so would a shrunken HUD.
-        val fit = min((w - 14).toFloat() / bw, (h - 14).toFloat() / bh)
-        // Whole-number scale and a whole-pixel offset when enlarging: at 1.7x a one-pixel
-        // line lands on one screen pixel here and two there, which is what made the
-        // crosshair preview look mangled.
-        val scale = if (fit >= 1f) floor(fit.coerceAtMost(2.5f)) else fit.coerceAtLeast(0.4f)
+        val inset = if (card) 3 else 14
+        val fit = min((w - inset).toFloat() / bw, (h - inset).toFloat() / bh)
+        val scale = if (fit >= 1f) floor(fit.coerceAtMost(if (card) 1f else 2f)) else fit.coerceAtLeast(0.01f)
         val dx = ((x + w / 2f) - (bounds[0] + bw / 2f) * scale).roundToInt().toFloat()
         val dy = ((y + h / 2f) - (bounds[1] + bh / 2f) * scale).roundToInt().toFloat()
 
@@ -1498,6 +1659,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
 *///?}
 
         searchFocused = false
+        if (page != Page.KEYS) capturingKeyId = null
         // Any click commits the hex field; the box's own hit re-focuses it right after.
         if (themeHexFocused) applyThemeHex()
 
@@ -1585,7 +1747,12 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         }
 
         capturingKeyId?.let { id ->
-            (clientKeyRows() + moduleKeyRows).firstOrNull { it.id == id }?.set?.invoke(if (key == GLFW.GLFW_KEY_ESCAPE) -1 else key)
+            val code = if (key == GLFW.GLFW_KEY_ESCAPE) -1 else key
+            if (id.startsWith("toggle:")) {
+                selectedModule?.takeIf { id == "toggle:" + it.id }?.keybind = code
+            } else {
+                (clientKeyRows() + moduleKeyRows).firstOrNull { it.id == id }?.set?.invoke(code)
+            }
             capturingKeyId = null
             swallowChar = true
             saveNow()

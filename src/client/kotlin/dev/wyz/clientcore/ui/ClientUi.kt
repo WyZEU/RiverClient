@@ -267,9 +267,9 @@ object ClientUi {
      * [seeThrough] is for a panel with another menu behind it: the blurred world would hide
      * that menu, so the panel is a see-through tint over it instead.
      */
-    fun drawPanel(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, radius: Int = RADIUS_PANEL, seeThrough: Boolean = false) {
+    fun drawPanel(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, radius: Int = RADIUS_PANEL, seeThrough: Boolean = false, shadowSize: Float = 22f) {
         // A soft shadow lifts the glass off the world where the shape shader can draw one.
-        if (RiverShapes.available) RiverShapes.shadow(g, x, y, w, h, radius, 0x8C000000.toInt(), 22f)
+        if (RiverShapes.available) RiverShapes.shadow(g, x, y, w, h, radius, 0x8C000000.toInt(), shadowSize)
         if (!seeThrough && Glass.backdrop(g, x, y, w, h, radius)) {
             // The blurred world under a tint, as Glass.surface draws it. No light band along the
             // top: a straight highlight poked out past the rounded corners and read as a stray line.

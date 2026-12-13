@@ -7,6 +7,7 @@ import dev.wyz.clientcore.module.ModuleRegistry
 import dev.wyz.clientcore.ui.ClientUi
 import dev.wyz.clientcore.ui.RiverIcons
 import dev.wyz.clientcore.ui.RiverScreen
+import dev.wyz.clientcore.ui.menu.RiverMainMenu
 //? if >=26.1 {
 /*import dev.wyz.clientcore.compat.*
 *///?} else {
@@ -142,6 +143,8 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
     private var guideX = -1
     private var guideY = -1
     private var resetArmedAt = 0L
+    private var snapEnabled = true
+    private var quickModule: Module? = null
 
 
 
@@ -199,7 +202,11 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
             if (guideY >= 0) g.fill(0, guideY, width, guideY + 1, ClientUi.alpha(ClientUi.ACCENT_B, 0.85f))
         }
 
-        editableModules().forEach { module ->
+        val editing = dragging != null || resizing != null
+        var hoveredModule: Module? = null
+        var dockClear = true
+        val modules = editableModules()
+        modules.forEach { module ->
             val (mw, mh) = module.editorApproximateSize(client)
             val hovered = mouseX in module.x until module.x + mw && mouseY in module.y until module.y + mh &&
                 !overSide(mouseX.toDouble(), mouseY.toDouble())
@@ -222,17 +229,22 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
                 else -> ClientUi.alpha(ClientUi.BORDER, 0.55f)
             }
             ClientUi.drawRoundedBorder(g, module.x - 3, module.y - 3, mw + 6, mh + 6, 6, border)
-            if (hovered && !isDragging && !isSelected) {
-                val labelW = font.width(module.displayName) + 10
-                val left = module.x.coerceIn(2, maxOf(2, width - labelW - 2))
-                val top = if (module.y >= 22) module.y - 20 else min(height - 16, module.y + mh + 5)
-                ClientUi.fillRounded(g, left, top, labelW, 14, ClientUi.RADIUS_BUTTON, ClientUi.PANEL)
-                g.drawString(font, module.displayName, left + 5, top + 3, ClientUi.TEXT, false)
-            }
+            if (hovered) hoveredModule = module
+            if (module.x < width / 2 + 66 && module.x + mw > width / 2 - 66 &&
+                module.y < height / 2 + 64 && module.y + mh > height / 2 - 64) dockClear = false
         }
 
         ClientUi.withOverlayLayer(g) {
-            drawTopBar(g, mouseX, mouseY)
+            if (!editing && !pickerOpen && selected == null) {
+                val previous = quickModule?.takeIf { it.enabled }
+                val quick = previous?.takeIf { overQuick(it, mouseX, mouseY) } ?: hoveredModule
+                quickModule = quick
+                quick?.let { drawQuickActions(g, it, mouseX, mouseY) }
+                if (dockClear) drawDock(g, mouseX, mouseY) else drawTopBar(g, mouseX, mouseY)
+            } else {
+                quickModule = null
+                if (!editing) drawTopBar(g, mouseX, mouseY)
+            }
             if (pickerOpen) drawElements(g, mouseX, mouseY)
             else selected?.let { drawSidePanel(g, client, it, mouseX, mouseY) }
         }
@@ -309,6 +321,75 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         return "$t…"
     }
 
+    private fun quickBounds(module: Module): IntArray {
+        val (_, mh) = module.editorApproximateSize(net.minecraft.client.Minecraft.getInstance())
+        val w = font.width(module.displayName) + 52
+        val x = module.x.coerceIn(2, maxOf(2, width - w - 2))
+        val y = if (module.y + mh + 26 < height) module.y + mh + 5 else maxOf(2, module.y - 24)
+        return intArrayOf(x, y, w)
+    }
+
+    private fun overQuick(module: Module, mx: Int, my: Int): Boolean {
+        val (x, y, w) = quickBounds(module)
+        return mx in x..x + w && my in y - 6..y + 25
+    }
+
+    private fun drawQuickActions(g: GuiGraphics, module: Module, mx: Int, my: Int) {
+        val (x, y, w) = quickBounds(module)
+        ClientUi.fillRounded(g, x, y, w, 19, ClientUi.RADIUS_BUTTON, ClientUi.PANEL)
+        g.drawString(font, module.displayName, x + 6, y + 6, ClientUi.TEXT, false)
+        val edit = x + w - 40
+        val hide = x + w - 20
+        RiverIcons.draw(g, "gear", edit + 4, y + 4, 11, if (mx in edit until hide && my in y..y + 19) ClientUi.ACCENT_B else ClientUi.MUTED)
+        RiverIcons.draw(g, "x", hide + 4, y + 4, 11, if (mx in hide..hide + 20 && my in y..y + 19) ClientUi.DANGER else ClientUi.MUTED)
+        hit(x, y, w - 21, 19) { select(module) }
+        hit(hide, y, 20, 19) { module.enabled = false; quickModule = null }
+    }
+
+    private fun resetLayout() {
+        val now = System.currentTimeMillis()
+        if (now - resetArmedAt < 3000) {
+            ModuleRegistry.all.filter { it.acceptsDraggablePosition() }.forEach { it.resetPosition() }
+            resetArmedAt = 0
+        } else resetArmedAt = now
+    }
+
+    /** Keep the middle of the world free whenever a widget occupies it. */
+    private fun drawDock(g: GuiGraphics, mx: Int, my: Int) {
+        val x = width / 2 - 58
+        val y = height / 2 - 4
+        RiverMainMenu.drawBrand(g, width / 2 - 20, y - 46, 40)
+        ClientUi.drawPanel(g, x, y, 116, 28, shadowSize = 7f)
+        val widthLabel = font.width("Modules")
+        val left = x + (116 - widthLabel - 17) / 2
+        val over = mx in x until x + 116 && my in y until y + 28
+        RiverIcons.draw(g, "grid", left, y + 8, 12, if (over) ClientUi.ACCENT_B else ClientUi.TEXT)
+        g.drawString(font, "Modules", left + 17, y + 10, ClientUi.TEXT, false)
+        hit(x, y, 116, 28) {
+            if (parent is RiverMenuScreen) onClose() else minecraft?.setScreen(RiverMenuScreen(parent))
+        }
+        val ty = y + 33
+        var hint = ""
+        fun action(i: Int, icon: String, label: String, active: Boolean = false, click: () -> Unit) {
+            val bx = x + i * 30
+            val hovered = mx in bx until bx + 26 && my in ty until ty + 26
+            ClientUi.drawPanel(g, bx, ty, 26, 26, ClientUi.RADIUS_BUTTON, shadowSize = 5f)
+            if (hovered) hint = label
+            RiverIcons.draw(g, icon, bx + 7, ty + 7, 12, if (active || hovered) ClientUi.ACCENT_B else ClientUi.TEXT)
+            hit(bx, ty, 26, 26, click)
+        }
+        val armed = System.currentTimeMillis() - resetArmedAt < 3000
+        action(0, "plus", "Elements") { pickerOpen = true }
+        action(1, "reset", if (armed) "Confirm reset" else "Reset positions", armed) { resetLayout() }
+        action(2, "layout", if (snapEnabled) "Snapping on" else "Snapping off", snapEnabled) { snapEnabled = !snapEnabled }
+        action(3, "x", "Done") { onClose() }
+        if (hint.isNotEmpty()) {
+            val tw = font.width(hint)
+            ClientUi.fillRounded(g, (width - tw) / 2 - 5, ty + 30, tw + 10, 16, ClientUi.RADIUS_BUTTON, ClientUi.PANEL)
+            g.drawString(font, hint, (width - tw) / 2, ty + 34, ClientUi.TEXT, false)
+        }
+    }
+
     private fun drawTopBar(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         val resetArmed = System.currentTimeMillis() - resetArmedAt < 3000
         val resetLabel = if (resetArmed) "Confirm" else "Reset"
@@ -352,14 +433,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         val resetX = doneX - gap - resetW
         val resetHovered = mouseX in resetX..(resetX + resetW) && mouseY in btnY..(btnY + btnH)
         ClientUi.drawFlatButton(g, font, resetX, btnY, resetW, btnH, resetLabel, resetHovered, false, danger = resetArmed)
-        hit(resetX, btnY, resetW, btnH) {
-            if (resetArmed) {
-                ModuleRegistry.all.filter { it.acceptsDraggablePosition() }.forEach { it.resetPosition() }
-                resetArmedAt = 0
-            } else {
-                resetArmedAt = System.currentTimeMillis()
-            }
-        }
+        hit(resetX, btnY, resetW, btnH) { resetLayout() }
 
         if (pickerOpen || dragging != null || resizing != null) return
         val hint = when {
@@ -491,7 +565,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         var ny = (mouseY - dragOffsetY).roundToInt()
 *///?}
 
-        val snap = 6
+        val snap = if (snapEnabled) 6 else -1
         val margin = 4
         guideX = -1
         guideY = -1
