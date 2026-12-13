@@ -14,6 +14,7 @@ public final class PhoneConfig {
    public int configVersion = 0;
    public boolean betaNoticeShown = false;
    public boolean betaNoticeAccepted = false;
+   public boolean setupDone = false;
    public boolean darkMode = true;
    public int wallpaper = 0;
    public float uiScale = 1.0F;

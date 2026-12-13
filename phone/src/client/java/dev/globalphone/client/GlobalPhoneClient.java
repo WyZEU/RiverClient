@@ -86,6 +86,9 @@ public final class GlobalPhoneClient {
          }
 
          mc.setScreen(accept ? new PhoneScreen(phone) : back);
+         if (accept) {
+            PhoneOS.get(phone).maybeSetup();
+         }
       }, Component.literal("Global Phone (beta)"), Component.literal(
          "Your contacts are your River friends, and texts are your River messages.\n\n"
             + "Calls connect your game straight to your friend's, so they can see your IP address. "
@@ -103,6 +106,7 @@ public final class GlobalPhoneClient {
          // Texts sent from the launcher or River's friends screen never came past the phone.
          phone.conversations.values().forEach(c -> c.historyLoaded = false);
          mc.setScreen(new PhoneScreen(phone));
+         PhoneOS.get(phone).maybeSetup();
       }
    }
 

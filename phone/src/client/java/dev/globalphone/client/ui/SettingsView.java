@@ -146,51 +146,7 @@ final class SettingsView extends Form {
       @Override
       void rows() {
          PhoneConfig c = this.phone.config;
-         Gfx g = this.g();
-         this.header("Theme");
-         this.custom(78.0F, y -> {
-            float w = this.width();
-            float half = (w - 24.0F) / 2.0F;
-
-            for (int i = 0; i < 2; i++) {
-               boolean dark = i == 1;
-               float cx = 12.0F + half * i + half / 2.0F;
-               g.tex(Textures.wallpaper(c.wallpaper, dark), cx - 15.0F, y + 8.0F, 30.0F, 46.0F, 270, 540, -1);
-               g.round(cx - 11.0F, y + 30.0F, 22.0F, 4.0F, 2.0F, dark ? -13882322 : -1);
-               g.round(cx - 11.0F, y + 37.0F, 16.0F, 4.0F, 2.0F, dark ? -13882322 : -1);
-               g.textCentered(dark ? "Dark" : "Light", cx, y + 58.0F, g.t.text, 0.7F);
-               boolean sel = c.darkMode == dark;
-               g.circle(cx, y + 70.0F, 4.5F, sel ? -16087809 : g.t.text3);
-               if (sel) {
-                  g.glyph(Textures.Glyph.CHECK, cx - 3.0F, y + 67.0F, 6.0F, -1);
-               } else {
-                  g.circle(cx, y + 70.0F, 3.5F, g.t.card);
-               }
-
-               g.hit(cx - half / 2.0F, y, half, 78.0F, () -> this.set(cc -> cc.darkMode = dark));
-            }
-         });
-         this.header("Wallpaper");
-         this.custom(64.0F, y -> {
-            float w = this.width();
-            int n = 6;
-            float cw = (w - 24.0F - 16.0F) / n;
-
-            for (int i = 0; i < n; i++) {
-               float x = 20.0F + i * cw;
-               int idx = i;
-               g.tex(Textures.wallpaper(i, c.darkMode), x + 2.0F, y + 6.0F, cw - 4.0F, 40.0F, 270, 540, -1);
-               if (i == c.wallpaper) {
-                  g.rect(x + 1.0F, y + 5.0F, cw - 2.0F, 1.0F, -16087809);
-                  g.rect(x + 1.0F, y + 46.0F, cw - 2.0F, 1.0F, -16087809);
-                  g.rect(x + 1.0F, y + 5.0F, 1.0F, 42.0F, -16087809);
-                  g.rect(x + cw - 2.0F, y + 5.0F, 1.0F, 42.0F, -16087809);
-               }
-
-               g.textCentered(g.ellipsize(Textures.WALLPAPER_NAMES[i], cw, 0.5F), x + cw / 2.0F, y + 51.0F, g.t.text2, 0.5F);
-               g.hit(x, y, cw, 64.0F, () -> this.set(cc -> cc.wallpaper = idx));
-            }
-         });
+         this.lookRows();
          this.header("Display");
          this.slider("Phone Size", (c.uiScale - 0.7F) / 0.6F, v -> this.set(cc -> cc.uiScale = (float)(0.7 + v * 0.6)), Math.round(c.uiScale * 100.0F) + "%");
          this.toggle("Animations", c.animations, v -> this.set(cc -> cc.animations = v));
@@ -258,22 +214,6 @@ final class SettingsView extends Form {
                      : "Device and processing changes apply from the next call. Voice audio is sent directly to the other player, encrypted (DTLS-SRTP), and is never recorded."
                )
          );
-      }
-
-      private void device(String label, List<String> list, String current, Consumer<String> set) {
-         List<String> opts = new ArrayList<>();
-         opts.add("System Default");
-         opts.addAll(list);
-         String[] arr = opts.toArray(new String[0]);
-         int idx = current != null && !current.isEmpty() ? Math.max(0, opts.indexOf(current)) : 0;
-         if (idx == 0 && current != null && !current.isEmpty()) {
-            opts.add(current + " (missing)");
-            arr = opts.toArray(new String[0]);
-            idx = arr.length - 1;
-         }
-
-         String[] fa = arr;
-         this.choice(label, arr, idx, i -> set.accept(i != 0 && !fa[i].endsWith(" (missing)") ? fa[i] : (i == 0 ? "" : current)));
       }
    }
 
@@ -447,6 +387,71 @@ final class SettingsView extends Form {
    abstract static class Page extends Form {
       Page(PhoneOS os) {
          super(os);
+      }
+
+      void lookRows() {
+         PhoneConfig c = this.phone.config;
+         Gfx g = this.g();
+         this.header("Theme");
+         this.custom(78.0F, y -> {
+            float w = this.width();
+            float half = (w - 24.0F) / 2.0F;
+
+            for (int i = 0; i < 2; i++) {
+               boolean dark = i == 1;
+               float cx = 12.0F + half * i + half / 2.0F;
+               g.tex(Textures.wallpaper(c.wallpaper, dark), cx - 15.0F, y + 8.0F, 30.0F, 46.0F, 270, 540, -1);
+               g.round(cx - 11.0F, y + 30.0F, 22.0F, 4.0F, 2.0F, dark ? -13882322 : -1);
+               g.round(cx - 11.0F, y + 37.0F, 16.0F, 4.0F, 2.0F, dark ? -13882322 : -1);
+               g.textCentered(dark ? "Dark" : "Light", cx, y + 58.0F, g.t.text, 0.7F);
+               boolean sel = c.darkMode == dark;
+               g.circle(cx, y + 70.0F, 4.5F, sel ? -16087809 : g.t.text3);
+               if (sel) {
+                  g.glyph(Textures.Glyph.CHECK, cx - 3.0F, y + 67.0F, 6.0F, -1);
+               } else {
+                  g.circle(cx, y + 70.0F, 3.5F, g.t.card);
+               }
+
+               g.hit(cx - half / 2.0F, y, half, 78.0F, () -> this.set(cc -> cc.darkMode = dark));
+            }
+         });
+         this.header("Wallpaper");
+         this.custom(64.0F, y -> {
+            float w = this.width();
+            int n = 6;
+            float cw = (w - 24.0F - 16.0F) / n;
+
+            for (int i = 0; i < n; i++) {
+               float x = 20.0F + i * cw;
+               int idx = i;
+               g.tex(Textures.wallpaper(i, c.darkMode), x + 2.0F, y + 6.0F, cw - 4.0F, 40.0F, 270, 540, -1);
+               if (i == c.wallpaper) {
+                  g.rect(x + 1.0F, y + 5.0F, cw - 2.0F, 1.0F, -16087809);
+                  g.rect(x + 1.0F, y + 46.0F, cw - 2.0F, 1.0F, -16087809);
+                  g.rect(x + 1.0F, y + 5.0F, 1.0F, 42.0F, -16087809);
+                  g.rect(x + cw - 2.0F, y + 5.0F, 1.0F, 42.0F, -16087809);
+               }
+
+               g.textCentered(g.ellipsize(Textures.WALLPAPER_NAMES[i], cw, 0.5F), x + cw / 2.0F, y + 51.0F, g.t.text2, 0.5F);
+               g.hit(x, y, cw, 64.0F, () -> this.set(cc -> cc.wallpaper = idx));
+            }
+         });
+      }
+
+      void device(String label, List<String> list, String current, Consumer<String> set) {
+         List<String> opts = new ArrayList<>();
+         opts.add("System Default");
+         opts.addAll(list);
+         String[] arr = opts.toArray(new String[0]);
+         int idx = current != null && !current.isEmpty() ? Math.max(0, opts.indexOf(current)) : 0;
+         if (idx == 0 && current != null && !current.isEmpty()) {
+            opts.add(current + " (missing)");
+            arr = opts.toArray(new String[0]);
+            idx = arr.length - 1;
+         }
+
+         String[] fa = arr;
+         this.choice(label, arr, idx, i -> set.accept(i != 0 && !fa[i].endsWith(" (missing)") ? fa[i] : (i == 0 ? "" : current)));
       }
 
       void set(SettingsView.Edit e) {

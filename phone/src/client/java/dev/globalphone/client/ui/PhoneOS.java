@@ -119,6 +119,14 @@ public final class PhoneOS {
       this.callMinimized = false;
    }
 
+   /** Shows the first-time setup over the home screen, once. */
+   public void maybeSetup() {
+      if (!this.phone.config.setupDone && this.phone.calls.phase() == CallManager.Phase.IDLE && !(this.top() instanceof SetupView)) {
+         this.stack.clear();
+         this.push(new SetupView(this, 0));
+      }
+   }
+
    public void onClosed() {
       this.top().onHide();
       this.phone.viewingConversation = null;
