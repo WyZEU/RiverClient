@@ -66,6 +66,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
     private var onlyOn = false
     private var contentHeight = 0
     private var scrollStep = 0
+    private var browserColumns = 1
 
     private var searchText = ""
         set(value) {
@@ -142,8 +143,8 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         val compact = height < 400 || width < 610
         val pad = if (compact) 6 else 18
         val gap = if (compact) 5 else 8
-        val w = min(742, width - 2 * pad)
-        val h = min(466, height - 2 * pad)
+        val w = min(896, width - 2 * pad)
+        val h = min(494, height - 2 * pad)
         val x = (width - w) / 2
         val y = (height - h) / 2
         val topH = if (compact) 32 else 40
@@ -179,7 +180,13 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         }
         if (current !== selectedModule) selectModule(current)
         if (current == null) showDetail = false
-        val listW = if (singlePane || current == null) w else (w * 36 / 100).coerceIn(192, 260)
+        // Preserve room for editing settings even when a third list column fits.
+        val listW = when {
+            singlePane || current == null -> w
+            w >= 800 -> min(520, w - 312)
+            w >= 596 -> min(w - 292, w * 56 / 100)
+            else -> (w * 41 / 100).coerceAtLeast(192)
+        }
         if (!singlePane || !showDetail) {
             drawBrowser(g, modules, x, bodyY, listW, bodyH, mouseX, mouseY)
         } else {
@@ -320,7 +327,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
                 g.drawString(font, shortcut, sx + searchW - font.width(shortcut) - 9, sy + 8, ClientUi.MUTED, false)
             }
         } else {
-            val shown = tail(searchText, searchW - 50)
+            val shown = tail(searchText, max(10, searchW - 50))
             g.drawString(font, shown, sx + 24, sy + 8, ClientUi.TEXT, false)
             if (searchFocused && System.currentTimeMillis() / 530 % 2 == 0L) {
                 val caretX = sx + 24 + font.width(shown) + 1
@@ -384,33 +391,43 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
 
     private fun drawBrowser(g: GuiGraphics, modules: List<Module>, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
         ClientUi.drawPanel(g, x, y, w, h, seeThrough = parentShown)
-        drawSearch(g, x + 9, y + 9, w - 18, mx, my)
         val searching = searchText.isNotBlank()
-        val title = if (searching) "Results" else page.label
-        val subtitle = title + "  " + modules.size
-        g.drawString(font, subtitle, x + 14, y + 44, ClientUi.MUTED, false)
-        if (!searching) {
-            val filter = if (onlyOn) "Show all" else "Enabled only"
-            val fw = font.width(filter) + 12
-            val fx = x + w - fw - 10
-            val over = mx in fx..fx + fw && my in y + 39..y + 57
-            val tint = if (onlyOn || over) ClientUi.alpha(ClientUi.ACCENT_A, 0.24f) else ClientUi.alpha(ClientUi.LIFT, 0.07f)
-            ClientUi.fillRounded(g, fx, y + 39, fw, 18, ClientUi.RADIUS_BUTTON, tint)
-            g.drawString(font, filter, fx + 6, y + 44, if (over || onlyOn) ClientUi.TEXT else ClientUi.MUTED, false)
-            hit(fx, y + 39, fw, 18) { onlyOn = !onlyOn; scrollByPage[page] = 0 }
+        val filter = when {
+            searching -> if (modules.size == 1) "1 result" else modules.size.toString() + " results"
+            onlyOn -> "Show all"
+            w < 280 -> "Enabled"
+            else -> "Enabled only"
         }
+        val filterW = font.width(filter) + 18
+        val fx = x + w - filterW - 8
+        drawSearch(g, x + 8, y + 7, fx - x - 14, mx, my)
+        val overFilter = !searching && mx in fx until fx + filterW && my in y + 7 until y + 31
+        if (!searching) {
+            val tint = if (onlyOn || overFilter) ClientUi.alpha(ClientUi.ACCENT_A, 0.24f) else ClientUi.alpha(ClientUi.LIFT, 0.07f)
+            ClientUi.fillRounded(g, fx, y + 7, filterW, 24, ClientUi.RADIUS_BUTTON, tint)
+            hit(fx, y + 7, filterW, 24) { onlyOn = !onlyOn; scrollByPage[page] = 0 }
+        }
+        g.drawString(font, filter, fx + 9, y + 15, if (overFilter || onlyOn) ClientUi.TEXT else ClientUi.MUTED, false)
 
-        val top = y + 61
-        val available = h - 69
-        val preferred = if (h >= 320) 28 else 24
-        val rows = max(1, (available.toFloat() / preferred).roundToInt())
-        val rowH = available / rows
-        val viewH = rowH * rows
+        // Aim for whole rows. Only use three columns when two would need scrolling.
+        val top = y + 37
+        val available = h - 45
+        val capacity = max(1, available / if (available < 150) 18 else 21)
+        val cols = when {
+            w >= 500 && modules.size > capacity * 2 -> 3
+            w >= 304 -> 2
+            else -> 1
+        }
+        browserColumns = cols
+        val totalRows = (modules.size + cols - 1) / cols
+        val rowH = min(28, available / totalRows.coerceIn(1, capacity))
+        val viewH = available / rowH * rowH
         scrollStep = rowH
-        val rowX = x + 7
-        val rowW = w - 17
+        val left = x + 6
+        val gap = 7
+        val rowW = (w - 15 - (cols - 1) * gap) / cols
         contentRect = intArrayOf(x, top, x + w, top + viewH)
-        contentHeight = modules.size * rowH
+        contentHeight = totalRows * rowH
         if (modules.isEmpty()) {
             val empty = when {
                 searching -> "No matching modules"
@@ -424,15 +441,22 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         val limit = max(0, contentHeight - viewH)
         var scroll = (scrollByPage.getOrDefault(page, 0) / rowH * rowH).coerceIn(0, limit)
         if (revealResult) {
-            val selectedY = modules.indexOf(selectedModule).coerceAtLeast(0) * rowH
+            val selectedY = modules.indexOf(selectedModule).coerceAtLeast(0) / cols * rowH
             scroll = scroll.coerceIn(selectedY + rowH - viewH, selectedY).coerceIn(0, limit)
             revealResult = false
         }
         scrollByPage[page] = scroll
-        ClientUi.withScissor(g, rowX, top, x + w - 7, top + viewH) {
-            modules.forEachIndexed { index, module ->
-                val rowY = top + index * rowH - scroll
-                if (rowY + rowH <= top || rowY >= top + viewH) return@forEachIndexed
+        val first = scroll / rowH * cols
+        val end = min(modules.size, first + viewH / rowH * cols)
+        for (col in 1 until cols) {
+            val divider = left + col * (rowW + gap) - 4
+            g.fill(divider, top + 2, divider + 1, top + min(viewH, contentHeight) - 2, ClientUi.alpha(ClientUi.MUTED, 0.16f))
+        }
+        ClientUi.withScissor(g, left, top, x + w - 7, top + viewH) {
+            for (index in first until end) {
+                val module = modules[index]
+                val rowX = left + index % cols * (rowW + gap)
+                val rowY = top + index / cols * rowH - scroll
                 val mid = rowY + rowH / 2
                 val over = mx in rowX until rowX + rowW && my in rowY until rowY + rowH && my in top until top + viewH
                 val selected = selectedModule === module
@@ -448,9 +472,9 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
                     selected || over || module.enabled -> ClientUi.TEXT
                     else -> ClientUi.MUTED
                 }
-                RiverIcons.draw(g, module.icon, rowX + 10, mid - 7, 14, if (selected) ClientUi.ACCENT_B else ink)
-                val toggleX = rowX + rowW - 42
-                val nameX = rowX + 32
+                RiverIcons.draw(g, module.icon, rowX + 7, mid - 6, 12, if (selected) ClientUi.ACCENT_B else ink)
+                val toggleX = rowX + rowW - 33
+                val nameX = rowX + 24
                 val name = trim(module.displayName, toggleX - 6 - nameX - if (module.favorite) 15 else 0)
                 g.drawString(font, name, nameX, mid - 4, ink, false)
                 if (module.favorite) RiverIcons.draw(g, "star", nameX + font.width(name) + 5, mid - 5, 10, 0xFFFFC14B.toInt())
@@ -458,8 +482,8 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
                     g.drawString(font, "Soon", toggleX, mid - 4, ClientUi.DIM, false)
                 } else {
                     contentHit(rowX, rowY, rowW - 1, rowH - 1) { resultIndex = index; openPanelFor(module) }
-                    ClientUi.drawMinimalToggle(g, toggleX, mid - 7, module.enabled, over && mx >= toggleX - 4, "browser:" + module.id)
-                    contentHit(toggleX - 4, rowY, 45, rowH - 1) { module.enabled = !module.enabled }
+                    ClientUi.drawCompactToggle(g, toggleX, mid - 6, module.enabled, over && mx >= toggleX - 4, module.id)
+                    contentHit(toggleX - 4, rowY, 36, rowH - 1) { module.enabled = !module.enabled }
                 }
             }
         }
@@ -1626,7 +1650,9 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
                 GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> {
                     if (page != Page.KEYS && searchText.isNotBlank()) {
                         val step = when (key) {
-                            GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_LEFT -> -1
+                            GLFW.GLFW_KEY_UP -> -browserColumns
+                            GLFW.GLFW_KEY_DOWN -> browserColumns
+                            GLFW.GLFW_KEY_LEFT -> -1
                             else -> 1
                         }
                         resultIndex = (resultIndex + step).coerceIn(0, max(0, visibleModules().lastIndex))

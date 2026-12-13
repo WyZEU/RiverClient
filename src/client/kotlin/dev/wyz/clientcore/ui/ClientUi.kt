@@ -376,6 +376,10 @@ object ClientUi {
         drawTexturedToggle(g, "mintoggle:$id", x, y, 34, 14, 11, on, hovered)
     }
 
+    fun drawCompactToggle(g: GuiGraphics, x: Int, y: Int, on: Boolean, hovered: Boolean, id: String) {
+        drawTexturedToggle(g, "compact:" + id, x, y, 26, 12, 9, on, hovered)
+    }
+
     private fun drawTexturedToggle(g: GuiGraphics, key: String, x: Int, y: Int, trackW: Int, trackH: Int, knobSize: Int, on: Boolean, hovered: Boolean) {
         val anim = animate(key, if (on) 1f else 0f, 14f)
         val hoverAnim = hover("$key:hover", hovered)
