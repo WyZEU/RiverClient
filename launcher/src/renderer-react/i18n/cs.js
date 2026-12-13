@@ -16,6 +16,7 @@ export const cs = {
   "Back": "Zpět",
   "Online": "Online",
   "Offline": "Offline",
+  "Encrypted": "Šifrováno",
   "Remove friend": "Odebrat přítele",
   "Block": "Zablokovat",
   "Loading messages…": "Načítám zprávy…",

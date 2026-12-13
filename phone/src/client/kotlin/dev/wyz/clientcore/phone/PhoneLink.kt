@@ -30,6 +30,8 @@ class PhoneLink(private val phone: Phone) : BackendClient {
     private var history = mutableListOf<JsonObject>()
     private val signals = ArrayDeque<Pair<JsonObject, CompletableFuture<JsonElement>>>()
     private var signalBusy = false
+    private val incoming = ArrayDeque<JsonObject>()
+    private var incomingBusy = false
 
     private class Call(var id: String, val peer: String, val outgoing: Boolean, val video: Boolean) {
         val createdAt = System.currentTimeMillis()
@@ -38,6 +40,8 @@ class PhoneLink(private val phone: Phone) : BackendClient {
     }
 
     override fun status(): BackendClient.Status = status
+
+    override fun encrypted(uuid: String): Boolean = RiverSocial.encrypted(uuid)
 
     override fun start() {
         running = true
@@ -70,7 +74,7 @@ class PhoneLink(private val phone: Phone) : BackendClient {
             if (now >= nextTry) {
                 nextTry = now + 60_000
                 RiverSocial.ensureSession { ok ->
-                    if (ok) nextTry = 0L else if (running) setStatus(BackendClient.Status.AUTH_ERROR, "Could not sign in to River.")
+                    if (ok) nextTry = 0L else if (running) setStatus(BackendClient.Status.AUTH_ERROR, RiverSocial.error.ifEmpty { "Could not sign in to River." })
                 }
             }
             return
@@ -236,12 +240,58 @@ class PhoneLink(private val phone: Phone) : BackendClient {
         if (signalBusy) return
         val (body, out) = signals.removeFirstOrNull() ?: return
         signalBusy = true
-        RiverSocial.request("/phone/call/signal", body) { reply ->
+        fun send() = RiverSocial.request("/phone/call/signal", body) { reply ->
             signalBusy = false
             if (reply.ok()) out.complete(JsonObject())
             else out.completeExceptionally(BackendClient.RequestException("signal", "Call signal lost."))
             pumpSignals()
         }
+        // An offer or answer carries a proof only the two players can make; see RiverE2E.
+        val data = body.getAsJsonObject("data")
+        val sdp = data?.string("sdp")
+        val current = call
+        if (sdp == null || current == null) {
+            send()
+            return
+        }
+        RiverSocial.callProof(current.peer, current.id, data.string("type").orEmpty(), sdp) { proof ->
+            if (proof != null && call === current) {
+                data.add("auth", proof)
+                send()
+            } else {
+                signalBusy = false
+                out.completeExceptionally(BackendClient.RequestException("signal", "Call couldn't be verified."))
+                if (call === current) unverified(current)
+                pumpSignals()
+            }
+        }
+    }
+
+    /* Also one at a time: the addresses must not overtake the offer while it is checked. */
+    private fun pumpIncoming() {
+        if (incomingBusy) return
+        val payload = incoming.removeFirstOrNull() ?: return
+        val current = call
+        val data = payload.getAsJsonObject("data")
+        val sdp = data?.string("sdp")
+        if (current == null || payload.string("callId") != current.id) return pumpIncoming()
+        if (sdp == null) {
+            event("call.signal", payload)
+            return pumpIncoming()
+        }
+        incomingBusy = true
+        RiverSocial.checkCall(current.peer, current.id, data.string("type").orEmpty(), sdp, data.getAsJsonObject("auth")) { ok ->
+            incomingBusy = false
+            if (call === current) {
+                if (ok) event("call.signal", payload) else unverified(current)
+            }
+            pumpIncoming()
+        }
+    }
+
+    private fun unverified(current: Call) {
+        RiverSocial.request("/phone/call/end", callId(current.id)) {}
+        ended(current, "unverified")
     }
 
     // ------------------------------------------------------------------ calls
@@ -272,6 +322,7 @@ class PhoneLink(private val phone: Phone) : BackendClient {
             call = null
         }
         signals.clear()
+        incoming.clear()
         RiverSocial.request(route, request) {}
     }
 
@@ -299,6 +350,7 @@ class PhoneLink(private val phone: Phone) : BackendClient {
         val row = record(current, reason)
         call = null
         signals.clear()
+        incoming.clear()
         event("call.ended", callId(current.id).apply { addProperty("reason", reason) })
         if (row.string("status") == "missed" && !current.outgoing) event("call.missed", JsonObject().apply { add("call", row) })
     }
@@ -362,7 +414,11 @@ class PhoneLink(private val phone: Phone) : BackendClient {
                 event(type, payload)
             }
             "call.ended" -> call?.takeIf { it.id == id }?.let { ended(it, payload.string("reason") ?: "hangup") }
-            "call.signal", "call.media" -> if (call?.id == id) event(type, payload)
+            "call.signal" -> if (call?.id == id) {
+                incoming.addLast(payload)
+                pumpIncoming()
+            }
+            "call.media" -> if (call?.id == id) event(type, payload)
         }
     }
 

@@ -20,18 +20,21 @@ export function FriendsChat({ friend, skinUrl, onBack, onRemove, onBlock, notify
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [encrypted, setEncrypted] = useState(false);
   const bottomRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
       const res = await api()?.riverSocial?.("history", { uuid: friend.uuid });
       if (Array.isArray(res?.messages)) setMessages(res.messages);
+      setEncrypted(res?.encrypted === true);
     } catch {} finally { setLoading(false); }
   }, [friend.uuid]);
 
   useEffect(() => {
     setLoading(true);
     setMessages([]);
+    setEncrypted(false);
     load();
     const timer = setInterval(load, 5000);
     return () => clearInterval(timer);
@@ -61,7 +64,7 @@ export function FriendsChat({ friend, skinUrl, onBack, onRemove, onBlock, notify
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs font-medium">{friend.name}</div>
           <div className="truncate text-[11px] text-muted-foreground">
-            {friend.online ? (friend.server || t("Online")) : t("Offline")}
+            {friend.online ? (friend.server || t("Online")) : t("Offline")}{encrypted ? ` · ${t("Encrypted")}` : ""}
           </div>
         </div>
         <Button size="icon" variant="ghost" className="size-7" title={t("Remove friend")} onClick={onRemove}>

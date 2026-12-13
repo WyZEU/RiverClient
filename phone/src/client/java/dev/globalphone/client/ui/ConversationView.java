@@ -293,7 +293,8 @@ final class ConversationView extends View {
       g.avatar(this.partner, w / 2.0F - 13.0F, y + 2.0F, 26.0F, t.dark ? -15658733 : -526342);
       W.presenceDot(g, p, w / 2.0F + 10.0F, y + 24.0F, t.dark ? -15658733 : -526342);
       g.boldCentered(g.ellipsize(p.username, w - 110.0F, 0.72F), w / 2.0F, y + 30.0F, t.text, 0.72F);
-      String status = System.currentTimeMillis() < this.phone.conversation(this.partner).typingUntil ? "typing…" : p.statusLine();
+      String status = System.currentTimeMillis() < this.phone.conversation(this.partner).typingUntil ? "typing…"
+         : p.statusLine() + (this.phone.backend.encrypted(this.partner) ? " · Encrypted" : "");
       g.textCentered(g.ellipsize(status, w - 100.0F, 0.55F), w / 2.0F, y + 38.5F, t.text2, 0.55F);
       g.hit(w / 2.0F - 50.0F, y, 100.0F, hh, () -> this.os.push(new ContactView(this.os, this.partner)));
       if (!this.blocked()) {

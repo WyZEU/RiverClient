@@ -35,6 +35,13 @@ const MAX_REQUESTS = 100;
 const MAX_BLOCKS = 200;
 const MAX_MESSAGES_PER_CONVERSATION = 500;
 const MAX_MESSAGE_LENGTH = 512;
+/** An end-to-end encrypted message: the 512 characters plus a wrapped key per device. */
+const MAX_SEALED_LENGTH = 6000;
+/** Kept under the storage value limit however long the messages are. */
+const MAX_CONVERSATION_CHARS = 1_500_000;
+/** What an app too old to decrypt shows in place of the message. */
+export const SEALED_PLACEHOLDER = "Encrypted message. Update River to read it.";
+const MAX_DEVICE_KEYS = 5;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Sign-in attempts allowed per IP per window, before /auth/* starts returning 429. */
 const AUTH_WINDOW_MS = 60 * 1000;
@@ -55,6 +62,8 @@ const ACTION_LIMITS = {
   "/jam/state": [[6, 60_000]],
   "/jam/publish": [[8, 10_000], [60, 60_000]],
   "/dm/send": [[8, 10_000], [60, 5 * 60_000]],
+  "/keys/publish": [[6, 60_000]],
+  "/keys/get": [[120, 60_000]],
   "/friends/request": [[5, 60_000], [20, 60 * 60_000]],
   "/report": [[3, 10 * 60_000], [10, 24 * 60 * 60_000]]
 };
@@ -77,6 +86,7 @@ const KEY = {
   report: (id) => `rp:${id}`,
   /** Unseen message notices, drained by the recipient's next heartbeat. */
   inbox: (uuid) => `in:${uuid}`,
+  deviceKeys: (uuid) => `dk:${uuid}`,
   conversation: (a, b) => `dm:${[a, b].sort().join("|")}`
 };
 
@@ -501,7 +511,34 @@ export class SocialStore {
     return { ok: true, message: "Player unblocked." };
   }
 
-  async report(session, targetUuid, reason) {
+  /*
+    Public keys for end-to-end encrypted messages and calls. Each entry is signed by the
+    player's Mojang certificate and the apps check that signature themselves, so River only
+    stores and hands them out: a key it made up would be refused.
+  */
+  async publishDeviceKey(session, entry = {}) {
+    const fields = { device: 64, cert: 800, certSig: 900, expiresAt: 40, sig: 900 };
+    const clean = {};
+    for (const [field, max] of Object.entries(fields)) {
+      const value = entry[field];
+      if (typeof value !== "string" || !value || value.length > max) return { ok: false, message: "Invalid key." };
+      clean[field] = value;
+    }
+    const kept = (await this.get(KEY.deviceKeys(session.uuid), [])).filter((key) => key.device !== clean.device);
+    kept.push(clean);
+    await this.put(KEY.deviceKeys(session.uuid), kept.slice(-MAX_DEVICE_KEYS));
+    return { ok: true };
+  }
+
+  async deviceKeys(session, uuid) {
+    if (uuid !== session.uuid) {
+      const friends = await this.friendsOf(session.uuid);
+      if (!friends.includes(uuid) || await this.isBlockedEitherWay(session.uuid, uuid)) return { ok: false, message: "You can only message friends." };
+    }
+    return { ok: true, keys: await this.get(KEY.deviceKeys(uuid), []) };
+  }
+
+  async report(session, targetUuid, reason, copy) {
     const id = crypto.randomUUID();
     // Snapshot recent messages so a report can be judged after the fact.
     const messages = await this.get(KEY.conversation(session.uuid, targetUuid), []);
@@ -512,15 +549,22 @@ export class SocialStore {
       target: targetUuid,
       reason: cleanText(reason).slice(0, 300),
       at: this.now(),
-      recent: messages.slice(-20)
+      recent: messages.slice(-20),
+      // Encrypted messages cannot be read here, so the reporter's app sends what it shows.
+      reporterCopy: (Array.isArray(copy) ? copy : []).slice(-20).map((entry) => ({
+        from: normalizeUuid(entry?.from), text: cleanText(entry?.text), at: Number(entry?.at) || 0
+      }))
     });
     return { ok: true, message: "Report submitted. Thanks - staff will review it." };
   }
 
   // ------------------------------------------------------------------ direct messages
 
-  async sendMessage(session, toUuid, text) {
-    const body = cleanText(text);
+  async sendMessage(session, toUuid, text, e2e = "") {
+    // [e2e] is opaque here: only the two players' devices can open it.
+    const sealed = typeof e2e === "string" ? e2e : "";
+    if (sealed && (sealed.length > MAX_SEALED_LENGTH || !sealed.startsWith("{"))) return { ok: false, message: "Message is too long." };
+    const body = sealed ? SEALED_PLACEHOLDER : cleanText(text);
     if (!body) return { ok: false, message: "Message is empty." };
 
     const friends = await this.friendsOf(session.uuid);
@@ -536,7 +580,7 @@ export class SocialStore {
     if (await this.isBlockedEitherWay(session.uuid, toUuid)) {
       return { ok: false, message: "You cannot message that player." };
     }
-    if (containsProfanity(body)) return { ok: false, message: "That message contains language River does not allow." };
+    if (!sealed && containsProfanity(body)) return { ok: false, message: "That message contains language River does not allow." };
 
     const key = KEY.conversation(session.uuid, toUuid);
     const messages = await this.get(key, []);
@@ -546,17 +590,21 @@ export class SocialStore {
       fromName: session.name,
       to: toUuid,
       text: body,
+      ...(sealed ? { e2e: sealed } : {}),
       at: this.now()
     };
     messages.push(message);
     // Ring-buffer the history so one conversation cannot grow without bound.
-    await this.put(key, messages.slice(-MAX_MESSAGES_PER_CONVERSATION));
+    const stored = messages.slice(-MAX_MESSAGES_PER_CONVERSATION);
+    let size = JSON.stringify(stored).length;
+    while (stored.length > 1 && size > MAX_CONVERSATION_CHARS) size -= JSON.stringify(stored.shift()).length + 1;
+    await this.put(key, stored);
 
     // Queue a notice for the recipient. Kept separate from history so their client can
     // learn about a message without polling every conversation it has, and drained on
     // their next heartbeat so a notification is shown exactly once.
     const inbox = await this.get(KEY.inbox(toUuid), []);
-    inbox.push({ from: session.uuid, fromName: session.name, text: body.slice(0, 120), at: message.at });
+    inbox.push({ id: message.id, from: session.uuid, fromName: session.name, to: toUuid, text: body.slice(0, 120), ...(sealed ? { e2e: sealed } : {}), at: message.at });
     await this.put(KEY.inbox(toUuid), inbox.slice(-20));
 
     return { ok: true, message: "Sent.", sent: message };
@@ -834,12 +882,16 @@ export class Social {
       case "/unblock":
         return json(await this.store.unblock(session, target));
       case "/report":
-        return json(await this.store.report(session, target, String(body.reason || "")));
+        return json(await this.store.report(session, target, String(body.reason || ""), body.messages));
       case "/dm/send": {
-        const result = await this.store.sendMessage(session, target, String(body.text || ""));
+        const result = await this.store.sendMessage(session, target, String(body.text || ""), body.e2e);
         if (result.ok) this.push(target, { type: "dm", message: result.sent });
         return json(result);
       }
+      case "/keys/publish":
+        return json(await this.store.publishDeviceKey(session, body));
+      case "/keys/get":
+        return json(await this.store.deviceKeys(session, target));
       case "/dm/history":
         return json(await this.store.history(session, target, body.limit));
       /*

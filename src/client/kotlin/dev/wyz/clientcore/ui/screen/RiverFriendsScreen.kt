@@ -721,7 +721,8 @@ class RiverFriendsScreen(
         drawPresenceDot(g, friend.status, x + 12 + 15, y + 7 + 15, ClientUi.PANEL_SOFT)
         val room = w - 40 - 96
         g.drawString(font, trim(friend.name, room), x + 40, y + 8, ClientUi.TEXT, true)
-        g.drawString(font, trim(statusLine(friend), room), x + 40, y + 19, presenceColor(friend), false)
+        val secure = if (RiverSocial.encrypted(friend.uuid)) " · Encrypted" else ""
+        g.drawString(font, trim(statusLine(friend) + secure, room), x + 40, y + 19, presenceColor(friend), false)
 
         g.fill(closeX - 5, y + 11, closeX - 4, y + 23, ClientUi.alpha(ClientUi.BORDER, 0.9f))
         var ax = closeX - 30

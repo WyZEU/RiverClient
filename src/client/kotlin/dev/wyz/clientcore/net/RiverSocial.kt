@@ -80,6 +80,46 @@ object RiverSocial {
 
     val signedIn: Boolean get() = token.isNotEmpty()
 
+    @Volatile private var e2e: RiverE2E? = null
+
+    /** Whether messages and calls with this friend are end-to-end encrypted. */
+    fun encrypted(uuid: String): Boolean = e2e?.sealsTo(uuid) == true
+
+    /** Fetches a friend's key ahead of drawing their conversation. */
+    fun lookUpKey(uuid: String) { e2e?.let { crypto -> pool.submit { runCatching { crypto.keysFor(uuid, false) } } } }
+
+    /** A proof to send with a call's offer or answer; null if it could not be made. Off-thread work. */
+    fun callProof(peer: String, callId: String, type: String, sdp: String, onDone: (JsonObject?) -> Unit) {
+        val client = Minecraft.getInstance()
+        val crypto = e2e
+        pool.submit {
+            val proof = runCatching { crypto?.callProof(peer, callId, type, sdp) }.getOrNull()
+            client.execute { onDone(proof) }
+        }
+    }
+
+    /** Whether an offer or answer really came from [peer], unchanged by anything in between. */
+    fun checkCall(peer: String, callId: String, type: String, sdp: String, proof: JsonObject?, onDone: (Boolean) -> Unit) {
+        val client = Minecraft.getInstance()
+        val crypto = e2e
+        pool.submit {
+            val ok = proof != null && crypto?.checkCall(peer, callId, type, sdp, proof) == true
+            client.execute { onDone(ok) }
+        }
+    }
+
+    /** Makes this PC's key and gives River its signed public half. */
+    private fun startEncryption(uuid: String, certificate: Certificate, bearer: String) {
+        runCatching {
+            val crypto = RiverE2E(RiverSecurity.keyDir(), uuid, { route, body -> post(route, body, bearer) }, RiverSecurity::mojangKeys)
+            crypto.publish(certificate.publicKeyBase64, certificate.privateKey, certificate.signature, certificate.expiresAt)
+            e2e = crypto
+        }.onFailure { org.slf4j.LoggerFactory.getLogger("River").warn("River could not set up message encryption", it) }
+    }
+
+    private fun secured(route: String, body: JsonObject, bearer: String): JsonObject? =
+        RiverSecurity.exchange(e2e, route, body) { to, data -> post(to, data, bearer) }
+
     private val pool = Executors.newFixedThreadPool(2) { runnable ->
         Thread(runnable, "River-Social").apply { isDaemon = true }
     }
@@ -100,7 +140,7 @@ object RiverSocial {
      * or sends the player's login token anywhere: only the game talks to Mojang with it.
      */
     private fun gameCertificate(client: Minecraft): Certificate? = runCatching {
-        val pair = client.profileKeyPairManager.prepareKeyPair().get(20, java.util.concurrent.TimeUnit.SECONDS).orElse(null)
+        val pair = (client as dev.wyz.clientcore.mixin.MinecraftKeyAccessor).`clientcore$profileKeyPairManager`().prepareKeyPair().get(20, java.util.concurrent.TimeUnit.SECONDS).orElse(null)
             ?: return null
         val data = pair.publicKey().data()
         Certificate(
@@ -162,6 +202,7 @@ object RiverSocial {
                     refusedAsBlocked = complete.get("blocked")?.asBoolean == true
                     error(complete.get("message")?.asString ?: "River could not verify your account.")
                 }
+                startEncryption(complete.get("uuid").asString, certificate, complete.get("token").asString)
                 complete
             }
 
@@ -191,6 +232,7 @@ object RiverSocial {
         closeSocket()
         token = ""
         selfUuid = ""
+        e2e = null
         friends = emptyList()
         requests = emptyList()
         error = ""
@@ -267,7 +309,7 @@ object RiverSocial {
         val bearer = token
         if (bearer.isEmpty()) return onDone(null)
         pool.submit {
-            val payload = runCatching { post(route, body, bearer) }.getOrNull()
+            val payload = runCatching { secured(route, body, bearer) }.getOrNull()
             Minecraft.getInstance().execute { onDone(payload) }
         }
     }
@@ -359,6 +401,16 @@ object RiverSocial {
             return
         }
         val type = payload.get("type")?.asString.orEmpty()
+        val crypto = e2e
+        if (type == "dm" && crypto != null && !payload.has("opened")) {
+            // Opening it may need the sender's key from River, so not on the socket's thread.
+            pool.submit {
+                runCatching { payload.getAsJsonObject("message")?.let { payload.add("message", crypto.reveal(it)) } }
+                payload.addProperty("opened", true)
+                handleSocketText(payload.toString())
+            }
+            return
+        }
         val phone = phoneListener
         if (phone != null && (type == "dm" || type.startsWith("call."))) {
             Minecraft.getInstance().execute {
@@ -726,7 +778,7 @@ object RiverSocial {
         if (!signedIn || preview) { onDone(null); return }
         val client = Minecraft.getInstance()
         pool.submit {
-            val payload = runCatching { post(route, body, token) }.getOrNull()
+            val payload = runCatching { secured(route, body, token) }.getOrNull()
             client.execute { onDone(payload) }
         }
     }

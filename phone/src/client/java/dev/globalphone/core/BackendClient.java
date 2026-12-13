@@ -34,6 +34,11 @@ public interface BackendClient {
 
    Status status();
 
+   /** Whether messages and calls with this player are end-to-end encrypted. */
+   default boolean encrypted(String uuid) {
+      return false;
+   }
+
    void start();
 
    void stop();

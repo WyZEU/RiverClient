@@ -182,7 +182,9 @@ final class CallView extends View {
    }
 
    private static String endText(String reason, CallManager c) {
-      if (reason == null) {
+      if ("unverified".equals(reason)) {
+         return "Call couldn't be verified";
+      } else if (reason == null) {
          return "Call Ended";
       } else {
          return switch (reason) {
