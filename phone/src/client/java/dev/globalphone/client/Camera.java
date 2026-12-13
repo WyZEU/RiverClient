@@ -106,14 +106,12 @@ public final class Camera {
          height = h;
       }
 
-      long from = MemoryUtil.memAddress(frame);
-      for (int y = 0, i = 0; y < h; y++) {
-         for (int x = 0; x < w; x++, i++) {
-            pixels[i] = MemoryUtil.memGetInt(from + i * 4L) | 0xFF000000;
-            image.setPixelABGR(x, y, pixels[i]);
-         }
+      MemoryUtil.memIntBuffer(MemoryUtil.memAddress(frame), w * h).get(pixels);
+      for (int i = 0; i < pixels.length; i++) {
+         pixels[i] |= 0xFF000000;
       }
 
+      MemoryUtil.memIntBuffer(image.getPointer(), w * h).put(pixels);
       texture.upload();
    }
 

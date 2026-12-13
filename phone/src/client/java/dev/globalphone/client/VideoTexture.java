@@ -7,6 +7,7 @@ import dev.globalphone.core.rtc.FrameStore;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.resources.Identifier;
+import org.lwjgl.system.MemoryUtil;
 
 @Environment(EnvType.CLIENT)
 public final class VideoTexture {
@@ -34,14 +35,12 @@ public final class VideoTexture {
                this.h = fh;
             }
 
-            int y = 0;
-
-            for (int i = 0; y < fh; y++) {
-               for (int x = 0; x < fw; i++) {
-                  this.img.setPixelABGR(x, y, px[i] | 0xFF000000);
-                  x++;
-               }
+            // The buffer may be larger than this frame, so only the frame's part is touched.
+            for (int i = 0; i < fw * fh; i++) {
+               px[i] |= 0xFF000000;
             }
+
+            MemoryUtil.memIntBuffer(this.img.getPointer(), fw * fh).put(px, 0, fw * fh);
 
             this.tex.upload();
          });

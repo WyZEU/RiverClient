@@ -3,7 +3,9 @@ package dev.globalphone.client;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -318,45 +320,75 @@ public final class Gfx {
       this.bold(s, cx - (this.width(s, size) + 0.35F * size) / 2.0F, y, color, size);
    }
 
+   /** Text already measured and cut up: it is the same from one frame to the next. */
+   private static final Map<Fit, String> SHORTENED = recent(512);
+   private static final Map<Wrap, List<FormattedCharSequence>> WRAPPED = recent(1024);
+
+   private record Fit(String s, float maxW, float size) {
+   }
+
+   private record Wrap(String s, int px) {
+   }
+
+   private static <K, V> Map<K, V> recent(int limit) {
+      return new LinkedHashMap<>(64, 0.75F, true) {
+         @Override
+         protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+            return this.size() > limit;
+         }
+      };
+   }
+
+   /** A resource pack may have brought another font since the text was measured. */
+   public static void forgetText() {
+      SHORTENED.clear();
+      WRAPPED.clear();
+   }
+
    public String ellipsize(String s, float maxW, float size) {
-      if (s == null) {
-         return "";
-      } else {
-         s = s.replace('\n', ' ');
-         if (this.width(s, size) <= maxW) {
-            return s;
+      return s == null ? "" : SHORTENED.computeIfAbsent(new Fit(s, maxW, size), this::shorten);
+   }
+
+   private String shorten(Fit fit) {
+      String s = fit.s().replace('\n', ' ');
+      float maxW = fit.maxW();
+      float size = fit.size();
+      if (this.width(s, size) <= maxW) {
+         return s;
+      }
+
+      String dots = "…";
+      int lo = 0;
+      int hi = s.length();
+
+      while (lo < hi) {
+         int mid = (lo + hi + 1) / 2;
+         if (this.width(s.substring(0, mid) + dots, size) <= maxW) {
+            lo = mid;
          } else {
-            String dots = "…";
-            int lo = 0;
-            int hi = s.length();
-
-            while (lo < hi) {
-               int mid = (lo + hi + 1) / 2;
-               if (this.width(s.substring(0, mid) + dots, size) <= maxW) {
-                  lo = mid;
-               } else {
-                  hi = mid - 1;
-               }
-            }
-
-            return s.substring(0, lo) + dots;
+            hi = mid - 1;
          }
       }
+
+      return s.substring(0, lo) + dots;
    }
 
    public List<FormattedCharSequence> wrap(String s, float maxW, float size) {
-      List<FormattedCharSequence> out = new ArrayList<>();
-      int px = Math.max(10, (int)(maxW / size));
+      return WRAPPED.computeIfAbsent(new Wrap(s, Math.max(10, (int)(maxW / size))), this::split);
+   }
 
-      for (String para : s.split("\n", -1)) {
+   private List<FormattedCharSequence> split(Wrap wrap) {
+      List<FormattedCharSequence> out = new ArrayList<>();
+
+      for (String para : wrap.s().split("\n", -1)) {
          if (para.isEmpty()) {
             out.add(FormattedCharSequence.EMPTY);
          } else {
-            out.addAll(this.font.split(FormattedText.of(para), px));
+            out.addAll(this.font.split(FormattedText.of(para), wrap.px()));
          }
       }
 
-      return out;
+      return List.copyOf(out);
    }
 
    public float width(FormattedCharSequence t, float size) {

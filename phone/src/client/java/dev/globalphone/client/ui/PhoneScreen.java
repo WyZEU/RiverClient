@@ -33,6 +33,7 @@ public final class PhoneScreen extends Screen {
    public PhoneScreen(Phone phone) {
       super(Component.translatable("screen.globalphone.phone"));
       this.os = PhoneOS.get(phone);
+      Gfx.forgetText();
       this.os.onOpened();
    }
 

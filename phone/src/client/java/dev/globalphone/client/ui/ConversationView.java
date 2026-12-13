@@ -71,6 +71,8 @@ final class ConversationView extends View {
       "\ud83c\udf82",
       "☕"
    };
+   private List<ConversationView.Item> laid;
+   private long laidSum;
    private final String partner;
    private final TextInput input = new TextInput("iMessage");
    private Model.ChatMessage replyTo;
@@ -363,7 +365,7 @@ final class ConversationView extends View {
       float composerY = bottom - composerH - 6.0F;
       float listBottom = composerY - 4.0F - replyH;
       float top = 70.0F;
-      List<ConversationView.Item> items = this.layout(g, c, w);
+      List<ConversationView.Item> items = this.laidOut(g, c, w);
       float total = 8.0F;
 
       for (ConversationView.Item it : items) {
@@ -585,6 +587,23 @@ final class ConversationView extends View {
       }
    }
 
+   /** The layout from last frame, unless something in the chat has changed since. */
+   private List<ConversationView.Item> laidOut(Gfx g, Model.Conversation c, float w) {
+      long sum = Float.floatToIntBits(w);
+      for (Model.ChatMessage m : c.messages) {
+         sum = sum * 31 + System.identityHashCode(m);
+         sum = sum * 31 + System.identityHashCode(m.body) + 7L * System.identityHashCode(m.replyTo) + 13L * System.identityHashCode(m.attach);
+         sum = sum * 31 + m.createdAt + 17L * m.editedAt + (m.deleted ? 1 : 0) + (m.failed ? 2 : 0) + (this.mine(m) ? 4 : 0);
+      }
+
+      if (this.laid == null || sum != this.laidSum || this.laid.size() != c.messages.size()) {
+         this.laid = this.layout(g, c, w);
+         this.laidSum = sum;
+      }
+
+      return this.laid;
+   }
+
    private List<ConversationView.Item> layout(Gfx g, Model.Conversation c, float w) {
       List<ConversationView.Item> out = new ArrayList<>();
       float maxW = w * 0.72F;
@@ -712,8 +731,8 @@ final class ConversationView extends View {
          ly += 8.700001F;
       }
 
-      List<Choice> choices = this.choices(m, me);
-      Runnable menuHere = choices.isEmpty() ? null : () -> this.openMenu(g.lmx(), g.lmy(), choices);
+      // The list of choices is only made when it is asked for.
+      Runnable menuHere = m.rid == null || m.deleted ? null : () -> this.openMenu(g.lmx(), g.lmy(), this.choices(m, me));
       Runnable primary = m.failed ? () -> this.phone.retry(m) : null;
       Runnable secondary = m.failed ? () -> this.phone.deleteFailed(this.partner, m) : menuHere;
       g.hit(bx, y, it.bw, bh, primary == null ? () -> {} : primary, secondary);

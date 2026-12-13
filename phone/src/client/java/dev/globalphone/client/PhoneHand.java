@@ -44,6 +44,8 @@ public final class PhoneHand {
    /** How far the arm is raised to hold the phone, seen from outside. */
    public static final float HOLD_PITCH = -0.95F;
    private static final int FULL_BRIGHT = 15728880;
+   /** How often the picture is redrawn. Every frame cost more than the whole open phone. */
+   private static final long REDRAW_MS = 30L;
    private static final Identifier ID = Identifier.fromNamespaceAndPath("globalphone", "hand");
    private static final Gfx GFX = new Gfx();
    private static final Canvas CANVAS = new Canvas();
@@ -56,6 +58,7 @@ public final class PhoneHand {
    private static GuiRenderState state;
    private static GuiRenderer renderer;
    private static float usedU;
+   private static long drawnAt;
    private static String lastError;
 
    private PhoneHand() {
@@ -133,6 +136,7 @@ public final class PhoneHand {
             target = new TextureTarget("globalphone hand", width, height, true);
             CANVAS.use(target);
             mc.getTextureManager().register(ID, CANVAS);
+            drawnAt = 0L;
          }
 
          if (renderer == null) {
@@ -140,14 +144,19 @@ public final class PhoneHand {
             renderer = new GuiRenderer(state, buffers, nodes, features, List.of());
          }
 
-         float guiScale = mc.getWindow().getGuiScale();
-         float scale = height / guiScale / H;
-         usedU = W * scale * guiScale / width;
-         state.reset();
-         PhoneScreen.renderHeld(new GuiGraphics(mc, state, 0, 0), phone, GFX, 9.0F * scale, 8.0F * scale, scale);
-         RenderSystem.getDevice().createCommandEncoder()
-            .clearColorAndDepthTextures(target.getColorTexture(), 0, target.getDepthTexture(), 1.0);
-         drawInto(target, renderer, fog);
+         long now = System.currentTimeMillis();
+         if (now - drawnAt >= REDRAW_MS) {
+            float guiScale = mc.getWindow().getGuiScale();
+            float scale = height / guiScale / H;
+            usedU = W * scale * guiScale / width;
+            state.reset();
+            PhoneScreen.renderHeld(new GuiGraphics(mc, state, 0, 0), phone, GFX, 9.0F * scale, 8.0F * scale, scale);
+            RenderSystem.getDevice().createCommandEncoder()
+               .clearColorAndDepthTextures(target.getColorTexture(), 0, target.getDepthTexture(), 1.0);
+            drawInto(target, renderer, fog);
+            drawnAt = now;
+         }
+
          showing = !mc.options.hideGui && mc.options.getCameraType().isFirstPerson();
       } catch (RuntimeException error) {
          if (!String.valueOf(error).equals(lastError)) {
