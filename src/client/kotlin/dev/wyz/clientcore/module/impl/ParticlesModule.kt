@@ -44,11 +44,17 @@ class ParticlesModule : Module("particles", "Particle Effects", "Hit particles a
     fun shows(kind: Kind): Boolean = flag("show_${kind.name.lowercase()}", true)
 
     override fun addModuleSettings(list: MutableList<Setting>) {
-        list.add(SectionSetting("Hits"))
-        list.add(IntSetting("Hit particles", 1, 5, { multiplier() }, { setScalar("multiplier", it) }, "x")
-            .hint("More crit and enchanted particles when you hit something."))
-        list.add(BoolSetting("Custom crit color", { customCrit() }, { setFlag("crit_color_on", it) }))
-        list.add(ColorSetting("Crit color", false, { critColor() }, { setScalar("crit_color", it) }))
+        if (shows(Kind.CRITICALS) || shows(Kind.ENCHANTED)) {
+            list.add(SectionSetting("Hits"))
+            list.add(IntSetting("Hit particles", 1, 5, { multiplier() }, { setScalar("multiplier", it) }, "x")
+                .hint("More crit and enchanted particles when you hit something."))
+            if (shows(Kind.CRITICALS)) {
+                list.add(BoolSetting("Custom crit color", { customCrit() }, { setFlag("crit_color_on", it) }))
+                if (customCrit()) {
+                    list.add(ColorSetting("Crit color", false, { critColor() }, { setScalar("crit_color", it) }))
+                }
+            }
+        }
         list.add(SectionSetting("Show"))
         Kind.entries.forEach { kind ->
             list.add(BoolSetting(kind.label, { shows(kind) }, { setFlag("show_${kind.name.lowercase()}", it) }))

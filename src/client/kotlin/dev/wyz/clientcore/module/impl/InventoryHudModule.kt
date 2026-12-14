@@ -29,16 +29,15 @@ class InventoryHudModule : Module("inventory_hud", "Inventory HUD", "Live previe
         list.add(SectionSetting("Inventory"))
         list.add(BoolSetting("Show title", { mutableInventoryHud().showTitle }, { mutableInventoryHud().showTitle = it }))
         list.add(IntSetting("Slot scale", 80, 160, { mutableInventoryHud().slotScalePercent }, { mutableInventoryHud().slotScalePercent = it }, "%"))
-        /*
-          This module draws the shared panel background but is not stylable, because that
-          section only applies to text panels, so the background it drew could never be
-          switched off. The toggle is added here rather than by making the whole module
-          stylable, which would bring in padding, borders and line spacing that a grid of
-          item slots has no use for.
-        */
-        list.add(BoolSetting("Background", { mutableStyle().showBackground }, { mutableStyle().showBackground = it }))
-        list.add(BoolSetting("Slot backgrounds", { mutableInventoryHud().showSlotBackgrounds }, { mutableInventoryHud().showSlotBackgrounds = it }))
         list.add(BoolSetting("Compact counts", { mutableInventoryHud().compactCountText }, { mutableInventoryHud().compactCountText = it }))
+    }
+
+    override fun addAppearanceSettings(list: MutableList<Setting>) {
+        val style = effectiveStyle()
+        addBackgroundSettings(list, setOf(StyleOpt.PADDING, StyleOpt.BORDER))
+        if (style.showBackground && style.backgroundOpacity > 0) {
+            list.add(BoolSetting("Slot backgrounds", { mutableInventoryHud().showSlotBackgrounds }, { mutableInventoryHud().showSlotBackgrounds = it }))
+        }
     }
 
     override fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
@@ -82,7 +81,7 @@ class InventoryHudModule : Module("inventory_hud", "Inventory HUD", "Live previe
 
         drawPanelBackground(graphics, outerX + bt, outerY + bt, boxW, boxH, border = false)
         if (style.showBorder && bt > 0) {
-            ClientUi.drawRoundedBorder(graphics, outerX, outerY, boxW + bt * 2, boxH + bt * 2, style.cornerRadius.coerceIn(0, 8), (style.borderOpacity.coerceIn(0, 255) shl 24) or (ClientUi.BORDER and 0xFFFFFF))
+            ClientUi.drawRoundedBorder(graphics, outerX, outerY, boxW + bt * 2, boxH + bt * 2, style.cornerRadius.coerceIn(0, 8), (style.borderOpacity.coerceIn(0, 255) shl 24) or panelBorderRgb())
         }
 
         if (settings.showTitle) {
@@ -95,7 +94,7 @@ class InventoryHudModule : Module("inventory_hud", "Inventory HUD", "Live previe
             rowStacks.forEachIndexed { col, stack ->
                 val sx = startX + col * slot
                 val sy = startY + row * slot
-                if (settings.showSlotBackgrounds) {
+                if (style.showBackground && style.backgroundOpacity > 0 && settings.showSlotBackgrounds) {
                     ClientUi.fillRounded(graphics, sx, sy, slot, slot, 4, 0xAA11161F.toInt())
                 }
                 if (!stack.isEmpty) {

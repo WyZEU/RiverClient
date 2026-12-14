@@ -66,9 +66,12 @@ class BlockOutlineModule : Module(
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Outline"))
+        list.add(BoolSetting("Hide it completely", { hidden() }, { setFlag("hidden", it) }))
+        if (hidden()) return
         list.add(ColorSetting("Colour", true, { color() }, { setScalar("color", it) }))
         list.add(BoolSetting("Rainbow", { rainbow() }, { setFlag("rainbow", it) }))
-        list.add(IntSetting("Rainbow speed", 1, 10, { rainbowSpeed() }, { setScalar("rainbow_speed", it) }))
-        list.add(BoolSetting("Hide it completely", { hidden() }, { setFlag("hidden", it) }))
+        if (rainbow()) {
+            list.add(IntSetting("Rainbow speed", 1, 10, { rainbowSpeed() }, { setScalar("rainbow_speed", it) }))
+        }
     }
 }

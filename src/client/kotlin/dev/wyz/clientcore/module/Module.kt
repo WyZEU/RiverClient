@@ -247,14 +247,27 @@ abstract class Module(
 
     // ---------------------------------------------------------------- settings schema
 
-    /** Full settings list for the slide-out panel: module-specific first, then shared controls. */
-    fun settings(): List<Setting> {
-        val list = mutableListOf<Setting>()
-        addModuleSettings(list)
-        if (stylable) addPanelStyleSettings(list)
+    /** HUD editor and search use one list. The inspector separates behavior from appearance. */
+    fun settings(): List<Setting> = buildList {
+        addModuleSettings(this)
+        addAppearanceSettings(this)
+        addKeybind(this)
+    }
+
+    internal fun generalSettings(includeKeybind: Boolean): List<Setting> = buildList {
+        addModuleSettings(this)
+        if (includeKeybind) addKeybind(this)
+    }
+
+    internal fun appearanceSettings(): List<Setting> = buildList { addAppearanceSettings(this) }
+
+    protected open fun addAppearanceSettings(list: MutableList<Setting>) {
+        if (stylable && showsHudContent) addPanelStyleSettings(list)
+    }
+
+    private fun addKeybind(list: MutableList<Setting>) {
         list.add(SectionSetting("Keybind"))
         list.add(KeybindSetting(keybindLabel, { keybind }, { keybind = it }))
-        return list
     }
 
     /** Module-specific settings, shown at the top of the panel. */
@@ -263,6 +276,9 @@ abstract class Module(
     /** Whether the shared HUD panel styling section applies. */
     protected open val stylable: Boolean
         get() = editorProfile == ModuleEditorProfile.TEXT_PANEL || editorProfile == ModuleEditorProfile.KEYSTROKES
+
+    /** Some modules can keep running with their whole HUD switched off. */
+    protected open val showsHudContent: Boolean get() = true
 
     /** True only for stacked multi-line panels; gates the "Line spacing" style control
      *  so single-line readouts don't show a setting that does nothing. */
@@ -285,31 +301,14 @@ abstract class Module(
         val st = { mutableStyle() }
 
         list.add(SectionSetting("Style"))
-        list.add(ChoiceSetting("Preset", STYLE_PRESETS + "Custom", { presetName(st()) }, { applyPreset(st(), it) })
-            .hint("Edits switch the preset to Custom."))
+        val choices = if (glassAvailable()) STYLE_PRESETS else SOLID_PRESETS
+        list.add(ChoiceSetting("Preset", choices, {
+            presetName(st()).takeIf { it in choices } ?: "Custom"
+        }, { applyPreset(st(), it) }))
         list.add(IntSetting("Size", 50, 200, { editorScalePercent() }, { editorSetScalePercent(it) }, "%"))
 
-        list.add(SectionSetting("Background"))
-        list.add(BoolSetting("Background", { st().showBackground }, { st().showBackground = it }))
-        list.add(BoolSetting("Glass", { st().glass }, { st().glass = it })
-            .hint("Blurs the game behind it."))
-        list.add(ColorSetting("Color", false, { colorOr(st().backgroundColor, ClientUi.PANEL_SOFT) }, { st().backgroundColor = it and 0xFFFFFF }))
-        list.add(IntSetting("Opacity", 0, 255, { st().backgroundOpacity }, { st().backgroundOpacity = it }))
-        list.add(IntSetting("Rounded corners", 0, 8, { st().cornerRadius }, { st().cornerRadius = it }, "px"))
         val opts = styleOpts
-        if (StyleOpt.PADDING in opts) {
-            list.add(IntSetting("Padding", 2, 20, { st().padding }, { st().padding = it }, "px"))
-        }
-
-        if (StyleOpt.BORDER in opts) {
-            list.add(SectionSetting("Border"))
-            list.add(BoolSetting("Border", { st().showBorder }, { st().showBorder = it }))
-            list.add(IntSetting("Border opacity", 0, 255, { st().borderOpacity }, { st().borderOpacity = it }))
-            // Without an accent of its own, the accent colour is only the border's colour.
-            if (StyleOpt.ACCENT !in opts) {
-                list.add(ColorSetting("Border color", false, { colorOr(st().accentColor, ClientUi.BORDER) }, { st().accentColor = it and 0xFFFFFF }))
-            }
-        }
+        addBackgroundSettings(list, opts)
 
         list.add(SectionSetting("Text"))
         if (StyleOpt.TEXT in opts) {
@@ -331,7 +330,8 @@ abstract class Module(
             list.add(BoolSetting("Text shadow", { st().textShadow }, { st().textShadow = it }))
         }
         if (multiLine) {
-            list.add(IntSetting(spacingName, 0, 16, { st().spacing }, { st().spacing = it }, "px"))
+            val maxSpacing = if (editorProfile == ModuleEditorProfile.KEYSTROKES) 8 else 16
+            list.add(IntSetting(spacingName, 0, maxSpacing, { st().spacing }, { st().spacing = it }, "px"))
         }
         if (rowsCanBeHorizontal) {
             list.add(BoolSetting("Horizontal layout", { st().layoutHorizontal }, { st().layoutHorizontal = it }))
@@ -342,6 +342,19 @@ abstract class Module(
             config.style = SharedHudStyle()
             config.scalePercent = 100
         })
+    }
+
+    private fun glassAvailable(): Boolean =
+//? if >=1.21.11 {
+        dev.wyz.clientcore.ui.Glass.enabled()
+//?} else {
+/*        false
+*///?}
+
+    /** Inventory HUD shares the panel controls without the text style presets. */
+    protected fun addBackgroundSettings(list: MutableList<Setting>, opts: Set<StyleOpt>) {
+        addHudPanelSettings(list, ::mutableStyle, glassAvailable(), StyleOpt.PADDING in opts,
+            StyleOpt.BORDER in opts, StyleOpt.ACCENT in opts)
     }
 
     /** Dev screenshots only (see dev.DevShot): this module's style, to try a look. */
@@ -524,7 +537,7 @@ abstract class Module(
      * centre of the screen - says so by overriding this.
      */
     open fun previewBounds(client: Minecraft): IntArray? {
-        if (!acceptsDraggablePosition()) return null
+        if (!acceptsDraggablePosition() || !showsHudContent) return null
         val (w, h) = editorApproximateSize(client)
         return intArrayOf(x, y, w, h)
     }
@@ -536,7 +549,7 @@ abstract class Module(
         }
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val w = (pad * 2 + 4 + font.width(approxSizeLabel) + 4).coerceAtLeast(64)
         val h = pad * 2 + font.lineHeight
         return Pair((w * s).toInt().coerceAtLeast(1), (h * s).toInt().coerceAtLeast(1))
@@ -566,7 +579,7 @@ abstract class Module(
     /** Draws label and value pairs side by side: FPS 241  CPS 7  Ping 24ms. */
     protected fun drawRowsInLine(font: net.minecraft.client.gui.Font, graphics: GuiGraphics, rows: List<Pair<String, String>>) {
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val inner = 4
         val between = 10
         val w = rows.sumOf { (label, value) -> (if (label.isEmpty()) 0 else font.width(label) + inner) + font.width(value) } + between * (rows.size - 1)
@@ -696,7 +709,7 @@ abstract class Module(
     protected fun drawStat(client: Minecraft, graphics: GuiGraphics, label: String, value: String) {
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val gap = if (label.isEmpty()) 0 else 4
         val labelW = if (label.isEmpty()) 0 else font.width(label)
         val w = pad + 4 + labelW + gap + font.width(value) + pad
@@ -715,7 +728,7 @@ abstract class Module(
         if (lines.isEmpty()) return
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val lineH = font.lineHeight + 2 + st.spacing
         val textW = lines.maxOf { font.width(it) }
         val w = pad + 4 + textW + pad
@@ -735,7 +748,7 @@ abstract class Module(
         if (entries.isEmpty()) return
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val lineH = font.lineHeight + 2 + st.spacing
         val gap = 6
         val labelW = entries.maxOf { font.width(it.first) }
@@ -758,7 +771,7 @@ abstract class Module(
         if (entries.isEmpty()) return
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val lineH = font.lineHeight + 2 + st.spacing
         val gap = 6
         val labelW = entries.maxOf { font.width(it.first) }
@@ -776,33 +789,6 @@ abstract class Module(
         }
     }
 
-    protected fun drawKey(
-        graphics: GuiGraphics,
-        font: Font,
-        bx: Int, by: Int,
-        bw: Int, bh: Int,
-        label: String,
-        pressed: Boolean,
-        subLabel: String? = null
-    ) {
-        val accent = panelAccentColor()
-        val st = effectiveStyle()
-        val radius = st.cornerRadius.coerceIn(0, 8)
-        val fg = if (pressed) 0xFFFFFFFF.toInt() else panelTextColor()
-
-        if (pressed) {
-            ClientUi.fillRounded(graphics, bx, by, bw, bh, radius, ClientUi.alpha(accent, 0.82f))
-        } else {
-            // Each key is a small panel in the module's own style, glass included.
-            drawPanelBackground(graphics, bx, by, bw, bh, border = false)
-            if (st.showBorder) {
-                ClientUi.drawRoundedBorder(graphics, bx, by, bw, bh, radius, (st.borderOpacity.coerceIn(0, 255) shl 24) or (ClientUi.BORDER and 0xFFFFFF))
-            }
-        }
-
-        drawKeyLabel(graphics, font, bx, by, bw, bh, label, subLabel, fg)
-    }
-
     /** One key for [drawKeys]: where it is, what it says, and whether it is held. */
     protected class KeySpec(val x: Int, val y: Int, val w: Int, val h: Int, val label: String, val pressed: Boolean, val subLabel: String? = null)
 
@@ -810,7 +796,7 @@ abstract class Module(
      * Several keys drawn layer by layer - every key's blurred backdrop, then every fill, then
      * the sheens, borders and labels - instead of key by key. The GUI renderer batches what is
      * drawn back to back with the same pipeline, so a block of keys costs a handful of draw
-     * calls rather than five or six per key. Looks the same as [drawKey] on each.
+     * calls rather than five or six per key.
      */
     protected fun drawKeys(graphics: GuiGraphics, font: Font, keys: List<KeySpec>) {
         val accent = panelAccentColor()
@@ -829,17 +815,18 @@ abstract class Module(
         for (i in keys.indices) {
             val k = keys[i]
             when {
-                k.pressed -> ClientUi.fillRounded(graphics, k.x, k.y, k.w, k.h, radius, ClientUi.alpha(accent, 0.82f))
+                background && k.pressed -> ClientUi.fillRounded(graphics, k.x, k.y, k.w, k.h, radius, ClientUi.alpha(accent, 0.82f))
                 glassy[i] -> ClientUi.fillRounded(graphics, k.x, k.y, k.w, k.h, radius, ClientUi.alpha(base or 0xFF000000.toInt(), (opacity / 255f) * 0.7f))
                 background -> ClientUi.fillRounded(graphics, k.x, k.y, k.w, k.h, radius, (opacity shl 24) or base)
             }
         }
         if (st.showBorder) {
             val border = (st.borderOpacity.coerceIn(0, 255) shl 24) or (ClientUi.BORDER and 0xFFFFFF)
-            for (k in keys) if (!k.pressed) ClientUi.drawRoundedBorder(graphics, k.x, k.y, k.w, k.h, radius, border)
+            for (k in keys) if (!k.pressed || !background) ClientUi.drawRoundedBorder(graphics, k.x, k.y, k.w, k.h, radius, border)
         }
         val text = panelTextColor()
-        for (k in keys) drawKeyLabel(graphics, font, k.x, k.y, k.w, k.h, k.label, k.subLabel, if (k.pressed) 0xFFFFFFFF.toInt() else text)
+        val pressed = if (background) 0xFFFFFFFF.toInt() else accent
+        for (k in keys) drawKeyLabel(graphics, font, k.x, k.y, k.w, k.h, k.label, k.subLabel, if (k.pressed) pressed else text)
     }
 
     private fun drawKeyLabel(graphics: GuiGraphics, font: Font, bx: Int, by: Int, bw: Int, bh: Int, label: String, subLabel: String?, fg: Int) {
@@ -894,6 +881,7 @@ private val PRESETS = listOf(
 )
 
 private val STYLE_PRESETS = PRESETS.map { it.name }
+private val SOLID_PRESETS = PRESETS.filterNot { it.glass }.map { it.name }
 
 private fun presetName(st: SharedHudStyle): String = PRESETS.firstOrNull { p ->
     when {

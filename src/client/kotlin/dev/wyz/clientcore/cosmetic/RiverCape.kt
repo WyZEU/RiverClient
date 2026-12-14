@@ -125,7 +125,9 @@ object RiverCape {
     }
 
     /** Capes taken out of River. They keep their slot (saved numbers point at slots), nobody can pick them, and anyone still wearing one is shown the River cape. */
-    private val RETIRED = setOf("axie")
+    private val RETIRED = setOf("axie", "eightball", "forest")
+
+    fun retired(style: String): Boolean = style in RETIRED
 
     /** Capes that only exist during their season (see Seasons): style id to season id. */
     private val SEASONAL = mapOf("halloween" to "halloween", "christmas" to "christmas")
@@ -215,11 +217,12 @@ object RiverCape {
             // seeing it too, rather than keeping it on your own screen.
             return if (module.active) module.selectedStyle().takeIf { available(it) && !(it == "booster" && CapeEntitlements.locked(it)) } ?: STYLES[0] else null
         }
-        // Not checked against available(): that is about this player's own seasons. Whether
-        // somebody else may wear a seasonal cape is decided by the server, which drops it from
-        // the roster for anyone who did not earn it.
+        // The roster knows who earned Halloween. Christmas expires for everyone,
+        // even if an older presence server is still advertising the cape.
         if (!dev.wyz.clientcore.module.impl.CosmeticsModule.showOthersCapes()) return null
-        return EffectRoster.remoteCapeStyle(uuid)?.takeIf { it in STYLES && it !in RETIRED }
+        return EffectRoster.remoteCapeStyle(uuid)?.takeIf {
+            it in STYLES && it !in RETIRED && (it != "christmas" || available(it))
+        }
     }
 
     /**

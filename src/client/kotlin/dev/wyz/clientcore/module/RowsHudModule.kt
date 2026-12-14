@@ -51,13 +51,13 @@ abstract class RowsHudModule(
 
     private fun drawRows(client: Minecraft, graphics: GuiGraphics, rows: List<Pair<String, String>>, icon: dev.wyz.clientcore.compat.McId?) {
         if (rows.isEmpty()) return
-        if (effectiveStyle().layoutHorizontal) {
+        if (icon == null && effectiveStyle().layoutHorizontal) {
             drawRowsInLine(client.font, graphics, rows)
             return
         }
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val gap = 6
         val lineH = font.lineHeight + 2 + st.spacing
         // The icon is as tall as one line of text, with a small gap before the text.

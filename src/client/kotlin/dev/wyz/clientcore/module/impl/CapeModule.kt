@@ -21,7 +21,9 @@ class CapeModule : Module("cape", "River Cape", "Wear a River cape", ModuleCateg
 
     fun styleIndex(): Int {
         shiftServerCapeSlots()
-        return scalar("style", 0).coerceIn(0, RiverCape.STYLES.size - 1)
+        val index = scalar("style", 0).coerceIn(0, RiverCape.STYLES.size - 1)
+        // A retired cape keeps its number but reads as the River cape everywhere.
+        return if (RiverCape.retired(RiverCape.STYLES[index])) 0 else index
     }
 
     /**
@@ -58,7 +60,7 @@ class CapeModule : Module("cape", "River Cape", "Wear a River cape", ModuleCateg
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(ChoiceSetting(
             "Cape",
-            RiverCape.LABELS,
+            RiverCape.LABELS.filterIndexed { i, _ -> !RiverCape.retired(RiverCape.STYLES[i]) },
             { RiverCape.LABELS[styleIndex()] },
             { setStyleIndex(RiverCape.LABELS.indexOf(it).coerceAtLeast(0)) }
         ))

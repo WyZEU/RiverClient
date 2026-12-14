@@ -20,6 +20,7 @@ import net.minecraft.client.gui.GuiGraphics
  */
 class ToggleSprintModule : Module("toggle_sprint", "Toggle Sprint", "Sprint and sneak without holding keys", ModuleCategory.GAMEPLAY, "run", 8, 370, false) {
     override val styleOpts = setOf(StyleOpt.PADDING, StyleOpt.BORDER, StyleOpt.TEXT, StyleOpt.SHADOW)
+    override val showsHudContent: Boolean get() = effectiveToggleSprint().showIndicator
     private var sprintOn = true
     private var sneakOn = false
     private var heldSprint = false
@@ -71,6 +72,6 @@ class ToggleSprintModule : Module("toggle_sprint", "Toggle Sprint", "Sprint and 
     }
 
     override fun renderEditorPreview(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
-        drawStat(client, graphics, "", "Sprinting (toggled)")
+        if (showsHudContent) drawStat(client, graphics, "", "Sprinting (toggled)")
     }
 }

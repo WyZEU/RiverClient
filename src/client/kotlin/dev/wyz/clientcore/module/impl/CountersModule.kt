@@ -23,7 +23,9 @@ import net.minecraft.world.item.Items
  */
 class CountersModule : Module("counters", "Counters", "Item and combat counters in one panel", ModuleCategory.HUD, "item:minecraft:golden_apple", 8, 244, false) {
 
-    override val multiLine: Boolean = true
+    private fun readoutCount() = listOf(showPearls(), showTotems(), showGapples(), showCrapples(), showCombo(), showPops()).count { it }
+    override val multiLine: Boolean get() = showPops() || readoutCount() > 1
+    override val showsHudContent: Boolean get() = readoutCount() > 0
 
     // Combo tracking (moved from the old Combo Counter module).
     private var lastAttackDown = false
@@ -94,7 +96,7 @@ class CountersModule : Module("counters", "Counters", "Item and combat counters 
         if (showCrapples()) entries += "Crapples" to "2"
         if (showCombo()) entries += "Combo" to "6"
         if (showPops()) entries += "WyZ_EU" to "2"
-        if (entries.isEmpty()) entries += "Counters" to "off"
+        if (entries.isEmpty()) return
         drawPanelLabeled(client, graphics, entries, tickDelta)
     }
 

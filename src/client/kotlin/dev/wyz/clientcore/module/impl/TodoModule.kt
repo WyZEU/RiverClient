@@ -93,7 +93,7 @@ class TodoModule : Module("todo", "To-Do", "Your own task list on screen", Modul
     private fun draw(client: Minecraft, graphics: GuiGraphics, rows: List<TodoItem>) {
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val lineH = font.lineHeight + 2 + st.spacing
         val w = pad * 2 + BOX + 5 + rows.maxOf { font.width(it.text) }
         drawPillBackground(graphics, w, pad * 2 + rows.size * lineH - 2)

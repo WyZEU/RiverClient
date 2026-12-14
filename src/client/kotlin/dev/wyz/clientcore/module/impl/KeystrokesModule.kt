@@ -110,7 +110,12 @@ class KeystrokesModule : Module("keystrokes", "Keystrokes", "WASD, space and mou
         if (spaceY >= 0) {
             // A bar rather than a word, like the key it stands for.
             val barW = totalW / 3
-            val barColor = if (opt.keyJump.isDown) 0xFFFFFFFF.toInt() else 0xFFB9C0D2.toInt()
+            val st = effectiveStyle()
+            val barColor = when {
+                !opt.keyJump.isDown -> 0xFFB9C0D2.toInt()
+                st.showBackground && st.backgroundOpacity > 0 -> 0xFFFFFFFF.toInt()
+                else -> panelAccentColor()
+            }
             graphics.fill(col0 + (totalW - barW) / 2, spaceY + kh / 2, col0 + (totalW + barW) / 2, spaceY + kh / 2 + 1, barColor)
         }
     }

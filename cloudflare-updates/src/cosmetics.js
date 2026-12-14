@@ -61,6 +61,9 @@ export function gatedCosmetics(now = Date.now()) {
   const gated = new Set([...GATED_COSMETICS, ...PLUS_COSMETICS, ...BOOSTER_COSMETICS]);
   // A season cape is free while its event runs and only for those who earned it after.
   for (const event of EVENTS) if (now >= event.endsAt) gated.add(event.cosmetic);
+  // The Christmas cape returns every December 1 through January 2. Nobody owns it.
+  const date = new Date(now);
+  if (date.getUTCMonth() !== 11 && !(date.getUTCMonth() === 0 && date.getUTCDate() <= 2)) gated.add("christmas");
   return gated;
 }
 
@@ -168,6 +171,8 @@ export class Cosmetics {
   /** What a player may wear: what they redeemed or earned, plus the Plus capes while Plus is on. */
   async wearable(uuid, now = Date.now(), includeWings = false) {
     const wearing = new Set(await this.ownedBy(uuid));
+    // Ignore grants issued by an older worker without changing stored account data.
+    wearing.delete("christmas");
     if (plusActive(await this.plusRecord(uuid), now)) {
       for (const cape of PLUS_COSMETICS) wearing.add(cape);
       if (includeWings) wearing.add(PLUS_WING);
@@ -289,7 +294,7 @@ export class Cosmetics {
 
       const record = await this.state.storage.get(`code:${code}`);
       if (!record) return Response.json({ ok: false, message: "That code does not exist." }, { status: 404 });
-      if (record.revoked) return Response.json({ ok: false, message: "That code is no longer active." }, { status: 410 });
+      if (record.revoked || record.cosmetic === "christmas") return Response.json({ ok: false, message: "That code is no longer active." }, { status: 410 });
 
       if (isServerCape(record.cosmetic)) {
         const token = record.cosmetic.slice(SERVER_CAPE_PREFIX.length);
@@ -364,7 +369,7 @@ export class Cosmetics {
     if (url.pathname === "/grant") {
       const uuid = normalizeUuid(payload?.uuid);
       const cosmetic = normalizeCosmetic(payload?.cosmetic);
-      if (!uuid || !cosmetic) return Response.json({ ok: false }, { status: 400 });
+      if (!uuid || !cosmetic || cosmetic === "christmas") return Response.json({ ok: false }, { status: 400 });
       const owned = await this.ownedBy(uuid);
       if (!owned.includes(cosmetic)) {
         owned.push(cosmetic);
@@ -449,6 +454,7 @@ export class Cosmetics {
       const code = normalizeCode(payload?.code);
       const cosmetic = normalizeCosmetic(payload?.cosmetic);
       if (!code || !cosmetic) return Response.json({ ok: false, message: "Need a code and a cosmetic." }, { status: 400 });
+      if (cosmetic === "christmas") return Response.json({ ok: false, message: "Christmas is seasonal only." }, { status: 400 });
       const existing = await this.state.storage.get(`code:${code}`);
       /*
         `resetUses` zeroes the count without touching who already owns the cosmetic. The

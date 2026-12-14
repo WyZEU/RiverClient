@@ -32,7 +32,7 @@ test("play time counts heartbeat gaps, capped, and only while a world is open", 
   assert.equal(late.completed, false);
 });
 
-test("three hours of heartbeats grant the Halloween cape once, and it stays", async () => {
+test("ten hours of heartbeats grant the Halloween cape once, and it stays", async () => {
   let clock = START;
   const grants = [];
   const store = new SocialStore(new MemoryStorage(), {
@@ -75,37 +75,47 @@ test("the Halloween cape is only gated once the event is over, and a grant unloc
   assert.deepEqual(await cosmetics.ownedBy(PLAYER.uuid), ["halloween"]);
 });
 
-test("Christmas: a December world counts toward Christmas, not Halloween, and grants its cape", async () => {
-  const { CHRISTMAS_EVENT } = await import("../src/events.js");
-  let clock = Date.UTC(2026, 11, 12, 18, 0, 0);
+test("Christmas grants no playtime reward, even with old progress near completion", async () => {
+  const clock = Date.UTC(2026, 11, 12, 18);
   const grants = [];
-  const store = new SocialStore(new MemoryStorage(), {
+  const storage = new MemoryStorage();
+  const store = new SocialStore(storage, {
     now: () => clock,
     grantCosmetic: async (uuid, cosmetic) => { grants.push(cosmetic); return true; }
   });
-  // Finished Halloween already: that must not count as Christmas done.
-  await store.storage.put(`u:${PLAYER.uuid}`, { events: { [HALLOWEEN_EVENT.id]: { ms: HALLOWEEN_EVENT.goalMs, last: 0, done: true } } });
-  let result = await store.heartbeat(PLAYER, { playing: true });
-  assert.equal(result.event.id, CHRISTMAS_EVENT.id);
-  assert.equal(result.event.cosmetic, "christmas");
-  assert.equal(result.event.done, false);
-  for (let beat = 0; beat <= CHRISTMAS_EVENT.goalMs / 10_000; beat++) {
-    clock += 10_000;
-    result = await store.heartbeat(PLAYER, { playing: true });
-  }
+  const old = { ms: 36_000_000 - 5_000, last: clock - 10_000 };
+  const halloween = { ms: HALLOWEEN_EVENT.goalMs, last: 0, done: true };
+  const key = "u:" + PLAYER.uuid;
+  await storage.put(key, { events: { [HALLOWEEN_EVENT.id]: halloween, christmas2026: old } });
+  const result = await store.heartbeat(PLAYER, { playing: true });
+  assert.equal(result.event.id, HALLOWEEN_EVENT.id);
   assert.equal(result.event.done, true);
-  assert.deepEqual(grants, ["christmas"]);
+  assert.deepEqual((await storage.get(key)).events.christmas2026, old);
+  assert.deepEqual(grants, []);
 });
 
-test("Christmas cape is free in December and gated after the event", async () => {
-  const { CHRISTMAS_EVENT } = await import("../src/events.js");
-  assert.equal(gatedCosmetics(Date.UTC(2026, 11, 20)).has("christmas"), false);
-  assert.equal(gatedCosmetics(CHRISTMAS_EVENT.endsAt + 1).has("christmas"), true);
-  assert.equal(gatedCosmetics(CHRISTMAS_EVENT.endsAt + 1).has("halloween"), true);
+test("the free Christmas window repeats from December 1 through January 2", () => {
+  for (const year of [2026, 2027]) {
+    const start = Date.UTC(year, 11, 1);
+    const end = Date.UTC(year + 1, 0, 3);
+    assert.equal(gatedCosmetics(start - 1).has("christmas"), true);
+    assert.equal(gatedCosmetics(start).has("christmas"), false);
+    assert.equal(gatedCosmetics(end - 1).has("christmas"), false);
+    assert.equal(gatedCosmetics(end).has("christmas"), true);
+  }
 });
 
-test("after Christmas ends the game is still told about it, so finished players see it kept", async () => {
-  const { CHRISTMAS_EVENT, currentEvent } = await import("../src/events.js");
-  assert.equal(currentEvent(CHRISTMAS_EVENT.endsAt + 1).id, CHRISTMAS_EVENT.id);
-  assert.equal(currentEvent(Date.UTC(2026, 10, 15)).id, HALLOWEEN_EVENT.id);
+test("neither legacy Christmas ownership nor new grants bypass the window", async () => {
+  const storage = new MemoryStorage();
+  const cosmetics = new Cosmetics({ storage });
+  const key = "own:" + PLAYER.uuid;
+  await storage.put(key, ["christmas", "halloween"]);
+  const post = async (path, body) => (await cosmetics.fetch(new Request("https://cosmetics/" + path, {
+    method: "POST", body: JSON.stringify({ cosmetic: "christmas", ...body })
+  }))).json();
+  assert.equal((await post("grant", { uuid: PLAYER.uuid })).ok, false);
+  assert.equal((await post("codes/create", { code: "XMAS" })).ok, false);
+  assert.deepEqual((await post("entitled", { uuids: [PLAYER.uuid] })).allowed, []);
+  assert.deepEqual(await cosmetics.wearable(PLAYER.uuid, Date.UTC(2027, 1, 1)), ["halloween"]);
+  assert.deepEqual(await storage.get(key), ["christmas", "halloween"]);
 });

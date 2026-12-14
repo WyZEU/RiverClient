@@ -43,13 +43,6 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
     override val showInMenu: Boolean = false
 
     /** The lyrics settings, shown inside the Spotify module's panel. */
-    fun musicSettings(list: MutableList<Setting>) {
-        val own = mutableListOf<Setting>()
-        addModuleSettings(own)
-        // Its own "Lyrics" heading is the Spotify panel's section already.
-        list.addAll(if (own.firstOrNull() is SectionSetting) own.drop(1) else own)
-    }
-
     private class Song(val title: String, val artist: String, val album: String, val durationSec: Int, val positionMs: Long, val playing: Boolean)
 
     private companion object {
@@ -111,14 +104,23 @@ class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you 
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Lyrics"))
+        musicSettings(list, compact = true)
+    }
+
+    /** The on-screen line replaces the track name only in the compact player. */
+    fun musicSettings(list: MutableList<Setting>, compact: Boolean) {
         list.add(BoolSetting("In the world", { showWorld() }, { setFlag("ly_world", it) })
             .hint("Lyrics come from NetEase, KuGou and lrclib.net."))
-        list.add(BoolSetting("On screen", { inSpotifyBar() }, {
-            setFlag("ly_in_bar", it)
-            setFlag("ly_screen", false)
-        }).hint("The line being sung, in the Spotify bar in place of the song name."))
-        list.add(IntSetting("Sync offset", -3000, 3000, { offsetMs() }, { setScalar("ly_offset", it) }, " ms")
-            .hint("Raise it if the words come late."))
+        if (compact) {
+            list.add(BoolSetting("On screen", { inSpotifyBar() }, {
+                setFlag("ly_in_bar", it)
+                setFlag("ly_screen", false)
+            }).hint("Show lyrics in the Spotify bar."))
+        }
+        if (showWorld() || (compact && inSpotifyBar())) {
+            list.add(IntSetting("Sync offset", -3000, 3000, { offsetMs() }, { setScalar("ly_offset", it) }, " ms")
+                .hint("Raise it if the words come late."))
+        }
 
         if (showWorld()) {
             list.add(SectionSetting("Lyric text"))

@@ -148,8 +148,12 @@ class PerformanceModule : Module("performance", "Performance", "River's built-in
 
         list.add(SectionSetting("FPS caps"))
         list.add(BoolSetting("Limit FPS when unfocused", { flag("unfocused_cap", false) }, { setFlag("unfocused_cap", it) }))
-        list.add(IntSetting("Unfocused FPS limit", 5, 60, { scalar("unfocused_fps", 15) }, { setScalar("unfocused_fps", it) }))
+        if (unfocusedCapEnabled()) {
+            list.add(IntSetting("Unfocused FPS limit", 5, 60, { scalar("unfocused_fps", 15) }, { setScalar("unfocused_fps", it) }))
+        }
         list.add(BoolSetting("Limit FPS in menus", { flag("menu_cap", false) }, { setFlag("menu_cap", it) }))
-        list.add(IntSetting("Menu FPS limit", 30, 144, { scalar("menu_fps", 60) }, { setScalar("menu_fps", it) }))
+        if (menuCapEnabled()) {
+            list.add(IntSetting("Menu FPS limit", 30, 144, { scalar("menu_fps", 60) }, { setScalar("menu_fps", it) }))
+        }
     }
 }

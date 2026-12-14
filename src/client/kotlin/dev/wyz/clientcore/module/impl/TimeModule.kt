@@ -21,7 +21,8 @@ import java.time.format.DateTimeFormatter
  * the top left and the other in the bottom right.
  */
 class TimeModule : Module("time", "Time", "Clock and session length", ModuleCategory.HUD, "item:minecraft:clock", 8, 280, false) {
-    override val rowsCanBeHorizontal: Boolean = true
+    override val rowsCanBeHorizontal: Boolean get() = showClock() && showSession()
+    override val showsHudContent: Boolean get() = showClock() || showSession()
 
     private val formatter = DateTimeFormatter.ofPattern("HH:mm")
     private val startedAt = System.currentTimeMillis()
@@ -30,7 +31,7 @@ class TimeModule : Module("time", "Time", "Clock and session length", ModuleCate
     private fun showSession() = flag("session", true)
 
     override val multiLine: Boolean
-        get() = showClock() && showSession() && !effectiveStyle().layoutHorizontal
+        get() = rowsCanBeHorizontal && !effectiveStyle().layoutHorizontal
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Readouts"))
@@ -65,7 +66,7 @@ class TimeModule : Module("time", "Time", "Clock and session length", ModuleCate
         }
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val gap = 6
         val lineH = font.lineHeight + 2 + st.spacing
         val labelW = rows.maxOf { font.width(it.first) }

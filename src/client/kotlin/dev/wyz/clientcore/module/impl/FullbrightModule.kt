@@ -20,11 +20,11 @@ class FullbrightModule : Module("fullbright", "Fullbright", "Maximum brightness 
 
     private var savedGamma: Double? = null
     private var applied = false
-    private var intensity = 10
+    private val intensity: Int get() = scalar("intensity", 10).coerceIn(2, 15)
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Brightness"))
-        list.add(IntSetting("Intensity", 2, 15, { intensity }, { intensity = it }))
+        list.add(IntSetting("Intensity", 2, 15, { intensity }, { setScalar("intensity", it) }))
     }
 
     /** Called every tick regardless of enabled state so disabling restores the old gamma. */

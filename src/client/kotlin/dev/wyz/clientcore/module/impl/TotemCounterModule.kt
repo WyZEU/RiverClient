@@ -29,7 +29,8 @@ import java.util.UUID
  * is on, so turning it on mid-fight shows the right numbers straight away.
  */
 class TotemCounterModule : Module("totem_counter", "Totem Counter", "Your totems, and pops above names", ModuleCategory.HUD, "item:minecraft:totem_of_undying", 8, 276, false) {
-    override val styleOpts = setOf(StyleOpt.PADDING, StyleOpt.BORDER, StyleOpt.TEXT, StyleOpt.SHADOW)
+    override val styleOpts: Set<StyleOpt>
+        get() = if (countColors()) super.styleOpts - StyleOpt.LABEL - StyleOpt.TEXT else super.styleOpts - StyleOpt.LABEL
 
     // Lazy: modules are built while the mod loads, and 26.2 refuses to make an item stack
     // before its item components are bound, which crashed the game on startup.
@@ -54,8 +55,10 @@ class TotemCounterModule : Module("totem_counter", "Totem Counter", "Your totems
         list.add(SectionSetting("Pop counter"))
         list.add(BoolSetting("Show on nametags", { flag("nametags", true) }, { setFlag("nametags", it) }))
         list.add(BoolSetting("Show in tab list", { flag("tab", false) }, { setFlag("tab", it) }))
-        list.add(BoolSetting("Separator", { flag("separator", true) }, { setFlag("separator", it) }))
-        list.add(BoolSetting("Colour by pops", { flag("pop_colors", true) }, { setFlag("pop_colors", it) }))
+        if (flag("nametags", true) || flag("tab", false)) {
+            list.add(BoolSetting("Separator", { flag("separator", true) }, { setFlag("separator", it) }))
+            list.add(BoolSetting("Colour by pops", { flag("pop_colors", true) }, { setFlag("pop_colors", it) }))
+        }
         list.add(BoolSetting("Chat message on pop", { flag("chat", false) }, { setFlag("chat", it) }))
         list.add(SectionSetting("Reset"))
         list.add(BoolSetting("Reset when a player dies", { flag("reset_death", true) }, { setFlag("reset_death", it) }))
@@ -141,7 +144,7 @@ class TotemCounterModule : Module("totem_counter", "Totem Counter", "Your totems
     private fun draw(client: Minecraft, graphics: GuiGraphics, count: Int) {
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val text = count.toString()
         val w = pad + 16 + 3 + font.width(text) + pad
         val h = pad * 2 + 16

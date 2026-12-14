@@ -34,6 +34,7 @@ class SettingsPanel(private val compactSliders: Boolean = false, private val set
         private set
     private var contentHeight = 0
     private var viewHeight = 0
+    private var rowHeights = IntArray(32)
 
     // The settings list is rebuilt from scratch every frame, so transient UI state
     // must be tracked by LABEL, never by object identity.
@@ -95,21 +96,37 @@ class SettingsPanel(private val compactSliders: Boolean = false, private val set
         val mouseX = if (underPopup) -10000 else mouseXRaw
         val mouseY = if (underPopup) -10000 else mouseYRaw
 
-        val maxScroll = (contentHeight - h).coerceAtLeast(0)
-        if (scroll > maxScroll) scroll = maxScroll
-
+        // Measure the current rows before clipping. A switch can remove half the list
+        // while the player is scrolled to its bottom.
+        val rowW = w - 26
+        contentHeight = 10
+        if (rowHeights.size < settings.size) rowHeights = IntArray(settings.size)
+        for (i in settings.indices) {
+            val setting = settings[i]
+            val rowH = if (isSwitchHeader(settings, i)) 0 else rowHeight(setting, font, rowW)
+            rowHeights[i] = rowH
+            if (rowH > 0) contentHeight += rowH + if (setting.hint != null) 11 else 0
+        }
+        scroll = scroll.coerceIn(0, (contentHeight - h).coerceAtLeast(0))
         ClientUi.withScissor(g, x, y, x + w, y + h) {
             var cy = y - scroll + 4
-            settings.forEach { setting ->
-                cy += renderSetting(g, font, setting, x + 10, cy, w - 26, mouseX, mouseY)
-                // A plain line saying what the control does, right under it.
+            for (i in settings.indices) {
+                val setting = settings[i]
+                val rowH = rowHeights[i]
+                if (rowH == 0) continue
+                if (cy < y + h && cy + rowH > y) {
+                    renderSetting(g, font, setting, x + 10, cy, rowW, mouseX, mouseY, rowH,
+                        i > 0 && rowHeights[i - 1] == 0)
+                }
+                cy += rowH
                 setting.hint?.let { hint ->
-                    g.drawString(font, trim(font, hint, w - 26), x + 10, cy - 2, ClientUi.DIM, false)
+                    if (cy - 2 < y + h && cy + 10 > y)
+                        g.drawString(font, trim(font, hint, rowW), x + 10, cy - 2, ClientUi.DIM, false)
                     cy += 11
                 }
             }
-            contentHeight = cy + scroll - y + 6
         }
+        if (popSetting == null) openChoiceLabel = null
         // A slim thumb, the same one the friends lists use, rather than a bar in the accent.
         if (contentHeight > h) {
             val thumbH = (h * h / contentHeight).coerceAtLeast(16)
@@ -178,29 +195,49 @@ class SettingsPanel(private val compactSliders: Boolean = false, private val set
         }
     }
 
-    private fun renderSetting(g: GuiGraphics, font: Font, setting: Setting, x: Int, y: Int, w: Int, mouseX: Int, mouseY: Int): Int {
-        return when (setting) {
+    /** Pair a heading and identically named switch into one clickable row. */
+    private fun isSwitchHeader(rows: List<Setting>, i: Int): Boolean {
+        val header = rows[i] as? SectionSetting ?: return false
+        val toggle = rows.getOrNull(i + 1) as? BoolSetting ?: return false
+        return header.label == toggle.label
+    }
+
+    private fun rowHeight(setting: Setting, font: Font, w: Int): Int = when (setting) {
+        is BoolSetting, is ColorSetting -> 20
+        is IntSetting -> {
+            val field = max(25, font.width("${setting.get().coerceIn(setting.min, setting.max)}${setting.suffix}") + 10)
+            if (compactSliders && w >= 168 && font.width(setting.label) + field + 84 <= w) 22 else 32
+        }
+        else -> 22
+    }
+
+    private fun renderSetting(g: GuiGraphics, font: Font, setting: Setting, x: Int, y: Int, w: Int, mouseX: Int, mouseY: Int,
+                              rowH: Int, header: Boolean) {
+        when (setting) {
             is SectionSetting -> {
                 val sectionText = dev.wyz.clientcore.ui.RiverText.label(font, setting.label)
-                g.drawString(font, sectionText, x, y + 8, ClientUi.DIM, false)
+                dev.wyz.clientcore.ui.RiverText.drawBold(g, font, sectionText, x, y + 8, ClientUi.TEXT)
                 g.fill(x + font.width(sectionText) + 6, y + 11, x + w, y + 12, ClientUi.alpha(ClientUi.BORDER, 0.6f))
-                22
             }
             is BoolSetting -> {
                 val toggleX = x + w - 34
                 val hovered = mouseY in y..(y + 18) && mouseX in x..(x + w)
                 // The same lift a settings row takes on the Settings page.
                 if (hovered) g.fill(x - 4, y - 1, x + w + 4, y + 19, ClientUi.alpha(ClientUi.LIFT, 0.04f))
-                g.drawString(font, trim(font, setting.label, w - 44), x, y + 5, if (hovered) ClientUi.TEXT else ClientUi.MUTED, false)
+                val title = trim(font, setting.label, w - 44)
+                if (header) {
+                    dev.wyz.clientcore.ui.RiverText.drawBold(g, font, title, x, y + 5, ClientUi.TEXT)
+                    val line = x + font.width(title) + 6
+                    if (line < toggleX - 6) g.fill(line, y + 9, toggleX - 6, y + 10, ClientUi.alpha(ClientUi.BORDER, 0.6f))
+                } else g.drawString(font, title, x, y + 5, if (hovered) ClientUi.TEXT else ClientUi.MUTED, false)
                 ClientUi.drawMinimalToggle(g, toggleX, y + 2, setting.get(), hovered, id = "set:${setting.label}")
                 hits.add(Hit(x, y, x + w, y + 18) { _, _ -> setting.set(!setting.get()) })
-                20
             }
             is IntSetting -> {
                 val value = setting.get().coerceIn(setting.min, setting.max)
                 val valueText = "$value${setting.suffix}"
                 val fieldW = max(25, font.width(valueText) + 10)
-                val inline = compactSliders && w >= 168 && font.width(setting.label) + fieldW + 84 <= w
+                val inline = rowH == 22
                 val x0 = if (inline) x + max(w * 2 / 5, font.width(setting.label) + 10) else x
                 val x1 = if (inline) x + w - fieldW - 9 else x + w
                 val sliderY = if (inline) y + 6 else y + 15
@@ -225,16 +262,17 @@ class SettingsPanel(private val compactSliders: Boolean = false, private val set
                     setting.set((setting.min + nt * (setting.max - setting.min)).roundToInt())
                 }
                 sliderHits.add(SliderHit(x0, sliderY - 5, x1, sliderY + 12, drag))
-                if (inline) 22 else 32
             }
             is ChoiceSetting -> {
                 val open = openChoiceLabel == setting.label
                 val hovered = mouseY in y..(y + 18) && mouseX in x..(x + w)
-                g.drawString(font, trim(font, setting.label, w - 84), x, y + 5, ClientUi.MUTED, false)
-                val boxW = 78
+                val value = setting.get()
+                val room = (w - font.width(setting.label) - 8).coerceAtLeast(78)
+                val boxW = (font.width(value) + 24).coerceIn(78, room)
+                g.drawString(font, trim(font, setting.label, w - boxW - 6), x, y + 5, ClientUi.MUTED, false)
                 val boxX = x + w - boxW
                 ClientUi.drawListRow(g, boxX, y, boxW, 18, if (hovered) 1f else 0f, open)
-                g.drawString(font, trim(font, setting.get(), boxW - 24), boxX + 6, y + 5, ClientUi.TEXT, false)
+                g.drawString(font, trim(font, value, boxW - 24), boxX + 6, y + 5, ClientUi.TEXT, false)
                 RiverIcons.draw(g, "chevron_down", boxX + boxW - 15, y + 4, 10, ClientUi.MUTED)
                 hits.add(Hit(boxX, y, boxX + boxW, y + 18) { _, _ ->
                     openChoiceLabel = if (open) null else setting.label
@@ -247,7 +285,6 @@ class SettingsPanel(private val compactSliders: Boolean = false, private val set
                     popBoxY = y
                     popBoxW = boxW
                 }
-                22
             }
             is ColorSetting -> {
                 val hovered = mouseY in y..(y + 18) && mouseX in x..(x + w)
@@ -268,7 +305,6 @@ class SettingsPanel(private val compactSliders: Boolean = false, private val set
                         allowRainbow = true
                     ))
                 })
-                20
             }
             is KeybindSetting -> {
                 val capturing = capturingLabel == setting.label
@@ -290,7 +326,6 @@ class SettingsPanel(private val compactSliders: Boolean = false, private val set
                         capturingLabel = setting.label
                     }
                 })
-                22
             }
             is ActionSetting -> {
                 val btnW = (font.width(setting.buttonLabel) + 16).coerceAtLeast(52)
@@ -302,9 +337,7 @@ class SettingsPanel(private val compactSliders: Boolean = false, private val set
                 ClientUi.drawListRow(g, btnX, y, btnW, 18, hoverAnim, false)
                 g.drawString(font, setting.buttonLabel, btnX + (btnW - font.width(setting.buttonLabel)) / 2, y + 5, labelColor, false)
                 hits.add(Hit(btnX, y, btnX + btnW, y + 18) { _, _ -> setting.action() })
-                22
             }
-            else -> 0
         }
     }
 

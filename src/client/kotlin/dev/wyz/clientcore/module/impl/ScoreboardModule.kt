@@ -36,9 +36,10 @@ class ScoreboardModule : Module("scoreboard", "Scoreboard", "Restyle or hide the
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Sidebar"))
+        list.add(BoolSetting("Hide completely", { mutableScoreboard().hideAll }, { mutableScoreboard().hideAll = it }))
+        if (effectiveScoreboardCfg().hideAll) return
         list.add(BoolSetting("Hide numbers", { mutableScoreboard().hideNumbers }, { mutableScoreboard().hideNumbers = it }))
         list.add(IntSetting("Scale", 50, 150, { mutableScoreboard().scalePercent }, { mutableScoreboard().scalePercent = it }, "%"))
         list.add(IntSetting("Background", 0, 100, { scalar("sb_bg", 100).coerceIn(0, 100) }, { setScalar("sb_bg", it) }, "%"))
-        list.add(BoolSetting("Hide completely", { mutableScoreboard().hideAll }, { mutableScoreboard().hideAll = it }))
     }
 }

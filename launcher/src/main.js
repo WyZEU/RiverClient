@@ -7402,13 +7402,13 @@ const RIVER_CAPES = [
   { id: "axie", label: "Axie", retired: true },
   { id: "hardcore", label: "Hardcore" },
   { id: "eclipse", label: "Eclipse" },
-  { id: "eightball", label: "8-Ball" },
+  { id: "eightball", label: "8-Ball", retired: true },
   { id: "halloween", label: "Halloween" },
   { id: "casaeullo", label: "Casaeullo" },
   { id: "plus", label: "Plus", plus: true },
   { id: "gilded", label: "Gilded", plus: true },
   { id: "ember", label: "Ember" },
-  { id: "forest", label: "Forest" },
+  { id: "forest", label: "Forest", retired: true },
   { id: "sunset", label: "Sunset" },
   { id: "storm", label: "Storm" },
   { id: "galaxy", label: "Galaxy" },
@@ -7419,7 +7419,7 @@ const RIVER_CAPES = [
   { id: "fox", label: "Fox" },
   // For people boosting the River Discord, while they boost: claimed with /boostercape.
   { id: "booster", label: "Booster" },
-  // December to 2 January, or for good after the Christmas event (like Halloween).
+  // December to 2 January only.
   { id: "christmas", label: "Christmas" }
 ];
 
@@ -7467,7 +7467,7 @@ ipcMain.handle("launcher:get-river-cosmetics", async () => {
     if (cape.local || cape.retired) return false;
     if (cape.plus) return plus;
     if (gated.includes(cape.id) && !owned.includes(cape.id)) return false;
-    if (cape.id === "christmas") return christmas || owned.includes(cape.id);
+    if (cape.id === "christmas") return christmas;
     return cape.id !== "halloween" || october || owned.includes(cape.id);
   });
 
@@ -7477,7 +7477,7 @@ ipcMain.handle("launcher:get-river-cosmetics", async () => {
     ok: true,
     hasProfile: Boolean(source),
     capes,
-    capeStyle: cape?.enabled ? (RIVER_CAPES[styleIndex]?.id || "river") : "",
+    capeStyle: cape?.enabled ? ((!RIVER_CAPES[styleIndex]?.retired && RIVER_CAPES[styleIndex]?.id) || "river") : "",
     playerName: String(readAuth()?.profile?.name || ""),
     plus
   };

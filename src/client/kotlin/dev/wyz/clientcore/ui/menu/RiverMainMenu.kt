@@ -499,6 +499,16 @@ object RiverMainMenu {
 *///?}
     }
 
+    // The title and pause screens share the same controls over very different scenery.
+    private fun buttonBackground(primary: Boolean, hover: Float): Int {
+        if (SeasonalFx.christmas()) {
+            val night = if (primary) 0xD91B2A3D.toInt() else 0xC70A1421.toInt()
+            return ClientUi.mix(night, 0xE2223447.toInt(), hover)
+        }
+        val night = if (primary) 0xB00E1A2E.toInt() else 0xB0090C12.toInt()
+        return ClientUi.mix(night, 0xC0141A26.toInt(), hover)
+    }
+
     internal fun drawButton(
         g: GuiGraphics, font: net.minecraft.client.gui.Font, label: String,
         x: Int, y: Int, w: Int, hovered: Boolean, fadeIn: Float,
@@ -517,15 +527,7 @@ object RiverMainMenu {
           and a hairline. That resting difference is the whole point - it is what stops
           Singleplayer reading the same as Quit before the mouse goes anywhere near it.
         */
-        // At Christmas the buttons are pine green under their red edge, not night blue.
-        val xmas = SeasonalFx.christmas()
-        val restingBg = when {
-            xmas && primary -> 0xB80E3324.toInt()
-            xmas -> 0xB0081A13.toInt()
-            primary -> 0xB00E1A2E.toInt()
-            else -> 0xB0090C12.toInt()
-        }
-        val bg = ClientUi.mix(restingBg, if (xmas) 0xC0123A2A.toInt() else 0xC0141A26.toInt(), anim)
+        val bg = buttonBackground(primary, anim)
         ClientUi.fillRounded(g, bx, y, bw, BTN_H, ClientUi.RADIUS_BUTTON, ClientUi.alpha(bg, fadeIn))
         if (primary && anim <= 0.01f) {
             ClientUi.fillRounded(g, bx, y, bw, BTN_H, ClientUi.RADIUS_BUTTON, ClientUi.alpha(ClientUi.ACCENT_A, fadeIn * 0.14f))
@@ -550,8 +552,8 @@ object RiverMainMenu {
         // translated label the way the full-width column always did.
         val shown = trimToWidth(font, label, w - 8)
         g.drawString(font, shown, x + (w - font.width(shown)) / 2, y + (BTN_H - font.lineHeight) / 2 + 1, textColor, true)
-        // Snow on the top edge at Christmas, fixed to the button's resting size so it stays put on hover.
-        SeasonalFx.drawSnowCap(g, x, y, w, label.hashCode(), fadeIn)
+        // Keep the interactive snow on the main actions, clear of the utility rows.
+        if (primary) SeasonalFx.drawSnowCap(g, x, y, w, label.hashCode(), fadeIn)
     }
 
     private fun trimToWidth(font: net.minecraft.client.gui.Font, text: String, maxWidth: Int): String {
@@ -583,12 +585,10 @@ object RiverMainMenu {
     ) {
         if (fadeIn <= 0.02f) return
         val anim = ClientUi.hover("mainmenu:icon:$tooltip", hovered)
-        val xmas = SeasonalFx.christmas()
-        val bg = ClientUi.mix(if (xmas) 0xB0081A13.toInt() else 0xB0090C12.toInt(), if (xmas) 0xC0123A2A.toInt() else 0xC0141A26.toInt(), anim)
+        val bg = buttonBackground(false, anim)
         ClientUi.fillRounded(g, x, y, cell, ICON_BTN, ClientUi.RADIUS_BUTTON, ClientUi.alpha(bg, fadeIn))
         val border = if (anim > 0.01f) ClientUi.alpha(ClientUi.ACCENT_B, anim * fadeIn) else ClientUi.alpha(0x40FFFFFF, fadeIn)
         ClientUi.drawRoundedBorder(g, x, y, cell, ICON_BTN, ClientUi.RADIUS_BUTTON, border)
-        SeasonalFx.drawSnowCap(g, x, y, cell, tooltip.hashCode(), fadeIn)
 
         val size = 12
         val ix = x + (cell - size) / 2

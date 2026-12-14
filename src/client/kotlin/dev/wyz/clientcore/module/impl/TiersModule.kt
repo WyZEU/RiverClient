@@ -70,12 +70,16 @@ class TiersModule : Module(
                 setScalar("mode", if (index < 0) TierService.MODES.size else index)
             }
         ))
-        list.add(BoolSetting("Use highest when unranked in it", { fallbackToHighest() }, { setFlag("fallback", it) }))
+        if (modeKey() != null) {
+            list.add(BoolSetting("Use highest when unranked in it", { fallbackToHighest() }, { setFlag("fallback", it) }))
+        }
         list.add(SectionSetting("Where"))
         list.add(BoolSetting("Above heads", { showAboveHeads() }, { setFlag("above_heads", it) }))
         list.add(BoolSetting("In tab list", { showInTab() }, { setFlag("in_tab", it) }))
-        list.add(BoolSetting("Dim retired tiers", { dimRetired() }, { setFlag("dim_retired", it) }))
-        list.add(BoolSetting("Mode icons", { showIcons() }, { setFlag("icons", it) }))
+        if (showAboveHeads() || showInTab()) {
+            list.add(BoolSetting("Dim retired tiers", { dimRetired() }, { setFlag("dim_retired", it) }))
+            list.add(BoolSetting("Mode icons", { showIcons() }, { setFlag("icons", it) }))
+        }
     }
 
     /**

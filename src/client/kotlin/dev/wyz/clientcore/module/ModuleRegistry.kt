@@ -149,12 +149,8 @@ object ModuleRegistry {
 
     fun byCategory(category: ModuleCategory): List<Module> = all.filter { it.category == category && it.showInMenu }
 
-    private val settingNameCache = HashMap<String, List<String>>()
-
-    /** A module's setting names in lower case, read once: the menu searches every frame. */
-    private fun settingNames(module: Module): List<String> =
-        settingNameCache.getOrPut(module.id) { module.settings().map { it.label.lowercase() } }
-
+    // The menu caches results per query. Re-read setting labels on a new search
+    // because toggles and profiles change which controls are available.
     fun search(query: String): List<Module> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return all.filter { it.showInMenu }
@@ -164,7 +160,7 @@ object ModuleRegistry {
                     it.description.lowercase().contains(q) ||
                     it.id.replace('_', ' ').contains(q) ||
                     // A setting's name finds the module it belongs to ("opacity", "font").
-                    (q.length >= 3 && settingNames(it).any { name -> name.contains(q) })
+                    (q.length >= 3 && it.settings().any { row -> row.label.contains(q, ignoreCase = true) })
                 )
         }
     }

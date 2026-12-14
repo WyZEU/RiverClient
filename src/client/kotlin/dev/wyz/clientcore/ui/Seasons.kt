@@ -20,11 +20,13 @@ object Seasons {
         val toMonth: Int,
         val toDay: Int,
         /** The [RiverTheme] preset the season uses as its accent. */
-        val paletteKey: String
+        val paletteKey: String,
+        /** Only a season with a playtime event can be kept outside its calendar window. */
+        val eventId: String? = null
     )
 
     val all: List<Season> = listOf(
-        Season("halloween", "Halloween", 10, 1, 10, 31, "halloween"),
+        Season("halloween", "Halloween", 10, 1, 10, 31, "halloween", eventId = "halloween2026"),
         // Runs past New Year on purpose: the snow should still be there over the holidays.
         Season("christmas", "Christmas", 12, 1, 1, 2, "christmas")
     )
@@ -41,7 +43,7 @@ object Seasons {
         return cached
     }
 
-    /** True when a season's theme and cape can be used today: it is on, or was earned for good. */
+    /** A calendar-only season is available to everyone during its window. */
     fun unlocked(seasonId: String): Boolean = active()?.id == seasonId || SeasonEvent.kept(seasonId)
 
     /**
@@ -64,7 +66,10 @@ object Seasons {
             "off" -> return null
             else -> all.firstOrNull { it.id == forced }?.let { return it }
         }
-        val today = LocalDate.now()
+        return forDate(LocalDate.now())
+    }
+
+    fun forDate(today: LocalDate): Season? {
         val here = today.monthValue * 100 + today.dayOfMonth
         return all.firstOrNull {
             val from = it.fromMonth * 100 + it.fromDay

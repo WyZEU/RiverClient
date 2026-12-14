@@ -28,6 +28,7 @@ import net.minecraft.client.gui.GuiGraphics
 class ChatWindowModule : Module("chat_window", "Chat Window", "A movable chat box for chosen words", ModuleCategory.HUD, "message", 8, 440, false) {
     override val styleOpts = setOf(StyleOpt.PADDING, StyleOpt.BORDER, StyleOpt.TEXT, StyleOpt.SHADOW)
     override val multiLine: Boolean = true
+    override val showsHudContent: Boolean get() = showWindow()
 
     private companion object {
         const val MAX_WORDS = 30
@@ -86,10 +87,14 @@ class ChatWindowModule : Module("chat_window", "Chat Window", "A movable chat bo
         })
         list.add(BoolSetting("Your name counts", { includeName() }, { setFlag("cw_name", it) }))
         list.add(BoolSetting("Show the window", { showWindow() }, { setFlag("cw_window", it) }))
-        list.add(IntSetting("Lines", 2, 15, { lines() }, { setScalar("cw_lines", it) }))
+        if (showWindow()) {
+            list.add(IntSetting("Lines", 2, 15, { lines() }, { setScalar("cw_lines", it) }))
+        }
         list.add(BoolSetting("Mark them in chat", { highlight() }, { setFlag("cw_highlight", it) }))
-        list.add(BoolSetting("Colored background", { background() }, { setFlag("cw_background", it) }))
-        list.add(ColorSetting("Mark color", false, { color() or 0xFF000000.toInt() }, { setScalar("cw_color", it and 0xFFFFFF) }))
+        if (highlight()) {
+            list.add(BoolSetting("Colored background", { background() }, { setFlag("cw_background", it) }))
+            list.add(ColorSetting("Mark color", false, { color() or 0xFF000000.toInt() }, { setScalar("cw_color", it and 0xFFFFFF) }))
+        }
     }
 
     override fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
@@ -141,13 +146,13 @@ class ChatWindowModule : Module("chat_window", "Chat Window", "A movable chat bo
     }
 
     override fun renderEditorPreview(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
-        draw(client, graphics, kept.toList().ifEmpty { listOf("Lines with your words show up here") })
+        if (showWindow()) draw(client, graphics, kept.toList().ifEmpty { listOf("Lines with your words show up here") })
     }
 
     private fun draw(client: Minecraft, graphics: GuiGraphics, messages: List<String>) {
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val lineH = font.lineHeight + 1 + st.spacing
         val wrapped = ArrayList<String>()
         for (message in messages) {

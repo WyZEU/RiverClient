@@ -26,7 +26,8 @@ import kotlin.math.roundToInt
  * drawn while nothing is cooling down.
  */
 class CooldownHudModule : Module("cooldowns", "Cooldowns", "Item cooldowns with the seconds left", ModuleCategory.HUD, "item:minecraft:ender_pearl", 8, 300, false) {
-    override val styleOpts = setOf(StyleOpt.PADDING, StyleOpt.BORDER, StyleOpt.TEXT, StyleOpt.ACCENT, StyleOpt.SHADOW)
+    override val styleOpts: Set<StyleOpt>
+        get() = if (showBar()) super.styleOpts - StyleOpt.LABEL + StyleOpt.ACCENT else super.styleOpts - StyleOpt.LABEL
 
     private fun horizontal() = scalar("layout", 0) == 1
     private fun decimals() = flag("decimals", true)
@@ -64,7 +65,7 @@ class CooldownHudModule : Module("cooldowns", "Cooldowns", "Item cooldowns with 
     private fun draw(client: Minecraft, graphics: GuiGraphics, rows: List<Row>) {
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         // Sized for the widest label that can appear, so the panel does not twitch as
         // the numbers count down.
         val textW = font.width(if (decimals()) "0.0s" else "00s").coerceAtLeast(rows.maxOf { font.width(label(it.seconds)) })

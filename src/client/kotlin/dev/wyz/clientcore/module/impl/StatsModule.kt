@@ -22,8 +22,9 @@ import java.util.ArrayDeque
  * running right now", so they are one module with a toggle per row.
  */
 class StatsModule : Module("stats", "Stats", "FPS, CPS, ping and memory", ModuleCategory.HUD, "gauge", 8, 8) {
-    override val rowsCanBeHorizontal: Boolean = true
-
+    private fun readoutCount() = listOf(showFps(), showCps(), showPing(), showMemory()).count { it }
+    override val rowsCanBeHorizontal: Boolean get() = readoutCount() > 1
+    override val showsHudContent: Boolean get() = readoutCount() > 0
 
     private fun showFps() = flag("fps", true)
     private fun showCps() = flag("cps", true)
@@ -35,7 +36,7 @@ class StatsModule : Module("stats", "Stats", "FPS, CPS, ping and memory", Module
 
     /** More than one row means the "Line spacing" style option is worth showing. */
     override val multiLine: Boolean
-        get() = listOf(showFps(), showCps(), showPing(), showMemory()).count { it } > 1 && !effectiveStyle().layoutHorizontal
+        get() = rowsCanBeHorizontal && !effectiveStyle().layoutHorizontal
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Readouts"))
@@ -88,7 +89,7 @@ class StatsModule : Module("stats", "Stats", "FPS, CPS, ping and memory", Module
         }
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val gap = 6
         val lineH = font.lineHeight + 2 + st.spacing
         val labelW = rows.maxOf { font.width(it.first) }

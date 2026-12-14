@@ -64,24 +64,29 @@ class ArmorHudModule : Module("armor_hud", "Armor HUD", "Armor, held items and d
         list.add(IntSetting("Icon scale", 60, 130, { mutableArmorHud().itemIconScalePercent }, { mutableArmorHud().itemIconScalePercent = it }, "%"))
         list.add(BoolSetting("Held items", { mutableArmorHud().showHeldItems }, { mutableArmorHud().showHeldItems = it }))
         list.add(BoolSetting("Durability numbers", { mutableArmorHud().showDurabilityNumbers }, { mutableArmorHud().showDurabilityNumbers = it }))
-        list.add(BoolSetting("Show max durability", { mutableArmorHud().showMaxDurability }, { mutableArmorHud().showMaxDurability = it }))
-        list.add(ChoiceSetting(
-            "Number style",
-            listOf("Gold", "Durability", "Gradient"),
-            { when (mutableArmorHud().numberStyle) { "gold" -> "Gold"; "gradient" -> "Gradient"; else -> "Durability" } },
-            { mutableArmorHud().numberStyle = when (it) { "Gold" -> "gold"; "Gradient" -> "gradient"; else -> "durability" } }
-        ))
-        list.add(ChoiceSetting(
-            "Number side",
-            listOf("Left", "Right"),
-            { if (mutableArmorHud().durabilityNumbersLeft) "Left" else "Right" },
-            { mutableArmorHud().durabilityNumbersLeft = it == "Left" }
-        ))
+        if (effectiveArmorHud().showDurabilityNumbers) {
+            list.add(BoolSetting("Show max durability", { mutableArmorHud().showMaxDurability }, { mutableArmorHud().showMaxDurability = it }))
+            list.add(ChoiceSetting(
+                "Number style",
+                listOf("Gold", "Durability", "Gradient"),
+                { when (mutableArmorHud().numberStyle) { "gold" -> "Gold"; "gradient" -> "Gradient"; else -> "Durability" } },
+                { mutableArmorHud().numberStyle = when (it) { "Gold" -> "gold"; "Gradient" -> "gradient"; else -> "durability" } }
+            ))
+            list.add(ChoiceSetting(
+                "Number side",
+                listOf("Left", "Right"),
+                { if (mutableArmorHud().durabilityNumbersLeft) "Left" else "Right" },
+                { mutableArmorHud().durabilityNumbersLeft = it == "Left" }
+            ))
+        }
         list.add(BoolSetting("Show empty slots", { mutableArmorHud().showEmptySlots }, { mutableArmorHud().showEmptySlots = it }))
         list.add(SectionSetting("Low durability warning"))
         list.add(BoolSetting("Visual warning", { mutableArmorHud().warnVisual }, { mutableArmorHud().warnVisual = it }))
         list.add(BoolSetting("Warning sound", { mutableArmorHud().warnSound }, { mutableArmorHud().warnSound = it }))
-        list.add(IntSetting("Warn below", 5, 45, { mutableArmorHud().warnDurabilityPercent }, { mutableArmorHud().warnDurabilityPercent = it }, "%"))
+        val armor = effectiveArmorHud()
+        if (armor.warnVisual || armor.warnSound || (armor.showDurabilityNumbers && armor.numberStyle != "gradient")) {
+            list.add(IntSetting("Warn below", 5, 45, { mutableArmorHud().warnDurabilityPercent }, { mutableArmorHud().warnDurabilityPercent = it }, "%"))
+        }
     }
 
     override fun resetModuleSettings() {

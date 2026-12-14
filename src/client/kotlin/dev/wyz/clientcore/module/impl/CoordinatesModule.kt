@@ -24,7 +24,8 @@ import net.minecraft.world.level.LightLayer
  */
 class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing, biome and speed", ModuleCategory.HUD, "item:minecraft:compass", 8, 26) {
     // Axis and row labels have their own colours, so there is no label colour to set.
-    override val styleOpts = setOf(StyleOpt.PADDING, StyleOpt.BORDER, StyleOpt.TEXT, StyleOpt.ACCENT, StyleOpt.SHADOW)
+    override val styleOpts: Set<StyleOpt>
+        get() = if (showFacing()) super.styleOpts - StyleOpt.LABEL + StyleOpt.ACCENT else super.styleOpts - StyleOpt.LABEL
 
     private companion object {
         // Per-axis label tint, like the reference HUD: X/Y/Z read at a glance.
@@ -35,9 +36,8 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
     /** A row: single-letter label, its colour, the value, and the value colour (0 = default). */
     private data class Row(val label: String, val labelColor: Int, val value: String, val valueColor: Int)
 
-    /** Multi-line whenever any extra info line is on, so "Line spacing" appears then. */
-    override val multiLine: Boolean
-        get() = showBiome() || showEntities() || showDimension() || showLight() || showSpeed()
+    // X, Y and Z are always separate rows.
+    override val multiLine: Boolean = true
 
     private fun showBiome() = flag("biome", true)
     private fun showEntities() = flag("entities", false)
@@ -158,7 +158,7 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
         if (rows.isEmpty()) return
         val font = client.font
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val gap = 6
         val lineH = font.lineHeight + 2 + st.spacing
         val labelW = rows.maxOf { font.width(it.label) }

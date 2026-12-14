@@ -28,29 +28,20 @@ class ContainerPreviewModule : Module(
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false
 
-    private var enderChests = true
-    private var requireShift = true
-    private var showCounts = true
-    private var tintBackground = true
-    private var maxRows = 3
-    private var slotSpacing = 0
-    private var mergeDuplicates = true
-    private var scalePercent = 100
-
-    /** All read from the tooltip path, which runs outside this module. */
-    val previewsEnderChests: Boolean get() = enderChests
-    val needsShift: Boolean get() = requireShift
-    val drawsCounts: Boolean get() = showCounts
-    val drawsTint: Boolean get() = tintBackground
-    val rowLimit: Int get() = maxRows
-    val spacing: Int get() = slotSpacing
-    val mergesDuplicates: Boolean get() = mergeDuplicates
-    val scale: Int get() = scalePercent
+    /** The tooltip renderer and both settings panels read the active profile. */
+    val previewsEnderChests: Boolean get() = flag("ender_chests", true)
+    val needsShift: Boolean get() = flag("require_shift", true)
+    val drawsCounts: Boolean get() = flag("counts", true)
+    val drawsTint: Boolean get() = flag("dye_tint", true)
+    val rowLimit: Int get() = scalar("rows", 3).coerceIn(1, 3)
+    val spacing: Int get() = scalar("spacing", 0).coerceIn(0, 4)
+    val mergesDuplicates: Boolean get() = flag("merge", true)
+    val scale: Int get() = scalar("scale", 100).coerceIn(50, 100)
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Preview"))
-        list.add(BoolSetting("Ender chests", { enderChests }, { enderChests = it }))
-        list.add(BoolSetting("Hold shift", { requireShift }, { requireShift = it }))
+        list.add(BoolSetting("Ender chests", { previewsEnderChests }, { setFlag("ender_chests", it) }))
+        list.add(BoolSetting("Hold shift", { needsShift }, { setFlag("require_shift", it) }))
 
         list.add(SectionSetting("Grid"))
         /*
@@ -58,23 +49,23 @@ class ContainerPreviewModule : Module(
           texture, which says nothing the first cell did not; merged, the grid is as long
           as the number of different things in the box.
         */
-        list.add(BoolSetting("Merge duplicates", { mergeDuplicates }, { mergeDuplicates = it }))
-        list.add(BoolSetting("Item counts", { showCounts }, { showCounts = it }))
-        list.add(BoolSetting("Dye tint", { tintBackground }, { tintBackground = it }))
+        list.add(BoolSetting("Merge duplicates", { mergesDuplicates }, { setFlag("merge", it) }))
+        list.add(BoolSetting("Item counts", { drawsCounts }, { setFlag("counts", it) }))
+        list.add(BoolSetting("Dye tint", { drawsTint }, { setFlag("dye_tint", it) }))
         // A shulker is three rows, but two is enough to recognise one at a glance and
         // leaves more of the screen visible.
-        list.add(IntSetting("Max rows", 1, 3, { maxRows }, { maxRows = it }))
+        list.add(IntSetting("Max rows", 1, 3, { rowLimit }, { setScalar("rows", it) }))
         /*
           Zero reads as a vanilla inventory, where the cells touch and the grid is one
           block. Spacing them makes each item easier to pick out on its own, at the cost
           of a wider tooltip.
         */
-        list.add(IntSetting("Slot spacing", 0, 4, { slotSpacing }, { slotSpacing = it }, "px"))
+        list.add(IntSetting("Slot spacing", 0, 4, { spacing }, { setScalar("spacing", it) }, "px"))
         /*
           Shrinks the whole grid. A full shulker at 100% is three rows of nine, which is a
           lot to drop over the screen every time you check one; at 60% it is still readable
           and takes a third of the space.
         */
-        list.add(IntSetting("Size", 50, 100, { scalePercent }, { scalePercent = it }, "%"))
+        list.add(IntSetting("Size", 50, 100, { scale }, { setScalar("scale", it) }, "%"))
     }
 }

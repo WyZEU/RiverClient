@@ -14,11 +14,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * What a season adds to the title screen, drawn behind the buttons.
- *
- * Halloween: a moon with a soft glow, flapping bats, mist rolling along the water and jack
- * o'lanterns flickering in the corners. Christmas: snow coming down and string lights across the top, a bank of snow along the bottom and a tree and a candy cane
- * in the corners. The sprites are pixel art in assets/clientcore/textures/season.
+ * Seasonal effects behind the title screen and pause menu. The sprites are in
+ * assets/clientcore/textures/season. Only primary actions collect snow.
  */
 object SeasonalFx {
 
@@ -34,10 +31,7 @@ object SeasonalFx {
     private var pumpkinTex: McId? = null
     private var pumpkinLightTex: McId? = null
     private var candyTex: McId? = null
-    private var treeTex: McId? = null
-    private var baubleTex: McId? = null
     private var lightsTex: McId? = null
-    private var driftTex: McId? = null
 
     private const val BAT_W = 96
     private const val BAT_H = 60
@@ -60,10 +54,7 @@ object SeasonalFx {
         pumpkinTex = RiverMainMenu.loadTexture("$dir/pumpkin.png", "season_pumpkin")?.first
         pumpkinLightTex = RiverMainMenu.loadTexture("$dir/pumpkin_light.png", "season_pumpkin_light")?.first
         candyTex = RiverMainMenu.loadTexture("$dir/candy_cane.png", "season_candy_cane")?.first
-        treeTex = RiverMainMenu.loadTexture("$dir/tree.png", "season_tree")?.first
-        baubleTex = RiverMainMenu.loadTexture("$dir/bauble.png", "season_bauble")?.first
         lightsTex = RiverMainMenu.loadTexture("$dir/lights.png", "season_lights")?.first
-        driftTex = RiverMainMenu.loadTexture("$dir/snow_drift.png", "season_snow_drift")?.first
     }
 
     private var seasonLogoTex: McId? = null
@@ -223,10 +214,7 @@ object SeasonalFx {
             drawLights(g, tex, w, -(stripH / 6), stripH, t)
         }
 
-        // No tree, candy cane or snow bank here: the background picture is already a whole
-        // village with its characters in the bottom half, and they would sit on top of it.
-
-        drawSnowfall(g, w, h, t, count = 150)
+        drawSnowfall(g, w, h, t, count = 94)
     }
 
     // Where the four bulbs hang in one tile of lights.png (256 x 80): x, y and their colour.
@@ -249,66 +237,13 @@ object SeasonalFx {
                     val bx = x + BULBS[b * 3] * tileW / LIGHTS_W
                     val by = y + (BULBS[b * 3 + 1] + 4) * stripH / LIGHTS_H
                     val level = 0.5f + 0.5f * sin(t * (0.5f + 0.8f * rand(n, 22)) + rand(n, 21) * 6.283f)
-                    val ga = (50 + 205 * level).roundToInt().coerceIn(0, 255)
+                    val ga = (52 + 112 * level).roundToInt().coerceIn(0, 255)
                     g.riverBlit(glow, bx - glowSize / 2, by - glowSize / 2, 0f, 0f, glowSize, glowSize, 128, 128, 128, 128, (ga shl 24) or BULBS[b * 3 + 2])
                 }
             }
             g.riverBlit(tex, x, y, 0f, 0f, tileW, stripH, LIGHTS_W, LIGHTS_H, LIGHTS_W, LIGHTS_H, 0xFFFFFFFF.toInt())
             x += tileW
             tile++
-        }
-    }
-
-    /**
-     * Snow lying on the top edge of a button or a panel at Christmas. On a button it is live
-     * (see drawPile). On a panel ([big]) it is a fixed white ridge in uneven lumps, a pale blue
-     * underside where it sits on the edge, and a drip or two hanging over, worked out from
-     * [seed] so it keeps its shape from frame to frame.
-     *
-     * Its pixels are about three screen pixels whatever the GUI scale (River's own screens
-     * run at a smaller one than the title screen), so it is the same chunky pixel snow
-     * everywhere, and the lumps rise and fall a step at a time so the ridge reads as snow
-     * rather than as a broken line.
-     */
-    fun drawSnowCap(g: GuiGraphics, x: Int, y: Int, w: Int, seed: Int, alpha: Float = 1f, big: Boolean = false, radius: Int = 5) {
-        if (!christmas() || w < 16 || alpha <= 0.02f) return
-        val window = net.minecraft.client.Minecraft.getInstance().window
-        val scale = window.width.toFloat() / window.guiScaledWidth.coerceAtLeast(1)
-        val a = (alpha.coerceIn(0f, 1f) * 255f).roundToInt()
-        // Buttons get live snow: it settles from the snowfall and the cursor knocks it off.
-        if (!big) {
-            drawPile(g, x, y, w, seed, a, radius)
-            return
-        }
-        val u = (3f / scale).roundToInt().coerceAtLeast(1)
-        val body = (a shl 24) or 0xF4F8FF
-        val under = (a shl 24) or 0xC3D2E8
-        val maxUp = 3
-        // Kept off the rounded corners, where a straight ridge would float off the edge.
-        val x0 = x + radius
-        val x1 = x + w - radius
-        var cx = x0
-        var up = 1
-        var i = 0
-        while (cx < x1) {
-            val segW = (5 + (rand(seed + i * 7, 11) * 9f).toInt()) * u
-            val segEnd = (cx + segW).coerceAtMost(x1)
-            // One step up or down at most from the lump before, and down to the edge at the ends.
-            val step = (rand(seed + i * 7, 12) * 3f).toInt() - 1
-            up = if (cx == x0 || segEnd >= x1) 1 else (up + step).coerceIn(1, maxUp)
-            g.fill(cx, y - up * u, segEnd, y + 1, body)
-            g.fill(cx, y + 1, segEnd, y + 1 + u, under)
-            cx = segEnd
-            i++
-        }
-        // A few drips over the panel's edge.
-        val drips = 3 + (rand(seed, 13) * 3f).toInt()
-        for (d in 0 until drips) {
-            val span = (x1 - x0 - 8 * u).coerceAtLeast(1)
-            val dx = x0 + 4 * u + (rand(seed + d * 13, 15) * span).toInt() / u * u
-            val len = (1 + (rand(seed + d * 13, 16) * 2f).toInt()) * u
-            g.fill(dx, y + 1 + u, dx + 2 * u, y + 1 + u + len, body)
-            g.fill(dx, y + 1 + u + len, dx + 2 * u, y + 1 + 2 * u + len, under)
         }
     }
 
@@ -333,7 +268,7 @@ object SeasonalFx {
     /** Set by screens that draw their buttons scaled (the pause menu), so the snow lines up. */
     @JvmField var pileScale = 1f
 
-    private class Pile(val cols: Int, val seed: Int, val cap: Int, val dome: Boolean) {
+    private class Pile(val cols: Int, val seed: Int, val cap: Int) {
         val h = IntArray(cols)
         // In window pixels: the left end, the button's top edge, the size of one snow pixel,
         // the button border it covers, and window pixels per screen GUI pixel.
@@ -344,34 +279,22 @@ object SeasonalFx {
         var gs = 1f
         var seenAt = 0L
 
-        /** Rounded off at the ends: a slope on a long button, a dome on a small square one. */
-        fun capAt(c: Int): Int {
-            if (dome) {
-                val d = (c + 0.5f - cols / 2f) / (cols / 2f)
-                return (cap * sqrt((1f - d * d).coerceAtLeast(0f))).roundToInt().coerceAtLeast(1)
-            }
-            return minOf(cap, 1 + minOf(c, cols - 1 - c))
-        }
+        fun capAt(c: Int): Int = minOf(cap, 1 + minOf(c, cols - 1 - c))
 
         init {
-            if (dome) {
-                for (c in 0 until cols) h[c] = (capAt(c) * 2 / 3).coerceAtLeast(1)
-            } else {
-                // Gentle drifts: a new resting height every so often, climbed a pixel per column
-                // and left more slowly, as wind leaves it. Room is left on top for real flakes.
-                var cur = 1
-                var target = cap / 2
-                var next = 0
-                var i = 0
-                for (c in 0 until cols) {
-                    if (c >= next) {
-                        target = (cap * (0.3f + 0.35f * rand(seed + i * 7, 12))).roundToInt().coerceAtLeast(1)
-                        next = c + 12 + (rand(seed + i * 7, 11) * 36f).toInt()
-                        i++
-                    }
-                    if (cur < target) cur++ else if (cur > target && c % 2 == 0) cur--
-                    h[c] = minOf(cur, capAt(c))
+            // Start with a low, uneven drift and leave room for falling flakes.
+            var cur = 1
+            var target = cap / 2
+            var next = 0
+            var i = 0
+            for (c in 0 until cols) {
+                if (c >= next) {
+                    target = (cap * (0.25f + 0.35f * rand(seed + i * 7, 12))).roundToInt().coerceAtLeast(1)
+                    next = c + 12 + (rand(seed + i * 7, 11) * 36f).toInt()
+                    i++
                 }
+                if (cur < target) cur++ else if (cur > target && c % 2 == 0) cur--
+                h[c] = minOf(cur, capAt(c))
             }
         }
     }
@@ -443,26 +366,25 @@ object SeasonalFx {
 *///?}
     }
 
-    private fun drawPile(g: GuiGraphics, x: Int, y: Int, w: Int, seed: Int, a: Int, buttonRadius: Int) {
+    fun drawSnowCap(g: GuiGraphics, x: Int, y: Int, w: Int, seed: Int, alpha: Float) {
+        if (!christmas() || w < 16 || alpha <= 0.02f) return
+        val a = (alpha.coerceIn(0f, 1f) * 226f).roundToInt()
         val window = net.minecraft.client.Minecraft.getInstance().window
         val gs = window.width.toFloat() / window.guiScaledWidth.coerceAtLeast(1)
         // Window pixels per GUI pixel of this button, and the size of one snow pixel: a single
         // screen pixel, two on a 4K screen.
         val f = gs * pileScale
         val px = (window.height / 1440f).roundToInt().coerceAtLeast(1)
-        // A small square button gets a cushion over nearly its whole top, rounded like a dome,
-        // rather than a short flat strip between its corners, which read as a lid.
-        val small = w < 40
-        val radius = if (small) 1 else buttonRadius
+        val radius = 5
         val wx0 = ((x + radius) * f).roundToInt()
         val wx1 = ((x + w - radius) * f).roundToInt()
         val cols = (wx1 - wx0) / px
         if (cols < 6) return
-        val cap = ((if (small) 4.5f else 6.5f) * f / px).roundToInt().coerceAtLeast(3)
+        val cap = (3.5f * f / px).roundToInt().coerceAtLeast(2)
         val key = seed.toLong() * 1_000_003L + cols * 131L + cap * 7L + px
         val p = piles.getOrPut(key) {
             if (piles.size > 96) piles.clear()
-            Pile(cols, seed, cap, small)
+            Pile(cols, seed, cap)
         }
         val now = dev.wyz.clientcore.dev.DevClock.millis()
         p.x0 = wx0 + ((wx1 - wx0) - cols * px) / 2
@@ -484,7 +406,7 @@ object SeasonalFx {
         val deep = 0xD0DDF0
         val under = ((a * 0.92f).roundToInt() shl 24) or 0xA8BDDB
         val bottom = p.y + p.edge
-        val lip = (p.edge * 0.75f).roundToInt().coerceAtLeast(px)
+        val lip = px
         var spanFrom = -1
         var c = 0
         while (c < cols) {
@@ -655,7 +577,7 @@ object SeasonalFx {
             val stripH = (h * 0.11f).roundToInt().coerceAtLeast(14)
             drawLights(g, tex, w, -(stripH / 6), stripH, t)
         }
-        drawSnowfall(g, w, h, t, count = 70)
+        drawSnowfall(g, w, h, t, count = 48)
     }
 
     /*
@@ -666,7 +588,6 @@ object SeasonalFx {
       Every flake is worked out from its index, so there is no state and no allocation per
       frame, and the same screen looks the same on every machine.
     */
-    private const val SNOW_COUNT = 90
 
     /** A stable 0..1 from a flake index and a channel, so each flake keeps its own look. */
     private fun rand(i: Int, salt: Int): Float {
@@ -675,7 +596,7 @@ object SeasonalFx {
         return ((x xor (x shr 16)) and 0x7FFFFFFF) / 2147483647f
     }
 
-    private fun drawSnowfall(g: GuiGraphics, w: Int, h: Int, t: Float, count: Int = SNOW_COUNT) {
+    private fun drawSnowfall(g: GuiGraphics, w: Int, h: Int, t: Float, count: Int) {
         // A slow breeze over the whole fall: everything leans one way for half a minute, then
         // the other, the near flakes more than the far ones.
         val breeze = sin(t * 0.1f) * w * 0.035f

@@ -17,23 +17,8 @@ export const HALLOWEEN_EVENT = {
   endsAt: Date.UTC(2026, 10, 1, 12, 0, 0)
 };
 
-/*
-  Christmas 2026, the same deal: ten hours before the Christmas season ends (2 January) and
-  the Christmas cape and theme stay.
-*/
-export const CHRISTMAS_EVENT = {
-  id: "christmas2026",
-  label: "Christmas 2026",
-  cosmetic: "christmas",
-  goalMs: 10 * 60 * 60 * 1000,
-  // The cape went out mid-December, so the count starts when this is deployed.
-  startsAt: Date.UTC(2026, 11, 1, 0, 0, 0),
-  // 2 January is over in every time zone by noon UTC on 3 January.
-  endsAt: Date.UTC(2027, 0, 3, 12, 0, 0)
-};
-
-/** Every event, oldest first. */
-export const EVENTS = [HALLOWEEN_EVENT, CHRISTMAS_EVENT];
+/** Only playtime rewards go here. Calendar-only cosmetics have no progress record. */
+export const EVENTS = [HALLOWEEN_EVENT];
 
 /**
  * The event the game is told about: the one running now, else the last one that ended

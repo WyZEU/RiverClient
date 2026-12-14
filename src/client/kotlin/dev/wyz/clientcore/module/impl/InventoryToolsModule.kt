@@ -97,6 +97,7 @@ class InventoryToolsModule : Module("inventory_tools", "Inventory Tools", "Items
                 )
             )
         })
+        if (entries().none { it.isNotBlank() }) return
         list.add(ChoiceSetting("Side", listOf("Left", "Right"), { if (rightSide()) "Right" else "Left" }, { setFlag("inv_right", it == "Right") }))
         list.add(IntSetting("Move across", -200, 200, { offsetX() }, { setScalar("inv_x", it) }))
         list.add(IntSetting("Move down", -200, 200, { offsetY() }, { setScalar("inv_y", it) }))

@@ -93,6 +93,7 @@ class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooti
             list.add(ChoiceSetting("Trail", TRAILS, { TRAILS[scalar("sky_trail", 1).coerceIn(0, 2)] }, { setScalar("sky_trail", TRAILS.indexOf(it).coerceAtLeast(0)) }))
             list.add(ColorSetting("Star color", false, { starColor() or 0xFF000000.toInt() }, { setScalar("sky_star_color", it and 0xFFFFFF) }))
         }
+        if (!aurora() && !shootingStars()) return
         list.add(SectionSetting("When"))
         list.add(BoolSetting("Only at night", { onlyAtNight() }, { setFlag("sky_night", it) }))
         list.add(BoolSetting("Show in rain", { inRain() }, { setFlag("sky_rain", it) }))

@@ -68,9 +68,10 @@ class NowPlayingModule : Module("now_playing", "Spotify", "Now playing and lyric
 
     override val hudStack: HudStack = HudStack.TOP_RIGHT
 
-    // Text color is the song title, the label color its times, the accent the progress bar.
-    override val styleOpts = setOf(StyleOpt.PADDING, StyleOpt.BORDER, StyleOpt.TEXT, StyleOpt.LABEL, StyleOpt.ACCENT, StyleOpt.SHADOW)
-    override val labelColorName: String = "Times color"
+    // The full player shows the artist even without a progress bar. Compact uses the accent for its dots.
+    override val styleOpts: Set<StyleOpt>
+        get() = if (flag("np_compact", true) || flag("np_progress", true)) super.styleOpts + StyleOpt.ACCENT else super.styleOpts
+    override val labelColorName: String = "Artist and times color"
     override val labelColorHint: String? = null
 
     private data class Track(
@@ -174,17 +175,19 @@ class NowPlayingModule : Module("now_playing", "Spotify", "Now playing and lyric
             client.setScreen(dev.wyz.clientcore.ui.screen.RiverMusicJamScreen(client.screen))
         })
         list.add(BoolSetting("Compact", { flag("np_compact", true) }, { setFlag("np_compact", it) })
-            .hint("A small bar. Hover or click it in a menu for the full player."))
+            .hint("Hover in a menu to expand the player."))
         list.add(BoolSetting("Album art", { flag("np_art", true) }, { setFlag("np_art", it) }))
         list.add(BoolSetting("Progress bar", { flag("np_progress", true) }, { setFlag("np_progress", it) }))
-        list.add(BoolSetting("Times", { flag("np_times", true) }, { setFlag("np_times", it) }))
+        if (flag("np_progress", true)) {
+            list.add(BoolSetting("Times", { flag("np_times", true) }, { setFlag("np_times", it) }))
+        }
         list.add(BoolSetting("Controls in menus", { flag("np_controls", true) }, { setFlag("np_controls", it) }))
         list.add(BoolSetting("Hide when paused", { flag("np_hide_paused", false) }, { setFlag("np_hide_paused", it) }))
         // The Lyrics module lives in here: its switch, then its own settings while it is on.
         ModuleRegistry.get<LyricsModule>("lyrics")?.let { lyrics ->
             list.add(SectionSetting("Lyrics"))
             list.add(BoolSetting("Lyrics", { lyrics.enabled }, { lyrics.enabled = it }))
-            if (lyrics.enabled) lyrics.musicSettings(list)
+            if (lyrics.enabled) lyrics.musicSettings(list, compact = flag("np_compact", true))
         }
     }
 
@@ -424,10 +427,10 @@ class NowPlayingModule : Module("now_playing", "Spotify", "Now playing and lyric
         // shapes: otherwise a cursor near the bar's edge opens it, ends up outside, closes it,
         // and the two flicker back and forth.
         val hovered = mouse != null && (hit(panelBox, mouse[0], mouse[1]) || (open0() && hit(compactBox, mouse[0], mouse[1])))
-        val open = !compact || pinned || hovered
+        val open = !compact || (!preview && pinned) || hovered
 
         val st = effectiveStyle()
-        val pad = st.padding.coerceAtLeast(3)
+        val pad = st.padding.coerceIn(2, 20)
         val line = if (compact && !open) lyricLine() else null
         val size = if (open) fullSize(client, t, cursorFree) else compactSize(client, t, line)
         val targetW = (size[0] + pad * 2).toFloat()

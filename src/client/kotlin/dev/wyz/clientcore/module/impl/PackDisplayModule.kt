@@ -12,9 +12,6 @@ import net.minecraft.client.Minecraft
  */
 class PackDisplayModule : RowsHudModule("pack_display", "Pack Display", "The resource packs you have on", "item:minecraft:painting", 8, 524) {
 
-    override val multiLine: Boolean
-        get() = true
-
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Packs"))
         list.add(BoolSetting("Include server packs", { flag("server_packs", false) }, { setFlag("server_packs", it) }))

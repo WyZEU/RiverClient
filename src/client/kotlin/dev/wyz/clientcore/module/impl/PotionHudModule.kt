@@ -9,7 +9,6 @@ import dev.wyz.clientcore.module.settings.SectionSetting
 import dev.wyz.clientcore.module.settings.Setting
 import dev.wyz.clientcore.ui.ClientUi
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.Font
 //? if >=26.2 {
 /*import net.minecraft.client.gui.Hud
 *///?} else {
@@ -20,11 +19,6 @@ import net.minecraft.client.gui.Gui
 *///?} else {
 import net.minecraft.client.gui.GuiGraphics
 //?}
-//? if >=1.21.6 {
-import net.minecraft.client.renderer.RenderPipelines
-//?} else {
-/*import net.minecraft.client.renderer.RenderType
-*///?}
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import dev.wyz.clientcore.compat.riverBlitSprite
@@ -36,8 +30,8 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
     override val hudStack: HudStack = HudStack.TOP_RIGHT
 
     private companion object {
-        const val CELL = 24
-        const val CELL_GAP = 3
+        const val ICON = 18
+        const val ICON_GAP = 5
         const val MODE_ICONS = "icons"
         const val MODE_TEXT = "text"
     }
@@ -85,7 +79,7 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
         if (effects.isEmpty()) return
 
         if (effectivePotionHud().displayMode == MODE_TEXT) {
-            drawPotionPanel(client, graphics, effects.map { effectEntry(it) }, tickDelta)
+            drawPotionPanel(client, graphics, effects.map { effectEntry(it) })
         } else {
             drawIconRow(client, graphics, effects)
         }
@@ -94,17 +88,17 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
     override fun renderEditorPreview(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
         if (effectivePotionHud().displayMode == MODE_TEXT) {
             drawPotionPanel(client, graphics, listOf(
-                PotionEntry("Speed II", "1:23", true),
-                PotionEntry("Strength II", "0:38", true),
+                PotionEntry(effectName("Speed", "II"), "1:23", true),
+                PotionEntry(effectName("Strength", "II"), "0:38", true),
                 PotionEntry("Weakness", "0:21", false)
-            ), tickDelta)
+            ))
         } else {
             drawIconCells(client, graphics, listOf(
 //? if >=1.21.6 {
 //? if >=26.2 {
-/*                IconCell(runCatching { Hud.getMobEffectSprite(MobEffects.STRENGTH) }.getOrNull(), "II", "1:04", true, name = "Strength II"),
+/*                IconCell(runCatching { Hud.getMobEffectSprite(MobEffects.STRENGTH) }.getOrNull(), "II", "1:04", true, name = "Strength"),
 *///?} else {
-                IconCell(runCatching { Gui.getMobEffectSprite(MobEffects.STRENGTH) }.getOrNull(), "II", "1:04", true, name = "Strength II"),
+                IconCell(runCatching { Gui.getMobEffectSprite(MobEffects.STRENGTH) }.getOrNull(), "II", "1:04", true, name = "Strength"),
 //?}
 //? if >=26.2 {
 /*                IconCell(runCatching { Hud.getMobEffectSprite(MobEffects.SPEED) }.getOrNull(), "", "7:34", true, name = "Speed"),
@@ -119,29 +113,16 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
 //?} elif >=1.21.5 {
 /*                // 1.21.5 renamed these two effects but does not yet have the sprite lookup
                 // the branch above uses, so it takes the new names down the older path.
-                IconCell(spriteFor(MobEffects.STRENGTH), "II", "1:04", true, name = "Strength II"),
+                IconCell(spriteFor(MobEffects.STRENGTH), "II", "1:04", true, name = "Strength"),
                 IconCell(spriteFor(MobEffects.SPEED), "", "7:34", true, name = "Speed"),
                 IconCell(spriteFor(MobEffects.FIRE_RESISTANCE), "", "7:34", true, name = "Fire Resistance")
 *///?} else {
-/*                IconCell(spriteFor(MobEffects.DAMAGE_BOOST), "II", "1:04", true, name = "Strength II"),
+/*                IconCell(spriteFor(MobEffects.DAMAGE_BOOST), "II", "1:04", true, name = "Strength"),
                 IconCell(spriteFor(MobEffects.MOVEMENT_SPEED), "", "7:34", true, name = "Speed"),
                 IconCell(spriteFor(MobEffects.FIRE_RESISTANCE), "", "7:34", true, name = "Fire Resistance")
 *///?}
             ))
         }
-    }
-
-    override fun editorApproximateSize(client: Minecraft): Pair<Int, Int> {
-        if (effectivePotionHud().displayMode == MODE_TEXT) {
-            return super.editorApproximateSize(client)
-        }
-        // Vertical list: three sample rows, icon + widest sample name.
-        val icon = 18
-        val rowH = icon + 2
-        val rows = 3
-        val w = icon + 5 + client.font.width("Fire Resistance")
-        val h = rows * (rowH + 1) - 1
-        return Pair(w, h)
     }
 
     // ---------------------------------------------------------------- icons mode
@@ -164,12 +145,11 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
         val beneficial: Boolean,
         /** Remaining seconds, or -1 for infinite/preview cells. */
         val seconds: Int = -1,
-        /** Effect display name (with level), for the vertical list layout. */
+        /** Base name, without the optional level. */
         val name: String = ""
     )
 
     private fun drawIconRow(client: Minecraft, graphics: GuiGraphics, effects: List<MobEffectInstance>) {
-        val settings = effectivePotionHud()
         val cells = effects.take(8).map { effect ->
             val seconds = effect.duration / 20
             val roman = romanAmplifier(effect.amplifier)
@@ -184,51 +164,55 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
 //?} else {
 /*                sprite = spriteFor(effect.effect),
 *///?}
-                amplifier = if (settings.showAmplifier && effect.amplifier > 0) (effect.amplifier + 1).toString() else "",
+                amplifier = roman,
                 time = if (effect.isInfiniteDuration) "∞" else formatDuration(seconds),
                 beneficial = effect.effect.value().isBeneficial,
                 seconds = if (effect.isInfiniteDuration) -1 else seconds,
-                name = if (settings.showAmplifier && roman.isNotEmpty()) "$base $roman" else base
+                name = base
             )
         }
         drawIconCells(client, graphics, cells)
     }
 
-    /**
-     * Vertical list, reference-style: each effect is a row - icon on the left, effect
-     * name on top, timer below in muted text. No boxes; the icon carries the colour.
-     */
+    private fun effectName(name: String, level: String): String =
+        if (effectivePotionHud().showAmplifier && level.isNotEmpty()) "$name $level" else name
+
+    /** Both layouts measure their actual contents and use the same style as other HUD panels. */
     private fun drawIconCells(client: Minecraft, graphics: GuiGraphics, cells: List<IconCell>) {
         if (cells.isEmpty()) return
-        val settings = effectivePotionHud()
+        val timer = effectivePotionHud().showTimer
         val font = client.font
-        val icon = 18
-        val gap = 5
-        val rowH = icon + 2
+        val st = effectiveStyle()
+        val pad = st.padding.coerceIn(2, 20)
+        val textH = if (timer) font.lineHeight * 2 + 1 else font.lineHeight
+        val rowH = maxOf(ICON, textH)
+        val names = cells.map { effectName(it.name, it.amplifier) }
+        val textW = maxOf(names.maxOf { font.width(it) }, if (timer) cells.maxOf { font.width(it.time) } else 0)
+        val stride = rowH + st.spacing
+        drawPillBackground(graphics, pad * 2 + ICON + ICON_GAP + textW, pad * 2 + cells.size * stride - st.spacing)
+        val left = x + pad
         cells.forEachIndexed { i, cell ->
-            val ry = y + i * (rowH + 1)
+            val top = y + pad + i * stride
+            val ry = top + (rowH - ICON) / 2
             val blink = blinkAlpha(cell.seconds)
 
             if (cell.sprite != null) {
-//? if >=1.21.6 {
-                graphics.riverBlitSprite(cell.sprite, x, ry, icon, icon, (blink shl 24) or 0xFFFFFF)
-//?} else {
-/*                graphics.riverBlitSprite(cell.sprite, x, ry, icon, icon, (blink shl 24) or 0xFFFFFF)
-*///?}
+                graphics.riverBlitSprite(cell.sprite, left, ry, ICON, ICON, (blink shl 24) or 0xFFFFFF)
             } else {
-                RiverIconsPlaceholder.draw(graphics, x, ry)
+                RiverIconsPlaceholder.draw(graphics, left, ry)
             }
 
-            val tx = x + icon + gap
+            val tx = left + ICON + ICON_GAP
+            val ty = top + (rowH - textH) / 2
             // Name on top; harmful effects tinted red so they read as a warning.
             val nameColor = if (cell.beneficial) 0xFFFFFFFF.toInt() else 0xFFFF8F8F.toInt()
-            graphics.drawString(font, cell.name, tx, ry, ClientUi.alpha(nameColor, (blink / 255f).coerceAtLeast(0.4f)), true)
+            graphics.drawString(font, names[i], tx, ty, ClientUi.alpha(nameColor, (blink / 255f).coerceAtLeast(0.4f)), st.textShadow)
 
-            if (settings.showTimer) {
+            if (timer) {
                 val lowTime = cell.seconds in 0..15
                 val base = if (lowTime) 0xFFFFC46B.toInt() else 0xFF97A0B5.toInt()
                 val timeColor = ClientUi.alpha(base, (blink / 255f).coerceAtLeast(0.4f))
-                graphics.drawString(font, cell.time, tx, ry + font.lineHeight + 1, timeColor, true)
+                graphics.drawString(font, cell.time, tx, ty + font.lineHeight + 1, timeColor, st.textShadow)
             }
         }
     }
@@ -242,17 +226,12 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
     }
 
     private fun effectEntry(effect: MobEffectInstance): PotionEntry {
-        val name = effect.effect.value().displayName.string
-        val amplifier = romanAmplifier(effect.amplifier)
-        val duration = formatDuration(effect.duration / 20)
-        val title = buildString {
-            append(name)
-            if (amplifier.isNotEmpty()) {
-                append(' ')
-                append(amplifier)
-            }
-        }
-        return PotionEntry(title, duration, effect.effect.value().isBeneficial)
+        val seconds = if (effect.isInfiniteDuration) -1 else effect.duration / 20
+        return PotionEntry(
+            effectName(effect.effect.value().displayName.string, romanAmplifier(effect.amplifier)),
+            if (seconds < 0) "\u221e" else formatDuration(seconds),
+            effect.effect.value().isBeneficial, seconds
+        )
     }
 
     private fun romanAmplifier(level: Int): String {
@@ -278,61 +257,25 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
         return "%d:%02d".format(minutes, seconds)
     }
 
-    private fun drawPotionPanel(client: Minecraft, graphics: GuiGraphics, entries: List<PotionEntry>, tickDelta: Float) {
+    private fun drawPotionPanel(client: Minecraft, graphics: GuiGraphics, entries: List<PotionEntry>) {
         if (entries.isEmpty()) return
         val font = client.font
         val st = effectiveStyle()
-        val padX = st.padding
-        val padY = st.padding
+        val pad = st.padding.coerceIn(2, 20)
         val lineH = font.lineHeight + 3 + st.spacing
-        val timeGap = 10
+        val timer = effectivePotionHud().showTimer
         val nameW = entries.maxOf { font.width(it.name) }
-        val timeW = entries.maxOf { font.width(it.time) }
-        val innerW = padX * 2 + nameW + timeGap + timeW
-        val innerH = padY * 2 + entries.size * lineH - 3
-        val bt = if (st.showBorder) st.borderThickness.coerceIn(1, 4) else 0
-        val w = innerW + bt * 2
-        val h = innerH + bt * 2
-        val ox = x - bt
-        val oy = y - bt
-
-        drawPanelBackground(graphics, ox + bt, oy + bt, w - bt * 2, h - bt * 2, border = false)
-
-        if (st.showBorder && bt > 0) {
-            val bo = st.borderOpacity.coerceIn(0, 255)
-            ClientUi.drawRoundedBorder(graphics, ox, oy, w, h, st.cornerRadius.coerceIn(0, 8), (bo shl 24) or panelBorderRgb())
-        }
-
-        drawEntries(graphics, font, entries, padX, padY, lineH, nameW, timeGap, st.textShadow)
-    }
-
-    private fun drawEntries(
-        graphics: GuiGraphics,
-        font: Font,
-        entries: List<PotionEntry>,
-        padX: Int,
-        padY: Int,
-        lineH: Int,
-        nameW: Int,
-        timeGap: Int,
-        shadow: Boolean
-    ) {
+        val timeW = if (timer) 10 + entries.maxOf { font.width(it.time) } else 0
+        drawPillBackground(graphics, pad * 2 + nameW + timeW, pad * 2 + (entries.size - 1) * lineH + font.lineHeight)
         entries.forEachIndexed { index, entry ->
-            val ly = y + padY + index * lineH
-            val lx = x + padX
-            val nameColor = when {
-                entry.placeholder -> 0xFF9CA3AF.toInt()
-                entry.beneficial -> 0xFFEAEAEA.toInt()
-                else -> 0xFFFFC7C7.toInt()
-            }
-            val timeColor = when {
-                entry.placeholder -> 0x00000000
-                entry.beneficial -> 0xFFA5B4FC.toInt()
-                else -> 0xFFFCA5A5.toInt()
-            }
-            graphics.drawString(font, entry.name, lx, ly, nameColor, shadow)
-            if (entry.time.isNotEmpty()) {
-                graphics.drawString(font, entry.time, lx + nameW + timeGap, ly, timeColor, shadow)
+            val ly = y + pad + index * lineH
+            val lx = x + pad
+            val alpha = (blinkAlpha(entry.seconds) / 255f).coerceAtLeast(0.4f)
+            val nameColor = if (entry.beneficial) 0xFFEAEAEA.toInt() else 0xFFFFC7C7.toInt()
+            graphics.drawString(font, entry.name, lx, ly, ClientUi.alpha(nameColor, alpha), st.textShadow)
+            if (timer) {
+                val timeColor = if (entry.beneficial) 0xFFA5B4FC.toInt() else 0xFFFCA5A5.toInt()
+                graphics.drawString(font, entry.time, lx + nameW + 10, ly, ClientUi.alpha(timeColor, alpha), st.textShadow)
             }
         }
     }
@@ -341,6 +284,6 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
         val name: String,
         val time: String,
         val beneficial: Boolean,
-        val placeholder: Boolean = false
+        val seconds: Int = -1
     )
 }
