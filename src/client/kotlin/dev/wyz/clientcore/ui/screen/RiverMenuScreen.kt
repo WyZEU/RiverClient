@@ -259,7 +259,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         val mid = y + h / 2
         val gap = if (w >= 570) 5 else 3
         val brand = w >= 460
-        val logoW = if (brand) font.width("River Client") + 43 else h
+        val logoW = if (brand) RiverText.boldWidth(font, "River Client") + 39 else h
         // Keep the text for navigation before spending space on the profile card.
         fun tabWidth(label: String) = font.width(label) + 35
         val budget = w - logoW - gap * 7 - h * 3

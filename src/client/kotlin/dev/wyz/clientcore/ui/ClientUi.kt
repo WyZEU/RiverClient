@@ -357,15 +357,15 @@ object ClientUi {
     // reset and re-slide every time the toggle scrolls to a new y, which reads as the
     // toggle "moving" while you scroll. Callers in scrolling lists must pass an id.
     fun drawToggle(g: GuiGraphics, x: Int, y: Int, on: Boolean, hovered: Boolean, id: String = "$x:$y") {
-        drawTexturedToggle(g, "toggle:$id", x, y + 1, 36, 16, 13, on, hovered)
+        drawTexturedToggle(g, "toggle:$id", x, y + 1, 36, 16, 12, on, hovered)
     }
 
     fun drawMinimalToggle(g: GuiGraphics, x: Int, y: Int, on: Boolean, hovered: Boolean, id: String = "$x:$y") {
-        drawTexturedToggle(g, "mintoggle:$id", x, y, 34, 14, 11, on, hovered)
+        drawTexturedToggle(g, "mintoggle:$id", x, y, 34, 14, 10, on, hovered)
     }
 
     fun drawCompactToggle(g: GuiGraphics, x: Int, y: Int, on: Boolean, hovered: Boolean, id: String) {
-        drawTexturedToggle(g, "compact:" + id, x, y, 26, 12, 9, on, hovered)
+        drawTexturedToggle(g, "compact:" + id, x, y, 26, 12, 8, on, hovered)
     }
 
     private fun drawTexturedToggle(g: GuiGraphics, key: String, x: Int, y: Int, trackW: Int, trackH: Int, knobSize: Int, on: Boolean, hovered: Boolean) {
@@ -387,7 +387,6 @@ object ClientUi {
             RiverShapes.fill(g, x, y, trackW, trackH, trackH / 2, trackTint)
             RiverShapes.outline(g, x, y, trackW, trackH, trackH / 2, alpha(LIFT, 0.08f))
             val kx = x + pad + (trackW - knobSize - pad * 2) * anim
-            RiverShapes.shadow(g, kx.roundToInt(), knobY, knobSize, knobSize, knobSize / 2, 0x66000000, 3f)
             RiverShapes.circle(g, kx, knobY.toFloat(), knobSize.toFloat(), 0xFFF5F7FB.toInt())
         } else if (track != null && knob != null) {
 //? if >=1.21.6 {
