@@ -579,7 +579,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         contentHit(x + 20, y, w - 21, h - 1) { resultIndex = index; openPanelFor(module) }
         contentHit(x, y, 19, h - 1) { module.enabled = !module.enabled }
         if (star) {
-            RiverIcons.draw(g, "star", x + w - 14, mid - 5, 10, if (module.favorite) accent else ink)
+            RiverIcons.draw(g, if (module.favorite) "star_fill" else "star", x + w - 14, mid - 5, 10, if (module.favorite) accent else ink)
             contentHit(x + w - 17, y, 16, h - 1) { module.favorite = !module.favorite }
         }
     }
@@ -598,7 +598,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
             g.drawString(font, name, 0, 0, ink, false)
         }
         if (hover && my < y + 16 && name != module.displayName) tooltip = module.displayName
-        RiverIcons.draw(g, "star", x + w - 15, y + 5, 10, if (module.favorite) ClientUi.ACCENT_B else ClientUi.MUTED)
+        RiverIcons.draw(g, if (module.favorite) "star_fill" else "star", x + w - 15, y + 5, 10, if (module.favorite) ClientUi.ACCENT_B else ClientUi.MUTED)
         val buttonH = if (h >= 80) 18 else 15
         val by = y + h - buttonH - 5
         val previewH = by - y - 20
@@ -718,7 +718,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         val starX = switchX - 25
         val overStar = mx in starX - 5..starX + 16 && my in y + 14..y + 36
         val starInk = if (module.favorite) ClientUi.ACCENT_B else if (overStar) ClientUi.TEXT else ClientUi.MUTED
-        RiverIcons.draw(g, "star", starX, y + 19, 12, starInk)
+        RiverIcons.draw(g, if (module.favorite) "star_fill" else "star", starX, y + 19, 12, starInk)
         if (overStar) tooltip = if (module.favorite) "Remove from favorites" else "Add to favorites"
         if (mx in switchX - 4..switchX + 38 && my in y + 14..y + 36) tooltip = if (module.enabled) "Disable module" else "Enable module"
         hit(starX - 5, y + 14, 21, 22) { module.favorite = !module.favorite }

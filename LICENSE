@@ -64,5 +64,5 @@ people, under their own licences. Nothing above applies to any of it:
   - Fabric Loader and Fabric API are licensed under Apache 2.0.
   - SpongePowered Mixin is licensed under the MIT licence.
   - Kotlin, Electron, React and the other dependencies keep their own licences.
-  - The UI icons are Lucide (ISC licence) - see
+  - The UI icons are Lucide (ISC licence) and Phosphor (MIT licence) - see
     src/client/resources/ICONS-LICENSE.txt.

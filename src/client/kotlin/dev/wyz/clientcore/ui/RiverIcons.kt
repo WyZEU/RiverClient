@@ -22,43 +22,80 @@ import net.minecraft.resources.Identifier
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.world.item.ItemStack
 import kotlin.math.roundToInt
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import dev.wyz.clientcore.compat.riverBlit
 
 /**
- * UI icons. Primary path: real Lucide icons (ISC license, https://lucide.dev) shipped as
- * white 48px PNGs inside the jar and uploaded as dynamic textures — loaded via the
+ * UI icons. Primary path: a mix of Lucide (ISC, https://lucide.dev) and Phosphor (MIT,
+ * https://phosphoricons.com) icons shipped as white PNGs inside the jar, shrunk to the screen pixels each use covers and uploaded as dynamic textures — loaded via the
  * classloader, NOT the resource-pack system, so they work under agent injection where
  * clientcore is not a Fabric mod. Tinting happens at draw time via the blit color.
  * If a texture is missing/unreadable, the old procedural shapes draw as a fallback.
  */
 object RiverIcons {
 
-    private const val TEX_SIZE = 48
 //? if >=1.21.11 {
-    private val textures = HashMap<String, Identifier?>()
+    private val textures = HashMap<String, Pair<Identifier, Int>?>()
 //?} else {
-/*    private val textures = HashMap<String, ResourceLocation?>()
+/*    private val textures = HashMap<String, Pair<ResourceLocation, Int>?>()
 *///?}
 
+    /**
+     * The icon at exactly [px] screen pixels wide, so one texel lands on one pixel. The game
+     * samples without smoothing: a bigger picture squeezed on the way to the screen loses
+     * whole rows and the shapes come out lumpy. Returns the texture and its width.
+     */
 //? if >=1.21.11 {
-    private fun textureFor(icon: String): Identifier? = textures.getOrPut(icon) {
+    private fun textureFor(icon: String, px: Int): Pair<Identifier, Int>? = textures.getOrPut("$icon@$px") {
 //?} else {
-/*    private fun textureFor(icon: String): ResourceLocation? = textures.getOrPut(icon) {
+/*    private fun textureFor(icon: String, px: Int): Pair<ResourceLocation, Int>? = textures.getOrPut("$icon@$px") {
 *///?}
         runCatching {
             val stream = RiverIcons::class.java.getResourceAsStream(
                 "/assets/clientcore/textures/ui/icons/$icon.png"
             ) ?: return@runCatching null
-            val image = stream.use { NativeImage.read(it) }
+            val master = stream.use { ImageIO.read(it) }
+            val width = px.coerceIn(1, master.width)
+            val png = ByteArrayOutputStream()
+            ImageIO.write(shrink(master, width), "png", png)
+            val image = NativeImage.read(ByteArrayInputStream(png.toByteArray()))
 //? if >=1.21.5 {
-            val id = McId.fromNamespaceAndPath("clientcore", "river_ui_icon_$icon")
-            Minecraft.getInstance().textureManager.register(id, DynamicTexture({ "river-icon-$icon" }, image))
+            val id = McId.fromNamespaceAndPath("clientcore", "river_ui_icon_${icon}_$width")
+            Minecraft.getInstance().textureManager.register(id, DynamicTexture({ "river-icon-$icon-$width" }, image))
 //?} else {
-/*            val id = ResourceLocation.fromNamespaceAndPath("clientcore", "river_ui_icon_$icon")
+/*            val id = ResourceLocation.fromNamespaceAndPath("clientcore", "river_ui_icon_${icon}_$width")
             Minecraft.getInstance().textureManager.register(id, DynamicTexture(image))
 *///?}
-            id
+            id to width
         }.getOrNull()
+    }
+
+    /** White icon [source] averaged down to [width] pixels, partial source pixels counted by area. */
+    private fun shrink(source: BufferedImage, width: Int): BufferedImage {
+        val from = source.width
+        val pixels = source.getRGB(0, 0, from, from, null, 0, from)
+        val step = from.toDouble() / width
+        val out = BufferedImage(width, width, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until width) for (x in 0 until width) {
+            var sum = 0.0
+            var sy = (y * step).toInt()
+            while (sy < from && sy < (y + 1) * step) {
+                val high = minOf((y + 1) * step, sy + 1.0) - maxOf(y * step, sy.toDouble())
+                var sx = (x * step).toInt()
+                while (sx < from && sx < (x + 1) * step) {
+                    val wide = minOf((x + 1) * step, sx + 1.0) - maxOf(x * step, sx.toDouble())
+                    sum += (pixels[sy * from + sx] ushr 24) * wide * high
+                    sx++
+                }
+                sy++
+            }
+            val alpha = (sum / (step * step)).roundToInt().coerceIn(0, 255)
+            out.setRGB(x, y, (alpha shl 24) or 0xFFFFFF)
+        }
+        return out
     }
 
     /*
@@ -146,12 +183,15 @@ object RiverIcons {
             draw(g, "box", x, y, size, color)
             return
         }
-        val texture = textureFor(icon)
+        // River's menus draw at the window's own GUI scale, so this is the size on screen.
+        val px = (size * Minecraft.getInstance().window.guiScale.toDouble()).roundToInt()
+        val texture = textureFor(icon, px)
         if (texture != null) {
+            val (id, width) = texture
             g.riverBlit(
-                texture,
+                id,
                 x, y, 0f, 0f, size, size,
-                TEX_SIZE, TEX_SIZE, TEX_SIZE, TEX_SIZE,
+                width, width, width, width,
                 color
             )
             return

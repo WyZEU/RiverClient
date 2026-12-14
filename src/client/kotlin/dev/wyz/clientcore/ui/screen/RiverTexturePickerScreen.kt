@@ -253,7 +253,7 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
                 drawPreview(g, source, category, cx + (cardW - 48) / 2, cy + 10, 48)
                 val name = trim(source.name, cardW - 10)
                 g.drawString(font, name, cx + (cardW - font.width(name)) / 2, cy + CARD_H - 18, if (picked) ClientUi.TEXT else ClientUi.MUTED, false)
-                if (source.id in TextureMixer.favorites) RiverIcons.draw(g, "star", cx + cardW - 13, cy + 5, 8, ClientUi.WARNING)
+                if (source.id in TextureMixer.favorites) RiverIcons.draw(g, "star_fill", cx + cardW - 13, cy + 5, 8, ClientUi.WARNING)
                 val y0 = max(cy, gridTop)
                 val y1 = min(cy + CARD_H, bottom - 8)
                 if (y1 > y0) hits.add(Hit(cx, y0, cardW, y1 - y0) {
