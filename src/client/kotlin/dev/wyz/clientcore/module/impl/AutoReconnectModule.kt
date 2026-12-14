@@ -11,7 +11,7 @@ import dev.wyz.clientcore.module.settings.Setting
  * After a disconnect from a multiplayer server, counts down and rejoins the same
  * server automatically. The disconnect screen shows the countdown with a cancel.
  */
-class AutoReconnectModule : Module("auto_reconnect", "Auto Reconnect", "Rejoin a server after a disconnect", ModuleCategory.UTILITY, "plug", 8, 496, false) {
+class AutoReconnectModule : Module("auto_reconnect", "Auto Reconnect", "Rejoin a server after a disconnect", ModuleCategory.UTILITY, "item:minecraft:lead", 8, 496, false) {
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false

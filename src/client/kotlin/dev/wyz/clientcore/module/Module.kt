@@ -680,6 +680,7 @@ abstract class Module(
             if (a > 0) {
                 val base = if (st.backgroundColor >= 0) dev.wyz.clientcore.ui.RiverColor.resolve(st.backgroundColor) and 0xFFFFFF else ClientUi.PANEL_SOFT and 0xFFFFFF
                 val solid = (a shl 24) or base
+                if (ClientUi.previewBackdrop) ClientUi.fillRounded(graphics, bx, by, w, h, radius, ClientUi.PREVIEW_SKY)
                 if (st.glass) {
                     // The opacity is then how strong the tint over the blurred world is.
                     dev.wyz.clientcore.ui.Glass.surface(graphics, bx, by, w, h, radius, solid, tint = base, tintAlpha = (a / 255f) * 0.7f, sheen = sheen)
@@ -806,6 +807,9 @@ abstract class Module(
         val background = st.showBackground && opacity > 0
         val base = if (st.backgroundColor >= 0) dev.wyz.clientcore.ui.RiverColor.resolve(st.backgroundColor) and 0xFFFFFF else ClientUi.PANEL_SOFT and 0xFFFFFF
         val glassy = BooleanArray(keys.size)
+        if (background && ClientUi.previewBackdrop) {
+            for (k in keys) ClientUi.fillRounded(graphics, k.x, k.y, k.w, k.h, radius, ClientUi.PREVIEW_SKY)
+        }
         if (background && st.glass) {
             for (i in keys.indices) {
                 val k = keys[i]

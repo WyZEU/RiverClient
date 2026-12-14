@@ -13,7 +13,7 @@ import dev.wyz.clientcore.module.settings.Setting
  * [dev.wyz.clientcore.hud.WatermarkRenderer]. This module just holds the toggle
  * and the corner choice; it has no in-world HUD element to place.
  */
-class WatermarkModule : Module("watermark", "Watermark", "River logo in the corner of menus", ModuleCategory.VISUAL, "flag", 0, 0) {
+class WatermarkModule : Module("watermark", "Watermark", "River logo in the corner of menus", ModuleCategory.VISUAL, "item:minecraft:white_banner", 0, 0) {
 
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false

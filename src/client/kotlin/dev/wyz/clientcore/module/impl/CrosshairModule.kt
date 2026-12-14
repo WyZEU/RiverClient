@@ -29,7 +29,7 @@ import com.mojang.blaze3d.systems.RenderSystem
 *///?}
 import kotlin.math.roundToInt
 
-class CrosshairModule : Module("crosshair", "Custom Crosshair", "Pick, shape or draw your crosshair", ModuleCategory.VISUAL, "crosshair", 0, 0, false) {
+class CrosshairModule : Module("crosshair", "Custom Crosshair", "Pick, shape or draw your crosshair", ModuleCategory.VISUAL, "item:minecraft:target", 0, 0, false) {
 
     companion object {
         const val PRESET_CUSTOM = "custom"

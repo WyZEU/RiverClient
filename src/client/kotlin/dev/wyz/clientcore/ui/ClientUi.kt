@@ -31,6 +31,13 @@ object ClientUi {
      */
     var menuFrame = false
 
+    /**
+     * True while a module preview draws in the menu. HUD boxes are see-through and made to sit
+     * over the world, so on a dark card they vanish without [PREVIEW_SKY] behind them.
+     */
+    var previewBackdrop = false
+    const val PREVIEW_SKY = 0xFF9DB4D6.toInt()
+
     private val interfaceStyle: String get() = dev.wyz.clientcore.RiverRuntime.configOrNull()?.interfaceStyle ?: "river-dark"
     val minecraftUi: Boolean get() = menuFrame && interfaceStyle.startsWith("minecraft")
     val lightUi: Boolean get() = menuFrame && interfaceStyle.endsWith("light")

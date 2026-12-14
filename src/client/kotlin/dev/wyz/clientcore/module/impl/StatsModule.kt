@@ -21,7 +21,7 @@ import java.util.ArrayDeque
  * backgrounds stacked up the side of the screen. They are all "how is the game
  * running right now", so they are one module with a toggle per row.
  */
-class StatsModule : Module("stats", "Stats", "FPS, CPS, ping and memory", ModuleCategory.HUD, "gauge", 8, 8) {
+class StatsModule : Module("stats", "Stats", "FPS, CPS, ping and memory", ModuleCategory.HUD, "item:minecraft:comparator", 8, 8) {
     private fun readoutCount() = listOf(showFps(), showCps(), showPing(), showMemory()).count { it }
     override val rowsCanBeHorizontal: Boolean get() = readoutCount() > 1
     override val showsHudContent: Boolean get() = readoutCount() > 0

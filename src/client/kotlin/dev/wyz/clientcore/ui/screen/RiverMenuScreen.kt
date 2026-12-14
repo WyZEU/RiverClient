@@ -873,11 +873,13 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
             ClientUi.withTransform(g, dx, dy, scale) {
                 val wasMenu = ClientUi.menuFrame
                 ClientUi.menuFrame = false
+                ClientUi.previewBackdrop = true
                 try {
                     module.renderScaled(g) { module.renderEditorPreview(client, g, previewPartialTick) }
                     module.previewBounds(client)?.let { previewSizes[module.id] = it }
                 } finally {
                     ClientUi.menuFrame = wasMenu
+                    ClientUi.previewBackdrop = false
                 }
             }
         }

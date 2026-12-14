@@ -30,7 +30,8 @@ import dev.wyz.clientcore.compat.riverBlit
 
 /**
  * UI icons. Primary path: a mix of Lucide (ISC, https://lucide.dev) and Phosphor (MIT,
- * https://phosphoricons.com) icons shipped as white PNGs inside the jar, shrunk to the screen pixels each use covers and uploaded as dynamic textures — loaded via the
+ * https://phosphoricons.com) icons shipped as white PNGs inside the jar, shrunk to the screen
+ * pixels each use covers and uploaded as dynamic textures — loaded via the
  * classloader, NOT the resource-pack system, so they work under agent injection where
  * clientcore is not a Fabric mod. Tinting happens at draw time via the blit color.
  * If a texture is missing/unreadable, the old procedural shapes draw as a fallback.

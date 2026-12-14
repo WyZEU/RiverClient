@@ -13,7 +13,7 @@ import dev.wyz.clientcore.module.settings.Setting
  * Managed from the Wardrobe screen; other River users on the same server see your exact
  * style via the presence roster. Purely visual. See [dev.wyz.clientcore.cosmetic.RiverCape].
  */
-class CapeModule : Module("cape", "River Cape", "Wear a River cape", ModuleCategory.COSMETICS, "shirt", 0, 0, false) {
+class CapeModule : Module("cape", "River Cape", "Wear a River cape", ModuleCategory.COSMETICS, "item:minecraft:elytra", 0, 0, false) {
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override val showInMenu: Boolean = false // managed from the Wardrobe screen
     override fun acceptsDraggablePosition(): Boolean = false

@@ -18,7 +18,7 @@ import net.minecraft.client.gui.GuiGraphics
  * hold the vanilla key down for you - identical to sitting on Ctrl or Shift, which is why
  * every server allows it.
  */
-class ToggleSprintModule : Module("toggle_sprint", "Toggle Sprint", "Sprint and sneak without holding keys", ModuleCategory.GAMEPLAY, "run", 8, 370, false) {
+class ToggleSprintModule : Module("toggle_sprint", "Toggle Sprint", "Sprint and sneak without holding keys", ModuleCategory.GAMEPLAY, "item:minecraft:golden_boots", 8, 370, false) {
     override val styleOpts = setOf(StyleOpt.PADDING, StyleOpt.BORDER, StyleOpt.TEXT, StyleOpt.SHADOW)
     override val showsHudContent: Boolean get() = effectiveToggleSprint().showIndicator
     private var sprintOn = true

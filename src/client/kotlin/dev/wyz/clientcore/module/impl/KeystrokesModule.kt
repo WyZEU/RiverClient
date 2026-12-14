@@ -16,7 +16,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 //?}
 
-class KeystrokesModule : Module("keystrokes", "Keystrokes", "WASD, space and mouse buttons", ModuleCategory.HUD, "keyboard", 8, 62) {
+class KeystrokesModule : Module("keystrokes", "Keystrokes", "WASD, space and mouse buttons", ModuleCategory.HUD, "item:minecraft:smooth_stone", 8, 62) {
     // Each key is its own small panel: no padding, labels or shadow, and the spacing is the gap between keys.
     override val styleOpts = setOf(StyleOpt.BORDER, StyleOpt.TEXT, StyleOpt.ACCENT)
     override val multiLine: Boolean = true

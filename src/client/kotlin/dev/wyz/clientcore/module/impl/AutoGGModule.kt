@@ -16,7 +16,7 @@ import net.minecraft.client.Minecraft
  * big minigame servers print (Hypixel's "Reward Summary", "1st Killer", "WINNER!" and the
  * like), waits the delay you set, and sends once per game. Never in singleplayer.
  */
-class AutoGGModule : Module("autogg", "Auto GG", "Says gg when a game ends", ModuleCategory.UTILITY, "chat", 8, 520, false) {
+class AutoGGModule : Module("autogg", "Auto GG", "Says gg when a game ends", ModuleCategory.UTILITY, "item:minecraft:cake", 8, 520, false) {
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false

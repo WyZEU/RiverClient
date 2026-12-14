@@ -31,7 +31,7 @@ import net.minecraft.server.level.ParticleStatus
  *  - Unfocused/menu FPS:   [dev.wyz.clientcore.mixin.FramerateLimitTrackerMixin]
  *  - Rain & snow toggle:   [dev.wyz.clientcore.mixin.WeatherEffectRendererMixin]
  */
-class PerformanceModule : Module("performance", "Performance", "River's built-in performance options", ModuleCategory.UTILITY, "gauge", 0, 0) {
+class PerformanceModule : Module("performance", "Performance", "River's built-in performance options", ModuleCategory.UTILITY, "item:minecraft:redstone", 0, 0) {
 
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false

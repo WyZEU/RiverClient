@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  * as a uniform. Vanilla's own post effects (the creeper and spider views in spectator)
  * always win: while one is showing, saturation waits and comes back after.
  */
-class FogModule : Module("fog", "Fog & Colour", "Clear fog, richer or softer colours", ModuleCategory.VISUAL, "palette", 0, 0, false) {
+class FogModule : Module("fog", "Fog & Colour", "Clear fog, richer or softer colours", ModuleCategory.VISUAL, "item:minecraft:light_blue_dye", 0, 0, false) {
 
     companion object {
         /** Far enough that nothing in render distance is ever inside it. */

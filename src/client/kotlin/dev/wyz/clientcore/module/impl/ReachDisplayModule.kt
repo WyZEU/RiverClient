@@ -14,7 +14,7 @@ import kotlin.math.sqrt
  * Shows the distance of your last landed hit. Purely informational — it measures,
  * it never extends. Standard on legit clients.
  */
-class ReachDisplayModule : Module("reach_display", "Reach Display", "Distance of your last hit", ModuleCategory.HUD, "target", 8, 226, false) {
+class ReachDisplayModule : Module("reach_display", "Reach Display", "Distance of your last hit", ModuleCategory.HUD, "item:minecraft:fishing_rod", 8, 226, false) {
     private var wasAttackDown = false
     private var lastReach = -1.0
     private var lastHitAt = 0L

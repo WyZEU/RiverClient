@@ -21,7 +21,7 @@ import kotlin.random.Random
  * every game version. They fade in as it gets dark and out again at dawn, stay away in rain
  * unless asked, and only ever appear in the overworld. Client-side and purely visual.
  */
-class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooting stars at night", ModuleCategory.VISUAL, "orbit", 8, 0, false) {
+class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooting stars at night", ModuleCategory.VISUAL, "item:minecraft:nether_star", 8, 0, false) {
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false

@@ -10,7 +10,7 @@ import net.minecraft.client.Minecraft
  * One-tap third-person front view. The keybind jumps straight to the front
  * camera and back to first person, handy for recording and screenshots.
  */
-class PerspectiveModule : Module("perspective", "Perspective+", "One-tap front third-person view", ModuleCategory.GAMEPLAY, "video", 8, 478, false) {
+class PerspectiveModule : Module("perspective", "Perspective+", "One-tap front third-person view", ModuleCategory.GAMEPLAY, "item:minecraft:observer", 8, 478, false) {
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false

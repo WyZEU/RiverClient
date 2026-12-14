@@ -20,7 +20,7 @@ import net.minecraft.client.Minecraft
  * only about what you see on everybody else. On by default, so nothing changes until you
  * turn something off.
  */
-class CosmeticsModule : Module("cosmetics", "Cosmetics", "Other players' capes and badges", ModuleCategory.COSMETICS, "shirt", 8, 544, true) {
+class CosmeticsModule : Module("cosmetics", "Cosmetics", "Other players' capes and badges", ModuleCategory.COSMETICS, "item:minecraft:armor_stand", 8, 544, true) {
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false

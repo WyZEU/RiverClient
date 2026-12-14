@@ -36,7 +36,7 @@ import net.minecraft.client.gui.GuiGraphics
  * started the game; the launcher's Now Playing feed is the fallback. Off until switched on,
  * because the lyrics sites are told the song and artist name.
  */
-class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you are playing", ModuleCategory.VISUAL, "sparkle", 8, 292, false) {
+class LyricsModule : Module("lyrics", "Lyrics", "Synced lyrics for the song you are playing", ModuleCategory.VISUAL, "item:minecraft:music_disc_cat", 8, 292, false) {
     override val hudStack: HudStack = HudStack.TOP_LEFT
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     // Switched on and set up from the Spotify module's panel; it still runs with that HUD off.

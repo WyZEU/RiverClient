@@ -9,7 +9,7 @@ import dev.wyz.clientcore.net.RemoteIconCache
 import net.minecraft.client.Minecraft
 
 /** The address of the server you're on, the way it was typed into the server list, with its icon. */
-class ServerAddressModule : RowsHudModule("server_address", "Server Address", "The server you're playing on", "server", 8, 476) {
+class ServerAddressModule : RowsHudModule("server_address", "Server Address", "The server you're playing on", "item:minecraft:ender_chest", 8, 476) {
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         super.addModuleSettings(list)
