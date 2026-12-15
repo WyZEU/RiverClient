@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.6
+
+- New module menu: General and Appearance tabs, clearer navigation, and a Cards view with live previews.
+- Module icons are Minecraft items, and the menu icons are sharper.
+- Christmas theme reworked, with a Christmas cape from 1 Dec to 2 Jan.
+- Storm and Ember capes redrawn.
+- The 8-Ball and Forest capes are retired.
+- The Christmas play-time reward is removed.
+- Settings that do nothing are hidden when their switch is off, and background switches now work in every module.
+- Fixed: Potion HUD icon mode ignored its style settings.
+
 ## 0.3.5.2 (testers)
 
 - Phone: a camera, and you can send photos and voice messages.

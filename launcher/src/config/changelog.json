@@ -1,16 +1,15 @@
 {
-  "version": "0.3.5.2",
-  "title": "River Client 0.3.5.2 beta",
-  "summary": "Camera, voice messages and new message bubbles, for testers.",
+  "version": "0.3.6",
+  "title": "River Client 0.3.6",
+  "summary": "A new module menu, a reworked Christmas theme and new capes.",
   "items": [
-    "Phone: a camera, and you can send photos and voice messages.",
-    "Phone: send your location. Your friend can save it as a waypoint.",
-    "Phone: edit and delete your messages. Edited ones say so.",
-    "Phone: Report Chat. River's team can then read that whole chat, including edited and deleted messages.",
-    "Phone: friends see the phone in your hand and hear it ring.",
-    "Phone: new message bubbles.",
-    "Phone: your character holds it normally, and setup is clearer.",
-    "Phone: video calls show your character or your game. The webcam is no longer used.",
-    "Phone: uses less FPS."
+    "New module menu: General and Appearance tabs, clearer navigation, and a Cards view with live previews.",
+    "Module icons are Minecraft items, and the menu icons are sharper.",
+    "Christmas theme reworked, with a Christmas cape from 1 Dec to 2 Jan.",
+    "Storm and Ember capes redrawn.",
+    "The 8-Ball and Forest capes are retired.",
+    "The Christmas play-time reward is removed.",
+    "Settings that do nothing are hidden when their switch is off, and background switches now work in every module.",
+    "Fixed: Potion HUD icon mode ignored its style settings."
   ]
 }
