@@ -1,12 +1,16 @@
 {
-  "version": "0.3.4",
-  "title": "River Client 0.3.4",
-  "summary": "The Christmas theme, lyrics on walls and nicer dropdowns.",
+  "version": "0.3.5.2",
+  "title": "River Client 0.3.5.2 beta",
+  "summary": "Camera, voice messages and new message bubbles, for testers.",
   "items": [
-    "Added: the Christmas theme, in the game and the launcher until 2 January. Snow on the buttons, lights, candy cane switches. Pick it in the settings.",
-    "Added: lyrics can sit on walls. Choose On walls in the Layout setting and the words lie flat on the blocks in front of you.",
-    "Improved: dropdowns in module settings open over the page instead of pushing everything down.",
-    "Fixed lyrics not working on some Windows PCs that block scripts, or when the music app starts slowly.",
-    "Fixed lyrics for songs with more than one artist."
+    "Phone: a camera, and you can send photos and voice messages.",
+    "Phone: send your location. Your friend can save it as a waypoint.",
+    "Phone: edit and delete your messages. Edited ones say so.",
+    "Phone: Report Chat. River's team can then read that whole chat, including edited and deleted messages.",
+    "Phone: friends see the phone in your hand and hear it ring.",
+    "Phone: new message bubbles.",
+    "Phone: your character holds it normally, and setup is clearer.",
+    "Phone: video calls show your character or your game. The webcam is no longer used.",
+    "Phone: uses less FPS."
   ]
 }

@@ -6,8 +6,8 @@ const { execFileSync } = require("node:child_process");
 function releasePlan(root) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "launcher/package.json"), "utf8"));
   const version = pkg.riverVersion;
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
-    throw new Error("riverVersion must be canonical MAJOR.MINOR.PATCH.");
+  if (!/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2,3}$/.test(version)) {
+    throw new Error("riverVersion must be canonical MAJOR.MINOR.PATCH[.HOTFIX].");
   }
   const settings = fs.readFileSync(path.join(root, "settings.gradle.kts"), "utf8");
   const declaration = settings.match(/^\s*versions\(([^)]+)\)/m);

@@ -5,6 +5,8 @@
   "client": [
     "FontWidthMixin",
     "FontAccessor",
+    "MinecraftKeyAccessor",
+    "ScreenshotPrivacyMixin",
     "ScreenFontAccessor",
     "BorderlessFullscreenMixin",
     "JoinMultiplayerScreenMixin",

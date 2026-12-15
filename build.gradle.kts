@@ -43,8 +43,8 @@ val launcherPackage = JsonSlurper().parseText(
 ) as Map<*, *>
 val riverVersion = launcherPackage["riverVersion"] as? String
     ?: error("launcher/package.json must define riverVersion")
-require(Regex("""(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)""").matches(riverVersion)) {
-    "riverVersion must be canonical MAJOR.MINOR.PATCH"
+require(Regex("""(0|[1-9]\d*)(\.(0|[1-9]\d*)){2,3}""").matches(riverVersion)) {
+    "riverVersion must be canonical MAJOR.MINOR.PATCH[.HOTFIX]"
 }
 version = "$riverVersion+$minecraftVersion"
 group = "dev.wyz"
@@ -164,6 +164,40 @@ kotlin {
     jvmToolchain(javaVersion)
 }
 
+/*
+  Global Phone (beta): texts and calls with River friends. It lives in phone/, outside the
+  versioned tree, and is compiled into the 1.21.11 jar only while river.phone is true.
+  It carries WebRTC and its native libraries, which is why it is left out otherwise.
+*/
+val phoneBundle: Configuration by configurations.creating
+val withPhone = minecraftVersion == "1.21.11" && providers.gradleProperty("river.phone").orNull == "true"
+if (withPhone) {
+    sourceSets.named("client") {
+        java.srcDir(rootProject.file("phone/src/client/java"))
+        resources.srcDir(rootProject.file("phone/src/client/resources"))
+    }
+    kotlin.sourceSets.named("client") {
+        kotlin.srcDir(rootProject.file("phone/src/client/kotlin"))
+    }
+    dependencies {
+        val webrtc = "dev.onvoid.webrtc:webrtc-java:1.0.2"
+        "clientImplementation"(webrtc)
+        phoneBundle(webrtc)
+        listOf("windows-x86_64", "linux-x86_64", "macos-x86_64", "macos-aarch64").forEach {
+            "clientRuntimeOnly"("$webrtc:$it")
+            phoneBundle("$webrtc:$it")
+        }
+    }
+    tasks.named<org.gradle.jvm.tasks.Jar>("jar") {
+        from(rootProject.file("phone/LICENSE")) { rename { "LICENSE_global-phone" } }
+        from({ phoneBundle.map { zipTree(it) } }) {
+            exclude("META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/versions/**", "module-info.class")
+            eachFile { if (path.startsWith("META-INF/")) path = "META-INF/licenses/webrtc-java/" + path.removePrefix("META-INF/") }
+            includeEmptyDirs = false
+        }
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
 }
@@ -174,12 +208,19 @@ tasks.processResources {
     inputs.property("fabric_loader", fabricLoaderVersion)
     inputs.property("pack_format", packFormat)
     inputs.property("java_version", javaVersion)
+    inputs.property("with_phone", withPhone)
 
     // The mod metadata and the pack format are the only resources that differ
     // per version, so they are templated rather than duplicated per tree.
     // The Java requirement is declared rather than fixed at 21: the 26.x builds are
     // compiled to 25 and would fail with a class-version error on 21, so Fabric should
     // say so plainly instead of letting the load crash.
+    // Added here rather than templated, so the file stays valid JSON for Loom to read.
+    if (withPhone) {
+        filesMatching("fabric.mod.json") {
+            filter { it.replace("\"clientcore.mixins.json\"", "\"clientcore.mixins.json\", \"globalphone.mixins.json\"") }
+        }
+    }
     filesMatching(listOf("fabric.mod.json", "pack.mcmeta")) {
         expand(
             "version" to project.version,

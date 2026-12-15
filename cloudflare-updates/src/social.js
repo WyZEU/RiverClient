@@ -27,12 +27,27 @@ import { BLOCKED_MESSAGE, isBlocked } from "./blocklist.js";
 import { EVENTS, advanceEventPlay, currentEvent, eventStatus } from "./events.js";
 import { grantCosmetic, plusOf } from "./cosmetics.js";
 import { MusicJams } from "./music-jam.js";
+import { PhoneCalls, iceServers } from "./phone.js";
+import { testerUuids } from "./testers.js";
+import {
+  claimMedia, dropMedia, fileReport, getMedia, listReports, pairOf, putMedia, readReport, reportKeys, reportMedia, shown
+} from "./chat.js";
 
 const MAX_FRIENDS = 200;
 const MAX_REQUESTS = 100;
 const MAX_BLOCKS = 200;
 const MAX_MESSAGES_PER_CONVERSATION = 500;
 const MAX_MESSAGE_LENGTH = 512;
+/** An end-to-end encrypted message: the 512 characters plus a wrapped key per device. */
+const MAX_SEALED_LENGTH = 6000;
+/** How many earlier versions of an edited message are kept for reports. */
+const MAX_OLD_VERSIONS = 20;
+export const DELETED_PLACEHOLDER = "Message deleted";
+/** Kept under the storage value limit however long the messages are. */
+const MAX_CONVERSATION_CHARS = 1_500_000;
+/** What an app too old to decrypt shows in place of the message. */
+export const SEALED_PLACEHOLDER = "Encrypted message. Update River to read it.";
+const MAX_DEVICE_KEYS = 5;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Sign-in attempts allowed per IP per window, before /auth/* starts returning 429. */
 const AUTH_WINDOW_MS = 60 * 1000;
@@ -41,6 +56,11 @@ const PENDING_AUTH_TTL_MS = 2 * 60 * 1000;
 /** A user counts as online this long after their last heartbeat. */
 const ONLINE_WINDOW_MS = 60 * 1000;
 const ACTION_LIMITS = {
+  "/phone/access": [[10, 60_000]],
+  "/phone/recent": [[6, 60_000]],
+  "/phone/call/start": [[6, 60_000], [40, 60 * 60_000]],
+  "/phone/call/signal": [[120, 10_000]],
+  "/phone/call/media": [[20, 10_000]],
   "/jam/create": [[3, 60_000]],
   "/jam/invite": [[8, 60_000]],
   "/jam/join": [[8, 60_000]],
@@ -48,6 +68,14 @@ const ACTION_LIMITS = {
   "/jam/state": [[6, 60_000]],
   "/jam/publish": [[8, 10_000], [60, 60_000]],
   "/dm/send": [[8, 10_000], [60, 5 * 60_000]],
+  "/dm/edit": [[8, 10_000], [60, 5 * 60_000]],
+  "/dm/delete": [[10, 10_000], [100, 10 * 60_000]],
+  "/dm/media/put": [[5, 10_000], [60, 60 * 60_000]],
+  "/dm/media/get": [[30, 10_000], [300, 10 * 60_000]],
+  "/phone/state": [[12, 10_000], [500, 60 * 60_000]],
+  "/report/keys": [[3, 10 * 60_000], [10, 24 * 60 * 60_000]],
+  "/keys/publish": [[6, 60_000]],
+  "/keys/get": [[120, 60_000]],
   "/friends/request": [[5, 60_000], [20, 60 * 60_000]],
   "/report": [[3, 10 * 60_000], [10, 24 * 60 * 60_000]]
 };
@@ -70,6 +98,7 @@ const KEY = {
   report: (id) => `rp:${id}`,
   /** Unseen message notices, drained by the recipient's next heartbeat. */
   inbox: (uuid) => `in:${uuid}`,
+  deviceKeys: (uuid) => `dk:${uuid}`,
   conversation: (a, b) => `dm:${[a, b].sort().join("|")}`
 };
 
@@ -500,71 +529,194 @@ export class SocialStore {
     return { ok: true, message: "Player unblocked." };
   }
 
-  async report(session, targetUuid, reason) {
-    const id = crypto.randomUUID();
-    // Snapshot recent messages so a report can be judged after the fact.
-    const messages = await this.get(KEY.conversation(session.uuid, targetUuid), []);
-    await this.put(KEY.report(id), {
-      id,
-      by: session.uuid,
-      byName: session.name,
-      target: targetUuid,
+  /*
+    Public keys for end-to-end encrypted messages and calls. Each entry is signed by the
+    player's Mojang certificate and the apps check that signature themselves, so River only
+    stores and hands them out: a key it made up would be refused.
+  */
+  async publishDeviceKey(session, entry = {}) {
+    const fields = { device: 64, cert: 800, certSig: 900, expiresAt: 40, sig: 900 };
+    const clean = {};
+    for (const [field, max] of Object.entries(fields)) {
+      const value = entry[field];
+      if (typeof value !== "string" || !value || value.length > max) return { ok: false, message: "Invalid key." };
+      clean[field] = value;
+    }
+    const kept = (await this.get(KEY.deviceKeys(session.uuid), [])).filter((key) => key.device !== clean.device);
+    kept.push(clean);
+    await this.put(KEY.deviceKeys(session.uuid), kept.slice(-MAX_DEVICE_KEYS));
+    return { ok: true };
+  }
+
+  async deviceKeys(session, uuid) {
+    if (uuid !== session.uuid) {
+      const friends = await this.friendsOf(session.uuid);
+      if (!friends.includes(uuid) || await this.isBlockedEitherWay(session.uuid, uuid)) return { ok: false, message: "You can only message friends." };
+    }
+    return { ok: true, keys: await this.get(KEY.deviceKeys(uuid), []) };
+  }
+
+  async report(session, targetUuid, reason, copy) {
+    const { id, sealed } = await fileReport(this, session, targetUuid, {
       reason: cleanText(reason).slice(0, 300),
-      at: this.now(),
-      recent: messages.slice(-20)
+      targetName: (await this.get(KEY.user(targetUuid), {})).name || "",
+      // Older apps cannot hand over keys, so they still send what they show.
+      reporterCopy: (Array.isArray(copy) ? copy : []).slice(-20).map((entry) => ({
+        from: normalizeUuid(entry?.from), text: cleanText(entry?.text), at: Number(entry?.at) || 0
+      }))
     });
-    return { ok: true, message: "Report submitted. Thanks - staff will review it." };
+    return { ok: true, message: "Report submitted. Thanks - staff will review it.", reportId: id, sealed };
   }
 
   // ------------------------------------------------------------------ direct messages
 
-  async sendMessage(session, toUuid, text) {
-    const body = cleanText(text);
-    if (!body) return { ok: false, message: "Message is empty." };
+  async conversation(a, b) { return this.get(KEY.conversation(a, b), []); }
 
+  /** Why this player may not send anything to that one, or null. */
+  async cannotMessage(session, toUuid) {
     const friends = await this.friendsOf(session.uuid);
     // Friends-only messaging: without this anyone who learned a UUID could DM anyone.
-    if (!friends.includes(toUuid)) return { ok: false, message: "You can only message friends." };
+    if (!friends.includes(toUuid)) return "You can only message friends.";
     // A friend who was blacklisted from River (see blocklist.js) stays on friend lists. Say
     // why they cannot be reached: otherwise the message just vanishes into someone who
     // never answers.
     if (await this.isBlocked(toUuid)) {
       const name = (await this.get(KEY.user(toUuid), {})).name || "That account";
-      return { ok: false, message: `${name} has been blacklisted from River Client. Ask the owner why.` };
+      return `${name} has been blacklisted from River Client. Ask the owner why.`;
     }
-    if (await this.isBlockedEitherWay(session.uuid, toUuid)) {
-      return { ok: false, message: "You cannot message that player." };
-    }
-    if (containsProfanity(body)) return { ok: false, message: "That message contains language River does not allow." };
+    if (await this.isBlockedEitherWay(session.uuid, toUuid)) return "You cannot message that player.";
+    return null;
+  }
 
-    const key = KEY.conversation(session.uuid, toUuid);
-    const messages = await this.get(key, []);
+  /** The text to store for a message, sealed or not, or why it cannot be taken. */
+  messageBody(text, e2e) {
+    // [e2e] is opaque here: only the two players' devices can open it.
+    const sealed = typeof e2e === "string" ? e2e : "";
+    if (sealed && (sealed.length > MAX_SEALED_LENGTH || !sealed.startsWith("{"))) return { error: "Message is too long." };
+    const body = sealed ? SEALED_PLACEHOLDER : cleanText(text);
+    if (!body) return { error: "Message is empty." };
+    if (!sealed && containsProfanity(body)) return { error: "That message contains language River does not allow." };
+    return { body, sealed };
+  }
+
+  /** Stores a conversation, dropping the oldest messages (and their media) when it is full. */
+  async saveConversation(a, b, messages) {
+    // Ring-buffer the history so one conversation cannot grow without bound.
+    const stored = messages.slice(-MAX_MESSAGES_PER_CONVERSATION);
+    const dropped = messages.slice(0, messages.length - stored.length);
+    let size = JSON.stringify(stored).length;
+    while (stored.length > 1 && size > MAX_CONVERSATION_CHARS) {
+      const oldest = stored.shift();
+      dropped.push(oldest);
+      size -= JSON.stringify(oldest).length + 1;
+    }
+    await this.put(KEY.conversation(a, b), stored);
+    await dropMedia(this, pairOf(a, b), dropped.map((message) => message.media).filter(Boolean));
+  }
+
+  /*
+    Queues a notice for the recipient. Kept separate from history so their client can learn
+    about a message without polling every conversation it has, and drained on their next
+    heartbeat so a notification is shown exactly once.
+  */
+  async notice(toUuid, message) {
+    const inbox = await this.get(KEY.inbox(toUuid), []);
+    inbox.push({
+      id: message.id, from: message.from, fromName: message.fromName, to: toUuid,
+      text: message.e2e ? message.text : message.text.slice(0, 120), ...(message.e2e ? { e2e: message.e2e } : {}), at: message.at
+    });
+    await this.put(KEY.inbox(toUuid), inbox.slice(-20));
+  }
+
+  /*
+    [extra] is a second sealed part describing an attachment (a photo, a voice message or a
+    location); the message text stays readable on its own for apps that cannot show it.
+  */
+  async sendMessage(session, toUuid, text, e2e = "", { extra = "", replyTo = "", media = "" } = {}) {
+    const checked = this.messageBody(text, e2e);
+    if (checked.error) return { ok: false, message: checked.error };
+    const problem = await this.cannotMessage(session, toUuid);
+    if (problem) return { ok: false, message: problem };
+
+    const attached = typeof extra === "string" ? extra : "";
+    // Attachments are only ever stored encrypted.
+    if (attached && (!checked.sealed || attached.length > MAX_SEALED_LENGTH || !attached.startsWith("{"))) {
+      return { ok: false, message: "That could not be sent." };
+    }
+    if (media && (!attached || !await claimMedia(this, session, toUuid, String(media)))) {
+      return { ok: false, message: "That upload has expired. Send it again." };
+    }
+
+    const messages = await this.conversation(session.uuid, toUuid);
     const message = {
       id: crypto.randomUUID(),
       from: session.uuid,
       fromName: session.name,
       to: toUuid,
-      text: body,
+      text: checked.body,
+      ...(checked.sealed ? { e2e: checked.sealed } : {}),
+      ...(attached ? { extra: attached } : {}),
+      ...(media ? { media: String(media) } : {}),
+      ...(replyTo ? { replyTo: String(replyTo).slice(0, 64) } : {}),
       at: this.now()
     };
     messages.push(message);
-    // Ring-buffer the history so one conversation cannot grow without bound.
-    await this.put(key, messages.slice(-MAX_MESSAGES_PER_CONVERSATION));
+    await this.saveConversation(session.uuid, toUuid, messages);
+    await this.notice(toUuid, message);
 
-    // Queue a notice for the recipient. Kept separate from history so their client can
-    // learn about a message without polling every conversation it has, and drained on
-    // their next heartbeat so a notification is shown exactly once.
-    const inbox = await this.get(KEY.inbox(toUuid), []);
-    inbox.push({ from: session.uuid, fromName: session.name, text: body.slice(0, 120), at: message.at });
-    await this.put(KEY.inbox(toUuid), inbox.slice(-20));
+    return { ok: true, message: "Sent.", sent: shown(message) };
+  }
 
-    return { ok: true, message: "Sent.", sent: message };
+  async editMessage(session, toUuid, id, text, e2e = "") {
+    const checked = this.messageBody(text, e2e);
+    if (checked.error) return { ok: false, message: checked.error };
+    const problem = await this.cannotMessage(session, toUuid);
+    if (problem) return { ok: false, message: problem };
+
+    const messages = await this.conversation(session.uuid, toUuid);
+    const message = messages.find((entry) => entry.id === id);
+    if (!message || message.from !== session.uuid || message.deleted) return { ok: false, message: "That message cannot be edited." };
+    if (message.extra) return { ok: false, message: "Photos, voice messages and locations cannot be edited." };
+    // An encrypted message never turns into a readable one.
+    if (message.e2e && !checked.sealed) return { ok: false, message: "Could not encrypt that edit." };
+
+    message.old = [...(message.old || []), { text: message.text, ...(message.e2e ? { e2e: message.e2e } : {}), at: message.editedAt || message.at }]
+      .slice(-MAX_OLD_VERSIONS);
+    message.text = checked.body;
+    delete message.e2e;
+    if (checked.sealed) message.e2e = checked.sealed;
+    message.editedAt = this.now();
+    await this.saveConversation(session.uuid, toUuid, messages);
+    return { ok: true, sent: shown(message) };
+  }
+
+  /*
+    Gone for both players straight away. River keeps the sealed original with the
+    conversation, so deleting something does not take it out of a later report.
+  */
+  async deleteMessage(session, toUuid, id) {
+    const messages = await this.conversation(session.uuid, toUuid);
+    const message = messages.find((entry) => entry.id === id);
+    if (!message || message.from !== session.uuid) return { ok: false, message: "That message cannot be deleted." };
+    if (!message.deleted) {
+      message.gone = { text: message.text, ...(message.e2e ? { e2e: message.e2e } : {}), ...(message.extra ? { extra: message.extra } : {}) };
+      delete message.e2e;
+      delete message.extra;
+      delete message.editedAt;
+      message.text = DELETED_PLACEHOLDER;
+      message.deleted = true;
+      await this.saveConversation(session.uuid, toUuid, messages);
+      // A notice not yet collected must not announce what was taken back.
+      const inbox = await this.get(KEY.inbox(toUuid), []);
+      await this.put(KEY.inbox(toUuid), inbox.filter((entry) => entry.id !== id));
+    }
+    return { ok: true, sent: shown(message) };
   }
 
   async history(session, otherUuid, limit = 50) {
-    const messages = await this.get(KEY.conversation(session.uuid, otherUuid), []);
-    const capped = Math.max(1, Math.min(200, Number(limit) || 50));
-    return { ok: true, messages: messages.slice(-capped) };
+    const messages = await this.conversation(session.uuid, otherUuid);
+    const capped = Math.max(1, Math.min(500, Number(limit) || 50));
+    return { ok: true, messages: messages.slice(-capped).map(shown) };
   }
 }
 
@@ -598,6 +750,7 @@ export class Social {
     this.actionHits = new Map();
     this.now = () => Date.now();
     this.jamQueue = Promise.resolve();
+    this.phoneQueue = Promise.resolve();
   }
 
   actionRetryAfter(uuid, route) {
@@ -669,7 +822,27 @@ export class Social {
     server to client. A ping is answered by hand for runtimes without auto-response.
   */
   webSocketMessage(ws, message) {
-    if (message === "ping") { try { ws.send("pong"); } catch {} }
+    if (message === "ping") { try { ws.send("pong"); } catch {} return; }
+    // A game with the phone says so, so a call is only offered to one that can ring.
+    if (message === "phone") {
+      try { ws.serializeAttachment({ ...ws.deserializeAttachment(), phone: true }); } catch {}
+    }
+  }
+
+  hasPhone(uuid) {
+    let sockets = [];
+    try { sockets = this.state.getWebSockets(); } catch { return false; }
+    return sockets.some((socket) => {
+      try { const attached = socket.deserializeAttachment(); return attached?.uuid === uuid && attached.phone === true; }
+      catch { return false; }
+    });
+  }
+
+  async isTester(uuid) {
+    if (!this.testers || this.now() - this.testers.at > 60_000) {
+      this.testers = { at: this.now(), list: new Set(await testerUuids(this.env)) };
+    }
+    return this.testers.list.has(String(uuid).replace(/-/g, "").toLowerCase());
   }
 
   webSocketClose(ws) { try { ws.close(); } catch {} }
@@ -689,6 +862,15 @@ export class Social {
     }
 
     if (route === "/auth/begin") return json({ ok: true, ...(await this.store.beginAuth()) });
+
+    // Only the worker itself can build a request for this host, after checking the moderator key.
+    if (route.startsWith("/mod/")) {
+      if (url.hostname !== "river.internal") return fail("Unknown social route.", 404);
+      const [, , what, id, media] = route.split("/");
+      if (what !== "reports") return fail("Unknown social route.", 404);
+      if (!id) return json(await listReports(this.store));
+      return json(media ? await reportMedia(this.store, id, media) : await readReport(this.store, id));
+    }
 
     let body = {};
     if (request.method === "POST") {
@@ -766,6 +948,21 @@ export class Social {
       catch (error) { return fail(error.message); }
     }
 
+    if (route.startsWith("/phone/")) {
+      if (request.method !== "POST") return fail("Expected POST.", 405);
+      const phone = new PhoneCalls(this.store, {
+        push: (uuid, payload) => this.push(uuid, payload),
+        hasPhone: (uuid) => this.hasPhone(uuid),
+        isTester: (uuid) => this.isTester(uuid),
+        ice: () => iceServers(this.env),
+        now: () => this.now()
+      });
+      const operation = this.phoneQueue.then(() => phone.handle(route, session, body));
+      this.phoneQueue = operation.catch(() => {});
+      try { return json(await operation); }
+      catch (error) { return fail(error.message); }
+    }
+
     switch (route) {
       // Lets the worker resolve a session to a verified UUID (used for tester builds).
       case "/whoami":
@@ -797,12 +994,31 @@ export class Social {
       case "/unblock":
         return json(await this.store.unblock(session, target));
       case "/report":
-        return json(await this.store.report(session, target, String(body.reason || "")));
+        return json(await this.store.report(session, target, String(body.reason || ""), body.messages));
+      case "/report/keys":
+        return json(await reportKeys(this.store, session, body.id, body.keys));
       case "/dm/send": {
-        const result = await this.store.sendMessage(session, target, String(body.text || ""));
+        const result = await this.store.sendMessage(session, target, String(body.text || ""), body.e2e,
+          { extra: body.extra, replyTo: body.replyTo, media: body.media });
         if (result.ok) this.push(target, { type: "dm", message: result.sent });
         return json(result);
       }
+      case "/dm/edit":
+      case "/dm/delete": {
+        const result = route === "/dm/edit"
+          ? await this.store.editMessage(session, target, String(body.id || ""), String(body.text || ""), body.e2e)
+          : await this.store.deleteMessage(session, target, String(body.id || ""));
+        if (result.ok) this.push(target, { type: "dm-edit", message: result.sent });
+        return json(result);
+      }
+      case "/dm/media/put":
+        return json(await putMedia(this.store, session, target, body.data));
+      case "/dm/media/get":
+        return json(await getMedia(this.store, session, target, body.id));
+      case "/keys/publish":
+        return json(await this.store.publishDeviceKey(session, body));
+      case "/keys/get":
+        return json(await this.store.deviceKeys(session, target));
       case "/dm/history":
         return json(await this.store.history(session, target, body.limit));
       /*

@@ -143,7 +143,7 @@ async function verifyArtifact(directory, expectedCommit) {
   const info = json(path.join(directory, "WINDOWS-BUILD-INFO.json"));
   const inventory = json(path.join(directory, "WINDOWS-FILES.json"));
   assert(info.sourceCommit === expectedCommit && inventory.sourceCommit === expectedCommit, "Artifact source commit mismatch.");
-  assert(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(info.version) && inventory.version === info.version, "Artifact version mismatch.");
+  assert(/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2,3}$/.test(info.version) && inventory.version === info.version, "Artifact version mismatch.");
   const files = fileIndex(inventory.files);
   assert(info.signing?.subject === signing.subject, "Unexpected Windows publisher.");
   for (const name of ["install", "electron-runtime", "media-helper", "uninstall"]) {

@@ -68,7 +68,7 @@ async function stageLinuxRelease(root, expectedCommit) {
     const packed = regularFile(app, "resources/app.asar");
     const stamp = JSON.parse(asar.extractFile(packed, "app/config/build-version.json"));
     const pkg = JSON.parse(asar.extractFile(packed, "package.json"));
-    assert(stamp.version === plan.version && stamp.sourceCommit === expectedCommit && pkg.version === plan.version,
+    assert(stamp.version === plan.version && stamp.sourceCommit === expectedCommit && pkg.version === plan.version.split(".").slice(0, 3).join("."),
       "Linux packaged launcher version/source mismatch.");
     const info = { schemaVersion: 1, platform: "linux", arch: "x64", version: plan.version,
       sourceCommit: expectedCommit, runtime, archive: { name: LINUX_ARTIFACT_FILES[0], ...await digestFile(archive) } };

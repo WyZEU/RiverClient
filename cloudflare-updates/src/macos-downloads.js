@@ -2,7 +2,7 @@ const base = "https://updates.riverclient.xyz";
 
 export function publishedMacTarget(manifest, arch) {
   if (!["arm64", "x64"].includes(arch) || manifest?.platform !== "darwin" || manifest.channel !== "stable"
-    || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(manifest.version) || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit)) return null;
+    || !/^[0-9]+(\.[0-9]+){2,3}$/.test(manifest.version) || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit)) return null;
   const name = `River-Client-${manifest.version}-macOS-${arch}.dmg`;
   const target = `${base}/downloads/releases/${manifest.version}-${manifest.sourceCommit.slice(0, 12)}/macos/${name}`;
   return manifest.macUrls?.[arch] === target ? target : null;

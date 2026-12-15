@@ -14,7 +14,6 @@ const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value));
 const objectUrl = (key) => `${config.publicBaseUrl}/downloads/${key.split("/").map(encodeURIComponent).join("/")}`;
 const versionPattern = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2,3}$/;
-const releaseVersionPattern = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/;
 function compareVersions(a, b) {
   assert(versionPattern.test(a) && versionPattern.test(b), "Invalid numeric release version.");
   const aa = a.split(".").map(Number), bb = b.split(".").map(Number);
@@ -25,7 +24,7 @@ function compareVersions(a, b) {
 }
 function releaseKeyFor(version, commit, channel) {
   assertCommit(commit);
-  assert(releaseVersionPattern.test(version) && ["stable", "beta"].includes(channel), "Publication requires canonical MAJOR.MINOR.PATCH and a valid channel.");
+  assert(versionPattern.test(version) && ["stable", "beta"].includes(channel), "Publication requires canonical MAJOR.MINOR.PATCH[.HOTFIX] and a valid channel.");
   // Non-numeric directories are ignored by standalone-mod policy until the final
   // stable publication marker is written. A failed upload cannot advance that policy.
   const folder = `${version}${channel === "beta" ? "-beta" : ""}-${commit.slice(0, 12)}`;

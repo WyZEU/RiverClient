@@ -50,7 +50,7 @@ jobs:
         run: npm run dist:linux
       - name: Check the packaged Linux runtime
         run: |
-          ELECTRON_RUN_AS_NODE=1 launcher/dist/linux-unpacked/river-client -e 'const assert = require("node:assert/strict"); const pkg = require(process.cwd() + "/launcher/dist/linux-unpacked/resources/app.asar/package.json"); assert.equal(pkg.version, require("./launcher/package.json").riverVersion); console.log("Linux Electron", process.versions.electron, "version", pkg.version);'
+          ELECTRON_RUN_AS_NODE=1 launcher/dist/linux-unpacked/river-client -e 'const assert = require("node:assert/strict"); const pkg = require(process.cwd() + "/launcher/dist/linux-unpacked/resources/app.asar/package.json"); assert.equal(pkg.version, require("./launcher/package.json").riverVersion.split(".").slice(0, 3).join(".")); console.log("Linux Electron", process.versions.electron, "version", pkg.version);'
           node launcher/scripts/linux-release-artifact.js
       - name: Upgrade the current public Linux client and verify login across restart
         run: node launcher/tests/linux-upgrade.cjs launcher/dist/River-Client-Linux.tar.gz

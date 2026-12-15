@@ -56,7 +56,10 @@ object RiverSocial {
         val status: String = if (online) "online" else "offline"
     )
     data class Request(val from: String, val name: String)
-    data class Message(val id: String, val from: String, val fromName: String, val text: String, val at: Long)
+    data class Message(
+        val id: String, val from: String, val fromName: String, val text: String, val at: Long,
+        val edited: Boolean = false, val deleted: Boolean = false
+    )
 
     @Volatile var token: String = ""
         private set
@@ -80,6 +83,46 @@ object RiverSocial {
 
     val signedIn: Boolean get() = token.isNotEmpty()
 
+    @Volatile private var e2e: RiverE2E? = null
+
+    /** Whether messages and calls with this friend are end-to-end encrypted. */
+    fun encrypted(uuid: String): Boolean = e2e?.sealsTo(uuid) == true
+
+    /** Fetches a friend's key ahead of drawing their conversation. */
+    fun lookUpKey(uuid: String) { e2e?.let { crypto -> pool.submit { runCatching { crypto.keysFor(uuid, false) } } } }
+
+    /** A proof to send with a call's offer or answer; null if it could not be made. Off-thread work. */
+    fun callProof(peer: String, callId: String, type: String, sdp: String, onDone: (JsonObject?) -> Unit) {
+        val client = Minecraft.getInstance()
+        val crypto = e2e
+        pool.submit {
+            val proof = runCatching { crypto?.callProof(peer, callId, type, sdp) }.getOrNull()
+            client.execute { onDone(proof) }
+        }
+    }
+
+    /** Whether an offer or answer really came from [peer], unchanged by anything in between. */
+    fun checkCall(peer: String, callId: String, type: String, sdp: String, proof: JsonObject?, onDone: (Boolean) -> Unit) {
+        val client = Minecraft.getInstance()
+        val crypto = e2e
+        pool.submit {
+            val ok = proof != null && crypto?.checkCall(peer, callId, type, sdp, proof) == true
+            client.execute { onDone(ok) }
+        }
+    }
+
+    /** Makes this PC's key and gives River its signed public half. */
+    private fun startEncryption(uuid: String, certificate: Certificate, bearer: String) {
+        runCatching {
+            val crypto = RiverE2E(RiverSecurity.keyDir(), uuid, { route, body -> post(route, body, bearer) }, RiverSecurity::mojangKeys)
+            crypto.publish(certificate.publicKeyBase64, certificate.privateKey, certificate.signature, certificate.expiresAt)
+            e2e = crypto
+        }.onFailure { org.slf4j.LoggerFactory.getLogger("River").warn("River could not set up message encryption", it) }
+    }
+
+    private fun secured(route: String, body: JsonObject, bearer: String): JsonObject? =
+        RiverSecurity.exchange(e2e, route, body) { to, data -> post(to, data, bearer) }
+
     private val pool = Executors.newFixedThreadPool(2) { runnable ->
         Thread(runnable, "River-Social").apply { isDaemon = true }
     }
@@ -100,7 +143,7 @@ object RiverSocial {
      * or sends the player's login token anywhere: only the game talks to Mojang with it.
      */
     private fun gameCertificate(client: Minecraft): Certificate? = runCatching {
-        val pair = client.profileKeyPairManager.prepareKeyPair().get(20, java.util.concurrent.TimeUnit.SECONDS).orElse(null)
+        val pair = (client as dev.wyz.clientcore.mixin.MinecraftKeyAccessor).`clientcore$profileKeyPairManager`().prepareKeyPair().get(20, java.util.concurrent.TimeUnit.SECONDS).orElse(null)
             ?: return null
         val data = pair.publicKey().data()
         Certificate(
@@ -162,6 +205,7 @@ object RiverSocial {
                     refusedAsBlocked = complete.get("blocked")?.asBoolean == true
                     error(complete.get("message")?.asString ?: "River could not verify your account.")
                 }
+                startEncryption(complete.get("uuid").asString, certificate, complete.get("token").asString)
                 complete
             }
 
@@ -191,6 +235,7 @@ object RiverSocial {
         closeSocket()
         token = ""
         selfUuid = ""
+        e2e = null
         friends = emptyList()
         requests = emptyList()
         error = ""
@@ -254,6 +299,33 @@ object RiverSocial {
             socketConnecting.set(false)
             scheduleReconnect()
         }
+    }
+
+    // ------------------------------------------------------------------ phone
+
+    /** Set by Global Phone (beta builds): it shares this sign-in and this socket. */
+    @Volatile var phoneListener: ((JsonObject) -> Unit)? = null
+    @Volatile private var phoneSocket: WebSocket? = null
+
+    /** One signed-in request; the reply, or null if River was unreachable, on the client thread. */
+    fun request(route: String, body: JsonObject, onDone: (JsonObject?) -> Unit) {
+        val bearer = token
+        if (bearer.isEmpty()) return onDone(null)
+        pool.submit {
+            val payload = runCatching { secured(route, body, bearer) }.getOrNull()
+            Minecraft.getInstance().execute { onDone(payload) }
+        }
+    }
+
+    /** Keeps the socket up outside a world too, and tells River once per connection that this game can ring. */
+    fun keepPhoneSocket() {
+        openSocket()
+        pingSocket()
+        val current = socket ?: return
+        if (current === phoneSocket) return
+        phoneSocket = current
+        runCatching { current.sendText("phone", true).whenComplete { _, error -> if (error != null) phoneSocket = null } }
+            .onFailure { phoneSocket = null }
     }
 
     fun closeSocket() {
@@ -331,7 +403,28 @@ object RiverSocial {
         } catch (_: Throwable) {
             return
         }
-        when (payload.get("type")?.asString) {
+        val type = payload.get("type")?.asString.orEmpty()
+        val crypto = e2e
+        if ((type == "dm" || type == "dm-edit") && crypto != null && !payload.has("opened")) {
+            // Opening it may need the sender's key from River, so not on the socket's thread.
+            pool.submit {
+                runCatching { payload.getAsJsonObject("message")?.let { payload.add("message", crypto.reveal(it)) } }
+                payload.addProperty("opened", true)
+                handleSocketText(payload.toString())
+            }
+            return
+        }
+        val phone = phoneListener
+        if (phone != null && (type.startsWith("dm") || type.startsWith("call.") || type == "phone.state")) {
+            Minecraft.getInstance().execute {
+                // The phone shows the message itself, so River only counts it.
+                if (type == "dm") payload.getAsJsonObject("message")?.get("from")?.asString?.let { unreadCounts.merge(it, 1, Int::plus); messageSignal++ }
+                if (type == "dm-edit") noteChanged(payload)
+                phone(payload)
+            }
+            return
+        }
+        when (type) {
             "jam", "jam-invite", "jam-ended" -> Minecraft.getInstance().execute {
                 dev.wyz.clientcore.media.MusicJam.receive(payload)
             }
@@ -347,6 +440,7 @@ object RiverSocial {
                 pendingNotices = listOf(notice) + pendingNotices
                 noteIncoming(listOf(notice))
             }
+            "dm-edit" -> Minecraft.getInstance().execute { noteChanged(payload) }
             // The roster is the source of truth for who your friends are, so rather than
             // patching it from the push, ask for it again now there is a reason to.
             "friend-added" -> refresh(force = true)
@@ -409,6 +503,16 @@ object RiverSocial {
     /** Bumped whenever a direct message arrives, so an open conversation can reload at once. */
     @Volatile var messageSignal = 0
         private set
+
+    /** A message was edited or deleted: reload the open chat, and drop a notice for a deleted one. */
+    private fun noteChanged(payload: JsonObject) {
+        val message = payload.get("message")?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+        if (message.get("deleted")?.asBoolean == true) {
+            val id = message.get("id")?.asString
+            pendingNotices = pendingNotices.filter { it.id != id }
+        }
+        messageSignal++
+    }
 
     private fun noteIncoming(notices: List<Message>) {
         for (notice in notices) unreadCounts.merge(notice.from, 1, Int::plus)
@@ -476,8 +580,14 @@ object RiverSocial {
             )
         } ?: emptyList()
         if (notices.isNotEmpty()) {
-            pendingNotices = notices + pendingNotices
-            noteIncoming(notices)
+            val phone = phoneListener
+            // With the phone on, one the socket already delivered is not announced twice.
+            if (phone == null) {
+                pendingNotices = notices + pendingNotices
+                noteIncoming(notices)
+            } else notices.map { it.from }.distinct().forEach { from ->
+                phone(JsonObject().apply { addProperty("type", "dm.missed"); addProperty("from", from) })
+            }
         }
     }
 
@@ -610,7 +720,9 @@ object RiverSocial {
             from = obj.get("from")?.asString ?: return null,
             fromName = obj.get("fromName")?.asString.orEmpty(),
             text = obj.get("text")?.asString ?: return null,
-            at = obj.get("at")?.asLong ?: 0L
+            at = obj.get("at")?.asLong ?: 0L,
+            edited = obj.has("editedAt"),
+            deleted = obj.get("deleted")?.asBoolean == true
         )
     }
 
@@ -683,7 +795,7 @@ object RiverSocial {
         if (!signedIn || preview) { onDone(null); return }
         val client = Minecraft.getInstance()
         pool.submit {
-            val payload = runCatching { post(route, body, token) }.getOrNull()
+            val payload = runCatching { secured(route, body, token) }.getOrNull()
             client.execute { onDone(payload) }
         }
     }

@@ -17,7 +17,7 @@ async function verifyMacArtifact(directory, expectedCommit, arch) {
   assert(architectures.includes(arch), "Unsupported Mac architecture.");
   const info = json(regularFile(directory, "build-result.json"));
   assert(info.sourceCommit === expectedCommit && info.sourceDirty === false, "Mac artifact source mismatch or dirty source.");
-  assert(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(info.version), "Invalid Mac artifact version.");
+  assert(/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2,3}$/.test(info.version), "Invalid Mac artifact version.");
   const name = dmgName(info.version, arch);
   const names = [name, "build-result.json", `build-result-${arch}.json`, `notarization-${arch}.json`, "SHA256SUMS"];
   assert(fs.readdirSync(directory).sort().join("\n") === names.sort().join("\n"), "Unexpected Mac artifact contents.");

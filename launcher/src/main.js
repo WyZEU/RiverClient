@@ -8,6 +8,7 @@ const { installContentFile } = require("./content-install.js");
 const { sameInstalledContent, mergeMissingMetadata } = require("./content-metadata.js");
 const { createCredentialStore, publicAuth, publicSavedProfile } = require("./credential-store.js");
 const { createAuthSession } = require("./auth-session.js");
+const { createE2E, containsProfanity } = require("./river-e2e.js");
 const { pickRiverModEntry, fileMatchesSha256 } = require("./river-mod-cache.js");
 const { verifyManifest } = require("./update-signature.js");
 const { buildApplyUpdateScript } = require("./update-apply.js");
@@ -8423,6 +8424,71 @@ async function riverSocialCall(route, body = {}, retried = false) {
   }
 }
 
+/** Mojang's certificate-signing keys, to check other players' encryption keys with. */
+async function mojangCertificateKeys() {
+  const response = await fetch("https://api.minecraftservices.com/publickeys", { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) return [];
+  return (await response.json()).playerCertificateKeys.map((key) => Buffer.from(key.publicKey, "base64"));
+}
+
+let riverE2E = null;
+
+/** This account's message encryption, publishing this PC's key the first time. */
+async function riverEncryption() {
+  const uuid = readAuth()?.profile?.id;
+  if (!uuid) return null;
+  if (riverE2E?.uuid !== uuid) {
+    // The game reads the same folder, so both can read the same messages.
+    const dir = path.join(app.getPath("appData"), "River Client", "e2e");
+    riverE2E = { uuid, published: false, retryAt: 0, keys: createE2E({ dir, uuid, call: riverSocialCall, mojangKeys: mojangCertificateKeys }) };
+  }
+  const state = riverE2E;
+  if (!state.published && Date.now() >= state.retryAt) {
+    state.retryAt = Date.now() + 60_000;
+    try {
+      const auth = await ensureFreshAuth();
+      const certificate = auth?.minecraftAccessToken ? await fetchPlayerCertificate(auth.minecraftAccessToken) : null;
+      if (certificate?.signature) state.published = await state.keys.publish(certificate);
+    } catch {}
+  }
+  return state.keys;
+}
+
+async function revealMessages(list) {
+  const e2e = await riverEncryption();
+  if (!e2e) return list;
+  const shown = [];
+  for (const message of list) shown.push(await e2e.reveal(message));
+  return shown;
+}
+
+async function riverHistory(uuid, limit) {
+  const e2e = await riverEncryption();
+  // Looked up first, so a plain message from someone with a key is marked.
+  await e2e?.keysFor(uuid).catch(() => {});
+  const reply = await riverSocialCall("/dm/history", { uuid, limit });
+  if (!e2e || !Array.isArray(reply?.messages)) return reply;
+  return { ...reply, messages: await revealMessages(reply.messages), encrypted: e2e.sealsTo(uuid) };
+}
+
+async function sendRiverMessage(uuid, raw) {
+  const text = String(raw || "").trim().slice(0, 512);
+  if (containsProfanity(text)) return { ok: false, message: "That message contains language River does not allow." };
+  const e2e = await riverEncryption();
+  let sealed = null;
+  try {
+    sealed = e2e ? await e2e.seal(uuid, text) : null;
+  } catch {
+    return { ok: false, message: "Could not encrypt that message. Try again." };
+  }
+  const reply = await riverSocialCall("/dm/send", sealed ? { uuid, text: "", e2e: sealed } : { uuid, text });
+  if (sealed && reply?.sent) {
+    delete reply.sent.e2e;
+    reply.sent.text = text;
+  }
+  return reply;
+}
+
 /**
  * Friends, requests, chat and moderation for the launcher, on the same verified backend
  * the in-game client uses - so both surfaces show one friends list rather than the local
@@ -8435,10 +8501,12 @@ ipcMain.handle("launcher:river-social", async (_event, request = {}) => {
   switch (action) {
     case "roster": {
       const settings = readSettings();
-      return riverSocialCall("/presence", {
+      const roster = await riverSocialCall("/presence", {
         status: settings.socialStatus || "online",
         shareServer: false
       });
+      if (Array.isArray(roster?.inbox) && roster.inbox.length) roster.inbox = await revealMessages(roster.inbox);
+      return roster;
     }
     case "add": {
       // Mojang cannot be reached from the worker, but it can from here - so resolve the
@@ -8456,8 +8524,8 @@ ipcMain.handle("launcher:river-social", async (_event, request = {}) => {
     case "block": return riverSocialCall("/block", { uuid: payload.uuid });
     case "unblock": return riverSocialCall("/unblock", { uuid: payload.uuid });
     case "blocked": return riverSocialCall("/blocked", {});
-    case "history": return riverSocialCall("/dm/history", { uuid: payload.uuid, limit: payload.limit });
-    case "send": return riverSocialCall("/dm/send", { uuid: payload.uuid, text: payload.text });
+    case "history": return riverHistory(payload.uuid, payload.limit);
+    case "send": return sendRiverMessage(payload.uuid, payload.text);
     default: return { ok: false, message: `Unknown social action: ${action}` };
   }
 });
@@ -8792,7 +8860,9 @@ async function startSocialSocket() {
     if (raw === "pong") return;
     let payload = null;
     try { payload = JSON.parse(raw); } catch { return; }
-    if (payload?.type === "dm" && payload.message) notifyDirectMessage(payload.message);
+    if (payload?.type === "dm" && payload.message) {
+      revealMessages([payload.message]).then(([message]) => notifyDirectMessage(message)).catch(() => {});
+    }
   });
 
   const drop = () => {
