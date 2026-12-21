@@ -8,8 +8,8 @@ plugins {
       them a target needs depends on whether its Minecraft version is obfuscated, so
       both are put on the classpath here and exactly one is applied below.
     */
-    id("net.fabricmc.fabric-loom-remap") version "1.17.20" apply false
-    id("net.fabricmc.fabric-loom") version "1.17.20" apply false
+    id("net.fabricmc.fabric-loom-remap") version "1.20.2" apply false
+    id("net.fabricmc.fabric-loom") version "1.20.2" apply false
     kotlin("jvm") version "2.3.21"
 }
 
@@ -170,7 +170,7 @@ kotlin {
 */
 val phoneBundle: Configuration by configurations.creating
 // Only the versions the phone has been ported to; add one here once it compiles and boots.
-val withPhone = minecraftVersion in setOf("1.21.10", "1.21.11", "26.1.2", "26.2", "26.3") &&
+val withPhone = minecraftVersion in setOf("1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4.1") &&
     providers.gradleProperty("river.phone").orNull == "true"
 if (withPhone) {
     dependencies {
@@ -190,6 +190,12 @@ if (withPhone) {
             includeEmptyDirs = false
         }
     }
+} else {
+    // The shared tree holds the phone's sources; a version without it must not compile or ship them.
+    val phoneSources = listOf("dev/globalphone/**", "dev/wyz/clientcore/phone/**")
+    tasks.withType<JavaCompile>().configureEach { exclude(phoneSources) }
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach { exclude(phoneSources) }
+    tasks.withType<ProcessResources>().configureEach { exclude("globalphone.mixins.json", "assets/globalphone/**") }
 }
 
 tasks.test {
@@ -293,6 +299,84 @@ tasks.withType<JavaCompile>().configureEach {
   The phone is written against 1.21.11 names. Where a release only renamed something, its copy of
   the phone's sources is rewritten here instead of carrying a //? block at every use.
 */
+// Registered before the phone renames on purpose: Gradle runs doFirst blocks last to first.
+if (minecraftVersion.startsWith("26.4")) {
+    fun rule(pattern: String, to: String) = Regex(pattern) to to
+    val everywhere = listOf(
+        rule("""net\.minecraft\.client\.renderer\.RenderPipelines\b""", "net.minecraft.client.renderer.pipeline.RenderPipelines"),
+        rule("""com\.mojang\.renderpearl\.api\.pipeline\.RenderPipeline\b""", "com.mojang.blaze3d.pipeline.RenderPipeline"),
+        // Kotlin only; the phone's Java has no semicolon-free import to match.
+        rule("""import net\.minecraft\.client\.renderer\.texture\.DynamicTexture\b(?!;)""",
+            "import dev.wyz.clientcore.compat.DynamicTexture\nimport dev.wyz.clientcore.compat.register"),
+        // Screens draw without the mouse in their signature now; the base class hands it back.
+        rule(""" : Screen\(Component""", " : dev.wyz.clientcore.compat.RiverBaseScreen(Component"),
+        rule("""\bRenderPipelines\.(GUI_TEXTURED|CROSSHAIR)\b""", "net.minecraft.client.gui.GuiPipeline.$1"),
+        rule("""GuiPipeline\.GUI_TEXTURED\b""", "GuiPipeline.TEXTURED"),
+        rule("""forUI\((SoundEvents\.[A-Z_]+)\.value\(\)""", "forUI($1"),
+        rule("""forUI\((\s*(?:net\.minecraft\.sounds\.)?SoundEvents\.[A-Z_]+), (\d+(?:\.\d+)?f)(\s*)\)""", "forUI($1, $2, 0.25f$3)"),
+        rule("""Minecraft\.getInstance\(\)\.getTextureManager\(\)\.register\(""",
+            "dev.wyz.clientcore.compat.TextureCompatKt.register(Minecraft.getInstance().getTextureManager(), "),
+        rule("""LevelRenderEvents\.AFTER_SOLID_FEATURES\b""", "LevelRenderEvents.COLLECT_SUBMITS"),
+        rule("""\bLevelRenderContext\b""", "LevelSubmitContext"),
+        rule("""\bMth\.clamp\(""", "Math.clamp("),
+        rule("""\b(\w+)\.renderRightHand\(""", "$1.submitRightHand(")
+    )
+    val byFile = mapOf(
+        "ScreenMixin.java" to listOf(
+            rule("""\(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci\) \{""",
+                "(GuiGraphicsExtractor guiGraphics, CallbackInfo ci) {\n        int mouseX = guiGraphics.mouseX();\n        int mouseY = guiGraphics.mouseY();\n        float partialTick = guiGraphics.partialTicks();")
+        ),
+        "PauseScreenMixin.java" to listOf(rule("""int mouseX, int mouseY, float partialTick, CallbackInfo ci""", "CallbackInfo ci")),
+        "GuiMixin.java" to listOf(
+            // The HUD methods no longer get the delta tracker, and the tab list has no method of its own.
+            rule("""\(GuiGraphicsExtractor (\w+), DeltaTracker deltaTracker, CallbackInfo ci\) \{""",
+                "(GuiGraphicsExtractor $1, CallbackInfo ci) {\n        DeltaTracker deltaTracker = Minecraft.getInstance().getDeltaTracker();"),
+            rule("""method = "extractTabList", at = @At\("HEAD"\)""",
+                "method = \"extractRenderState\", at = @At(value = \"INVOKE\", target = \"Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V\")"),
+            rule("""method = "extractTabList", at = @At\("RETURN"\)""",
+                "method = \"extractRenderState\", at = @At(value = \"INVOKE\", target = \"Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V\", shift = At.Shift.AFTER)")
+        ),
+        "PhoneScreen.java" to listOf(
+            rule("""extractBackground\(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta\) \{""",
+                "extractBackground(GuiGraphicsExtractor ctx) {"),
+            rule("""extractRenderState\(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta\) \{""",
+                "extractRenderState(GuiGraphicsExtractor ctx) {\n      int mouseX = ctx.mouseX();\n      int mouseY = ctx.mouseY();\n      float delta = ctx.partialTicks();"),
+            rule("""super\.extractRenderState\(ctx, mouseX, mouseY, delta\)""", "super.extractRenderState(ctx)")
+        ),
+        "GlobalPhoneClient.java" to listOf(rule("""\(ctx, tickCounter\) -> hud\.render\(ctx\)""", "ctx -> hud.render(ctx)")),
+        "TitleScreenMixin.java" to listOf(
+            rule("""\(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick, CallbackInfo ci\) \{""",
+                "(GuiGraphicsExtractor g, CallbackInfo ci) {\n        int mouseX = g.mouseX();\n        int mouseY = g.mouseY();\n        float partialTick = g.partialTicks();"),
+            rule("""super\.extractRenderState\(g, mouseX, mouseY, partialTick\)""", "super.extractRenderState(g)"),
+            rule("""widget\.visible = false""", "widget.setVisible(false)")
+        ),
+        "PauseMenuLayout.kt" to listOf(rule("""\bit\.visible\b""", "it.isVisible")),
+        "RiverPauseScreen.kt" to listOf(rule("""\bbutton\.visible\b""", "button.isVisible")),
+        "RiverMusicJamScreen.kt" to listOf(
+            rule("""override fun extractContents\(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float\)""",
+                "override fun extractContents(g: GuiGraphics)"),
+            rule("""\bisHoveredOrFocused\b""", "(isHovered || isFocused)")
+        ),
+        "FogModule.kt" to listOf(rule("""\.fluidInCamera\b(?!\()""", ".fogType")),
+        "GLFW.kt" to listOf(rule("""val down = when \(button\) \{[^}]*\}""",
+            "val down = (org.lwjgl.sdl.SDLMouse.SDL_GetMouseState(null as java.nio.FloatBuffer?, null) and (1 shl (button - 1))) != 0")),
+        // The client no longer holds the server's command tree; ask for the permission instead.
+        "RiverWaypointsScreen.kt" to listOf(rule("""player\?\.connection\?\.commands\?\.root\?\.getChild\("tp"\) != null""",
+            "player?.permissions()?.hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER) == true"))
+    )
+    tasks.matching { it.name.startsWith("compileClient") }.configureEach {
+        doFirst {
+            layout.buildDirectory.dir("generated/stonecutter/client").get().asFileTree.matching {
+                include("**/*.kt", "**/*.java")
+            }.forEach { file ->
+                val text = file.readText()
+                val renamed = (everywhere + byFile[file.name].orEmpty()).fold(text) { out, (from, to) -> out.replace(from, to) }
+                if (renamed != text) file.writeText(renamed)
+            }
+        }
+    }
+}
+
 if (withPhone && minecraftVersion != "1.21.11") {
     val renames = if (minecraftVersion.startsWith("1.")) listOf(
         Regex("""\bnet\.minecraft\.resources\.Identifier\b""") to "net.minecraft.resources.ResourceLocation",
@@ -320,14 +404,14 @@ if (withPhone && minecraftVersion != "1.21.11") {
         Regex("""os\.chr\(c, input\.modifiers\(\)\)""") to "os.chr(c, 0)"
     )
     // 26.2 moved the open screen onto Gui and the main render target onto GameRenderer.
-    val screenRenames = if (minecraftVersion in setOf("26.2", "26.3")) listOf(
+    val screenRenames = if (minecraftVersion in setOf("26.2", "26.3", "26.4.1")) listOf(
         Regex("""\b(mc|Minecraft\.getInstance\(\))\.screen\b""") to "$1.gui.screen()",
         Regex("""\b(mc|Minecraft\.getInstance\(\))\.setScreen\(""") to "$1.gui.setScreen(",
         Regex("""(?<![;/])\bgetMainRenderTarget\(\)""") to "gameRenderer.mainRenderTarget()",
         Regex("""\bmc\.options\.hideGui\b""") to "mc.gui.hud.isHidden()"
     ) else emptyList()
     // 26.3 moved the graphics classes out of blaze3d.
-    val graphicsRenames = if (minecraftVersion == "26.3") listOf(
+    val graphicsRenames = if (minecraftVersion in setOf("26.3", "26.4.1")) listOf(
         Regex("""com\.mojang\.blaze3d\.textures\.""") to "com.mojang.renderpearl.api.textures.",
         Regex("""com\.mojang\.blaze3d\.buffers\.""") to "com.mojang.renderpearl.api.buffers.",
         Regex("""com\.mojang\.blaze3d\.systems\.(CommandEncoder|RenderPass)\b""") to "com.mojang.renderpearl.api.commands.$1",
@@ -352,3 +436,9 @@ if (withPhone && minecraftVersion != "1.21.11") {
         }
     }
 }
+
+/*
+  26.4 moved and renamed a set of things River uses all over. As with the phone above, the
+  generated copy of the sources is rewritten for it, so each use does not need its own block.
+  Registered after the phone's rewrite, so it applies on top of those names.
+*/

@@ -33,7 +33,11 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.texture.TextureHandle;
+*///?} else {
 import net.minecraft.client.renderer.texture.AbstractTexture;
+//?}
 import net.minecraft.resources.Identifier;
 
 /**
@@ -150,7 +154,12 @@ public final class PhoneHand {
             target = new TextureTarget("globalphone hand", width, height, true);
 //?}
             CANVAS.use(target);
+//? if >=26.4 {
+/*            mc.getTextureManager().registerProvider(ID,
+               new net.minecraft.client.renderer.texture.ExternalTextureProvider(CANVAS, (id, folder) -> {}));
+*///?} else {
             mc.getTextureManager().register(ID, CANVAS);
+//?}
             drawnAt = 0L;
          }
 
@@ -294,14 +303,42 @@ public final class PhoneHand {
       // The end of the arm model, which is the hand, goes to the point above.
       pose.translate(side * 0.437F, -0.741F, 0.0F);
       if (side > 0) {
+//? if >=26.4 {
+/*         model.submitRightHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
+*///?} else {
          model.renderRightHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
+//?}
       } else {
+//? if >=26.4 {
+/*         model.submitLeftHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
+*///?} else {
          model.renderLeftHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
+//?}
       }
 
       pose.popPose();
    }
 
+//? if >=26.4 {
+/*   // The off-screen picture, as a texture the hand can use.
+   private static final class Canvas implements TextureHandle {
+      private com.mojang.renderpearl.api.textures.GpuTextureView view;
+
+      void use(RenderTarget from) {
+         this.view = from.getColorTextureView();
+      }
+
+      @Override
+      public com.mojang.renderpearl.api.textures.GpuTextureView textureView() {
+         return this.view;
+      }
+
+      @Override
+      public com.mojang.renderpearl.api.textures.GpuSampler sampler() {
+         return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+      }
+   }
+*///?} else {
    /** The off-screen picture, as a texture the hand can use. */
    private static final class Canvas extends AbstractTexture {
       void use(RenderTarget from) {
@@ -319,4 +356,5 @@ public final class PhoneHand {
          // The render target owns the texture.
       }
    }
+//?}
 }

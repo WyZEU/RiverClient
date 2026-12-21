@@ -1,11 +1,17 @@
 package dev.globalphone.client;
 
+//? if <26.4 {
 import java.util.List;
+//?}
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+//? if <26.4 {
 import oshi.SystemInfo;
+//?}
+//? if <26.4 {
 import oshi.hardware.PowerSource;
+//?}
 
 @Environment(EnvType.CLIENT)
 public final class Battery {
@@ -34,6 +40,10 @@ public final class Battery {
          lastPoll = now;
          CompletableFuture.runAsync(() -> {
             try {
+//? if >=26.4 {
+/*               percent = -1;
+               charging = true;
+*///?} else {
                List<PowerSource> sources = new SystemInfo().getHardware().getPowerSources();
                if (sources.isEmpty()) {
                   percent = -1;
@@ -44,6 +54,7 @@ public final class Battery {
                   percent = cap > 0.0 ? (int)Math.round(cap * 100.0) : -1;
                   charging = p.isCharging() || p.isPowerOnLine();
                }
+//?}
             } catch (Throwable var7) {
                percent = -1;
             } finally {

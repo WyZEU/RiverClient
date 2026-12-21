@@ -161,7 +161,11 @@ object ContainerTooltips {
         val module = ModuleRegistry.get<ContainerPreviewModule>("container_preview") ?: return false
         if (!module.active) return false
         val screen = Minecraft.getInstance().screen as? AbstractContainerScreen<*> ?: return false
+//? if >=26.4 {
+/*        val hovered = (screen as AbstractContainerScreenAccessor).`clientcore$hoveredWidget`()?.slot()?.item ?: return false
+*///?} else {
         val hovered = (screen as AbstractContainerScreenAccessor).hoveredSlot?.item ?: return false
+//?}
         isShulker(hovered)
     }.getOrDefault(false)
 

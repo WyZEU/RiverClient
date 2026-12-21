@@ -25,7 +25,34 @@ public abstract class ContainerGlideMixin {
     @Shadow protected int leftPos;
     @Shadow protected int topPos;
 
-//? if >=26.1 {
+//? if >=26.4 {
+/*    // 26.4 draws each slot as a widget, at screen positions, so hidden ones are switched off around the draw.
+    @org.spongepowered.asm.mixin.Unique
+    private final java.util.List<net.minecraft.client.gui.components.inventory.SlotWidget> clientcore$gliding = new java.util.ArrayList<>();
+
+    @Inject(method = "extractSlots", at = @At("HEAD"))
+    private void clientcore$glideSpot(GuiGraphicsExtractor g, CallbackInfo ci) {
+        AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+        InventoryGlide.beforeDraw(screen);
+        for (var child : screen.children()) {
+            if (!(child instanceof net.minecraft.client.gui.components.inventory.SlotGroup group)) continue;
+            for (var inner : group.children()) {
+                if (inner instanceof net.minecraft.client.gui.components.inventory.SlotWidget widget
+                        && widget.isVisible() && InventoryGlide.hides(widget.slot())) {
+                    widget.setVisible(false);
+                    clientcore$gliding.add(widget);
+                }
+            }
+        }
+    }
+
+    @Inject(method = "extractSlots", at = @At("TAIL"))
+    private void clientcore$glideDraw(GuiGraphicsExtractor g, CallbackInfo ci) {
+        clientcore$gliding.forEach(widget -> widget.setVisible(true));
+        clientcore$gliding.clear();
+        InventoryGlide.afterDraw(g, this.leftPos, this.topPos);
+    }
+*///?} elif >=26.1 {
 /*    @Inject(method = "extractSlots", at = @At("HEAD"))
     private void clientcore$glideSpot(GuiGraphicsExtractor g, int mouseX, int mouseY, CallbackInfo ci) {
         InventoryGlide.beforeDraw((AbstractContainerScreen<?>) (Object) this);

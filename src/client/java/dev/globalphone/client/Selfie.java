@@ -159,12 +159,26 @@ public final class Selfie {
          int gh = mc.getWindow().getGuiScaledHeight();
          state.reset();
          // Head and shoulders: the box reaches well below the screen, so the legs are out of frame.
+//? if >=26.4 {
+/*         var selfState = mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1.0F);
+         if (selfState instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState living) {
+            living.bodyRot = 180.0F;
+            living.yRot = 0.0F;
+            living.xRot = 0.0F;
+            living.nameTag = null;
+            living.lightCoords = 0xF000F0;
+         }
+         new GuiGraphicsExtractor(mc, state, 0, 0).entity(selfState, gh * 0.8F,
+            new org.joml.Vector3f(0.0F, mc.player.getBbHeight() / 2.0F, 0.0F),
+            new org.joml.Quaternionf().rotateZ((float)Math.PI), new org.joml.Quaternionf(), 0, 0, gw, gh * 2);
+*///?} else {
 //? if >=1.21.11 {
          InventoryScreen.renderEntityInInventoryFollowsMouse(new GuiGraphics(mc, state, 0, 0), 0, 0, gw, gh * 2,
 //?} else {
 /*         InventoryScreen.renderEntityInInventoryFollowsMouse(new GuiGraphics(mc, state), 0, 0, gw, gh * 2,
 *///?}
             (int)(gh * 0.8F), 0.0F, gw / 2.0F, gh, mc.player);
+//?}
          RenderSystem.getDevice().createCommandEncoder()
 //? if >=26.2 {
 /*            .clearColorAndDepthTextures(target.getColorTexture(),

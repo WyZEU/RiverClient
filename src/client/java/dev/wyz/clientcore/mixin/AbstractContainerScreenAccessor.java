@@ -15,6 +15,11 @@ import org.spongepowered.asm.mixin.gen.Accessor;
  */
 @Mixin(AbstractContainerScreen.class)
 public interface AbstractContainerScreenAccessor {
+//? if >=26.4 {
+/*    @org.spongepowered.asm.mixin.gen.Invoker("getHoveredSlot")
+    net.minecraft.client.gui.components.inventory.SlotWidget clientcore$hoveredWidget();
+*///?} else {
     @Accessor("hoveredSlot")
     Slot getHoveredSlot();
+//?}
 }

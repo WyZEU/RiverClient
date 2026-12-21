@@ -47,7 +47,20 @@ object RiverShapes {
 //? if >=1.21.6 {
     val available: Boolean = true
 
-//? if >=26.2 {
+//? if >=26.4 {
+/*    // 26.4 has no ready-made GUI snippet, and wants its own wrapper around a pipeline.
+    private val PIPELINE: RenderPipeline = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+        .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
+        .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.DYNAMIC_TRANSFORMS)
+        .withColorTargetState(net.minecraft.client.renderer.pipeline.variant.GuiRenderPipelineVariant.DEFAULT.colorTargetState())
+        .withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
+        .withLocation(McId.fromNamespaceAndPath("clientcore", "pipeline/gui_shape"))
+        .withVertexShader(McId.fromNamespaceAndPath("clientcore", "core/gui_shape"))
+        .withFragmentShader(McId.fromNamespaceAndPath("clientcore", "core/gui_shape"))
+        .withVertexBinding(0, DefaultVertexFormat.ENTITY)
+        .build()
+    private val GUI_PIPELINE = net.minecraft.client.gui.GuiPipeline.of(java.util.function.Supplier { PIPELINE })
+*///?} elif >=26.2 {
 /*    // 26.x describes blending and depth as states; the GUI snippet already carries the GUI's.
     private val PIPELINE: RenderPipeline = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
         .withLocation(McId.fromNamespaceAndPath("clientcore", "pipeline/gui_shape"))
@@ -113,7 +126,11 @@ object RiverShapes {
         private val flowCoarse = if (flow < 0f) 0f else (Math.floor(flow * 127.0).toFloat() / 127f).coerceAtLeast(1f / 254f)
         private val flowFine = if (flow < 0f) 0f else (flow * 127f - Math.floor(flow * 127.0).toFloat())
 
+//? if >=26.4 {
+/*        override fun pipeline() = GUI_PIPELINE
+*///?} else {
         override fun pipeline(): RenderPipeline = PIPELINE
+//?}
         override fun textureSetup(): TextureSetup = TextureSetup.noTexture()
         override fun scissorArea(): ScreenRectangle? = scissor
         override fun bounds(): ScreenRectangle? = area

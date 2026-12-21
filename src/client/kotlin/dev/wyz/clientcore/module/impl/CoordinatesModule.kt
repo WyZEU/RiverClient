@@ -75,7 +75,9 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
     /** F3-style "rendered/total" entity count, or just the total if the renderer stat is unavailable. */
     private fun entityCount(client: Minecraft): String {
         val fromRenderer = runCatching {
-//? if >=26.2 {
+//? if >=26.4 {
+/*            "${client.levelExtractor.renderedEntityCount}/${client.levelExtractor.totalEntityCount}"
+*///?} elif >=26.2 {
 /*            Regex("E:\\s*([0-9]+/[0-9]+)").find(client.levelExtractor.entityStatistics().orEmpty())?.groupValues?.get(1)
 *///?} else {
             Regex("E:\\s*([0-9]+/[0-9]+)").find(client.levelRenderer.entityStatistics.orEmpty())?.groupValues?.get(1)

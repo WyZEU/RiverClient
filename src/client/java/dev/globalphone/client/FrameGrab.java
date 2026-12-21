@@ -50,6 +50,15 @@ final class FrameGrab {
       this.ensure(width, height);
       CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 
+//? if >=26.4 {
+/*      try (RenderPass pass = encoder.createRenderPass(() -> this.name,
+            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY, this.view)) {
+         RenderSystem.bindDefaultUniforms(pass);
+         pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT, pass.activeSubpass()));
+         pass.setUniform("InSampler", source, RenderSystem.getSamplerCache().getClampToEdge(filter));
+         pass.draw(3, 1, 0, 0);
+      }
+*///?} else {
 //? if >=26.2 {
 /*      try (RenderPass pass = encoder.createRenderPass(() -> this.name, this.view, Optional.empty())) {
 *///?} else {
@@ -75,8 +84,13 @@ final class FrameGrab {
 //?}
       }
 
+//?}
+
       this.pending = true;
-//? if >=1.21.11 {
+//? if >=26.4 {
+/*      RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(this.texture, this.buffer, 0L, 0);
+      RenderSystem.queueFencedTask(() -> {
+*///?} elif >=1.21.11 {
       RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(this.texture, this.buffer, 0L, () -> {
 //?} else {
 /*      RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(this.texture, this.buffer, 0, () -> {
@@ -101,7 +115,11 @@ final class FrameGrab {
          }
 
          done.accept(this.out);
+//? if >=26.4 {
+/*      });
+*///?} else {
       }, 0);
+//?}
    }
 
    private void ensure(int width, int height) {

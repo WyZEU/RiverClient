@@ -17,7 +17,9 @@ import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.FilterMode
 //?}
 import net.minecraft.client.renderer.LevelTargetBundle
+//? if <26.4 {
 import net.minecraft.client.renderer.texture.AbstractTexture
+//?}
 import dev.wyz.clientcore.compat.McId
 import net.minecraft.client.gui.render.TextureSetup
 //?}
@@ -56,6 +58,18 @@ object Glass {
     private val pool = CrossFrameResourcePool(3)
 
     /** The blurred copy, as a texture the GUI can draw. Points at whichever target is current. */
+//? if >=26.4 {
+/*    private class BackdropTexture : net.minecraft.client.renderer.texture.TextureHandle {
+        private var view: com.mojang.renderpearl.api.textures.GpuTextureView? = null
+
+        fun show(source: RenderTarget) {
+            view = source.colorTextureView
+        }
+
+        override fun textureView() = view!!
+        override fun sampler() = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
+    }
+*///?} else {
     private class BackdropTexture : AbstractTexture() {
         fun show(source: RenderTarget) {
             texture = source.colorTexture
@@ -66,6 +80,7 @@ object Glass {
         // The target owns the GPU texture; it is released with the target, not here.
         override fun close() = Unit
     }
+//?}
 
     /** From GlassCaptureMixin: the world is drawn, the GUI is not yet. */
     @JvmStatic
@@ -119,7 +134,12 @@ object Glass {
                 target = copy
                 val tex = texture ?: BackdropTexture().also {
                     texture = it
+//? if >=26.4 {
+/*                    client.textureManager.registerProvider(ID,
+                        net.minecraft.client.renderer.texture.ExternalTextureProvider(it) { _, _ -> })
+*///?} else {
                     client.textureManager.register(ID, it)
+//?}
                 }
                 tex.show(copy)
             }

@@ -42,10 +42,37 @@ class HitColorModule : Module("hit_color", "Hit Color", "Recolour or turn off th
         list.add(IntSetting("Strength", 0, 100, { strength() }, { setScalar("strength", it) }, "%"))
     }
 
+//? if >=26.4 {
+/*    private var ownTexture: com.mojang.renderpearl.api.textures.GpuTexture? = null
+*///?}
+
     /** Runs every client tick, on or off, so turning it off puts vanilla's flash back. */
     fun sync(client: Minecraft) {
         val color = if (active) toArgb(dev.wyz.clientcore.ui.RiverColor.resolve(rgb()) and 0xFFFFFF, strength()) else toArgb(VANILLA_RGB, VANILLA_STRENGTH)
         if (color == applied) return
+//? if >=26.4 {
+/*        // 26.4 closes vanilla's overlay texture for writing and keeps only its view, so River
+        // draws the same 16x16 image into its own and puts that view in vanilla's place:
+        // the chosen colour on the hurt rows, vanilla's white fade on the rest.
+        val device = com.mojang.blaze3d.systems.RenderSystem.getDevice()
+        val texture = ownTexture ?: device.createTexture(
+            java.util.function.Supplier { "River hit colour" }, 5,
+            com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, 16, 16, 1, 1
+        ).also {
+            ownTexture = it
+            (client.gameRenderer.overlayTexture() as OverlayTextureAccessor)
+                .`clientcore$setTextureView`(device.createTextureView(it))
+        }
+        val pixels = com.mojang.blaze3d.platform.NativeImage(16, 16, false)
+        for (y in 0 until 16) {
+            for (x in 0 until 16) {
+                val fade = ((1f - x / 15f * 0.75f) * 255f).toInt()
+                pixels.setPixel(x, y, if (y < 8) color else (fade shl 24) or 0xFFFFFF)
+            }
+        }
+        pixels.writeToGpuTexture(device.createCommandEncoder(), texture)
+        pixels.close()
+*///?} else {
         val texture = (client.gameRenderer.overlayTexture() as OverlayTextureAccessor).`clientcore$texture`()
         val pixels = texture.pixels ?: return
         for (y in 0 until 8) {
@@ -59,6 +86,7 @@ class HitColorModule : Module("hit_color", "Hit Color", "Recolour or turn off th
             }
         }
         texture.upload()
+//?}
         applied = color
     }
 

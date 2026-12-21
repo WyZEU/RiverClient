@@ -31,12 +31,20 @@ import org.joml.Matrix3x2f
 /** The backdrop, tint, rounded edge and sheen of one glass panel in a single quad. */
 object GlassQuad {
     private val pipeline = RenderPipeline.builder(
-//? if >=26.1 {
+//? if >=26.4 {
+/*        RenderPipelines.GLOBALS_SNIPPET
+*///?} elif >=26.1 {
 /*        RenderPipelines.GUI_SNIPPET
 *///?} else {
         RenderPipelines.MATRICES_PROJECTION_SNIPPET
 //?}
     )
+//? if >=26.4 {
+/*        .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
+        .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.DYNAMIC_TRANSFORMS)
+        .withColorTargetState(net.minecraft.client.renderer.pipeline.variant.GuiRenderPipelineVariant.DEFAULT.colorTargetState())
+        .withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
+*///?}
         .withLocation(McId.fromNamespaceAndPath("clientcore", "pipeline/gui_glass"))
         .withVertexShader(McId.fromNamespaceAndPath("clientcore", "core/gui_glass"))
         .withFragmentShader(McId.fromNamespaceAndPath("clientcore", "core/gui_glass"))
@@ -57,10 +65,18 @@ object GlassQuad {
 //?}
         .build()
 
+//? if >=26.4 {
+/*    private val guiPipeline = net.minecraft.client.gui.GuiPipeline.of(java.util.function.Supplier { pipeline })
+*///?}
+
     private class Panel(val pose: Matrix3x2f, val x: Int, val y: Int, val w: Int, val h: Int,
                         val radius: Int, val tint: Int, val sheen: Boolean,
                         val texture: TextureSetup, val scissor: ScreenRectangle?, val area: ScreenRectangle?) : GuiElementRenderState {
+//? if >=26.4 {
+/*        override fun pipeline() = guiPipeline
+*///?} else {
         override fun pipeline(): RenderPipeline = pipeline
+//?}
         override fun textureSetup(): TextureSetup = texture
         override fun scissorArea(): ScreenRectangle? = scissor
         override fun bounds(): ScreenRectangle? = area
