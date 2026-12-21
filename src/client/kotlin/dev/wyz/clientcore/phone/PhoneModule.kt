@@ -5,7 +5,14 @@ import dev.wyz.clientcore.module.Module
 import dev.wyz.clientcore.module.ModuleCategory
 import dev.wyz.clientcore.module.ModuleEditorProfile
 import net.minecraft.client.Minecraft
+//? if >=26.2 {
+/*import dev.wyz.clientcore.compat.*
+*///?}
+//? if >=26.3 {
+/*import dev.wyz.clientcore.compat.GLFW
+*///?} else {
 import org.lwjgl.glfw.GLFW
+//?}
 
 /** The phone as a River module: on by default, its key opens it. Off means no phone and no calls. */
 class PhoneModule : Module("phone", "Phone", "Calls and texts with River friends", ModuleCategory.UTILITY, "item:minecraft:echo_shard", 0, 0, true) {

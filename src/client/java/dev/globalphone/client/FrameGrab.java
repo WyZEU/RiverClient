@@ -46,12 +46,21 @@ final class FrameGrab {
 
       try (RenderPass pass = encoder.createRenderPass(() -> this.name, this.view, OptionalInt.empty())) {
          pass.setPipeline(RenderPipelines.TRACY_BLIT);
+//? if >=1.21.11 {
          pass.bindTexture("InSampler", source, RenderSystem.getSamplerCache().getClampToEdge(filter));
+//?} else {
+/*         source.texture().setTextureFilter(filter, false);
+         pass.bindSampler("InSampler", source);
+*///?}
          pass.draw(0, 3);
       }
 
       this.pending = true;
+//? if >=1.21.11 {
       RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(this.texture, this.buffer, 0L, () -> {
+//?} else {
+/*      RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(this.texture, this.buffer, 0, () -> {
+*///?}
          this.pending = false;
          if (this.buffer == null || this.w != width || this.h != height) {
             return;
@@ -83,7 +92,11 @@ final class FrameGrab {
          GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.RGBA8, width, height, 1, 1);
       this.view = RenderSystem.getDevice().createTextureView(this.texture);
       this.buffer = RenderSystem.getDevice().createBuffer(() -> this.name,
+//? if >=1.21.11 {
          GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, width * height * 4L);
+//?} else {
+/*         GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, width * height * 4);
+*///?}
       this.out = MemoryUtil.memAlloc(width * height * 4);
    }
 

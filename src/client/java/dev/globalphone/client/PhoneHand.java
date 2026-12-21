@@ -150,7 +150,11 @@ public final class PhoneHand {
             float scale = height / guiScale / H;
             usedU = W * scale * guiScale / width;
             state.reset();
+//? if >=1.21.11 {
             PhoneScreen.renderHeld(new GuiGraphics(mc, state, 0, 0), phone, GFX, 9.0F * scale, 8.0F * scale, scale);
+//?} else {
+/*            PhoneScreen.renderHeld(new GuiGraphics(mc, state), phone, GFX, 9.0F * scale, 8.0F * scale, scale);
+*///?}
             RenderSystem.getDevice().createCommandEncoder()
                .clearColorAndDepthTextures(target.getColorTexture(), 0, target.getDepthTexture(), 1.0);
             drawInto(target, renderer, fog);
@@ -269,7 +273,11 @@ public final class PhoneHand {
       void use(RenderTarget from) {
          this.texture = from.getColorTexture();
          this.textureView = from.getColorTextureView();
+//? if >=1.21.11 {
          this.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+//?} else {
+/*         this.setFilter(true, false);
+*///?}
       }
 
       @Override

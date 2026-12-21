@@ -169,7 +169,9 @@ kotlin {
   river.phone is true. It carries WebRTC and its native libraries (dev.globalphone packages).
 */
 val phoneBundle: Configuration by configurations.creating
-val withPhone = providers.gradleProperty("river.phone").orNull == "true"
+// Only the versions the phone has been ported to; add one here once it compiles and boots.
+val withPhone = minecraftVersion in setOf("1.21.10", "1.21.11", "26.1.2") &&
+    providers.gradleProperty("river.phone").orNull == "true"
 if (withPhone) {
     dependencies {
         val webrtc = "dev.onvoid.webrtc:webrtc-java:1.0.2"
@@ -285,4 +287,47 @@ tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach {
 
 tasks.withType<JavaCompile>().configureEach {
     options.release.set(javaVersion)
+}
+
+/*
+  The phone is written against 1.21.11 names. Where a release only renamed something, its copy of
+  the phone's sources is rewritten here instead of carrying a //? block at every use.
+*/
+if (withPhone && minecraftVersion != "1.21.11") {
+    val renames = if (minecraftVersion.startsWith("1.")) listOf(
+        Regex("""\bnet\.minecraft\.resources\.Identifier\b""") to "net.minecraft.resources.ResourceLocation",
+        Regex("""\bIdentifier\b""") to "ResourceLocation",
+        Regex("""\.identifier\(\)""") to ".location()",
+        Regex("""client\.model\.player\.PlayerModel""") to "client.model.PlayerModel",
+        Regex("""client\.renderer\.rendertype\.RenderTypes""") to "client.renderer.RenderType",
+        Regex("""\bRenderTypes\b""") to "RenderType",
+        Regex("""net\.minecraft\.util\.Util\b""") to "net.minecraft.Util"
+    ) else listOf(
+        Regex("""\bGuiGraphics\b""") to "GuiGraphicsExtractor",
+        Regex("""\bPlayerFaceRenderer\.draw\b""") to "PlayerFaceExtractor.extractRenderState",
+        Regex("""\bPlayerFaceRenderer\b""") to "PlayerFaceExtractor",
+        Regex("""client\.gui\.render\.state\.GuiRenderState""") to "client.renderer.state.gui.GuiRenderState",
+        Regex("""keybinding\.v1\.KeyBindingHelper""") to "keymapping.v1.KeyMappingHelper",
+        Regex("""KeyBindingHelper\.registerKeyBinding""") to "KeyMappingHelper.registerKeyMapping",
+        Regex("""LivingEntityFeatureRendererRegistrationCallback""") to "LivingEntityRenderLayerRegistrationCallback",
+        Regex("""rendering\.v1\.world\.WorldRenderEvents""") to "rendering.v1.level.LevelRenderEvents",
+        Regex("""\bWorldRenderEvents\b""") to "LevelRenderEvents",
+        Regex("""public void renderBackground\(""") to "public void extractBackground(",
+        Regex("""public void render\((?=GuiGraphicsExtractor ctx, int mouseX)""") to "public void extractRenderState(",
+        Regex("""super\.render\((?=ctx, mouseX)""") to "super.extractRenderState(",
+        Regex("""ctx\.drawString\(""") to "ctx.text(",
+        Regex("""\brenderEntityInInventoryFollowsMouse\b""") to "extractEntityInInventoryFollowsMouse",
+        Regex("""os\.chr\(c, input\.modifiers\(\)\)""") to "os.chr(c, 0)"
+    )
+    tasks.matching { it.name.startsWith("compileClient") }.configureEach {
+        doFirst {
+            layout.buildDirectory.dir("generated/stonecutter/client").get().asFileTree.matching {
+                include("**/dev/globalphone/**", "**/dev/wyz/clientcore/phone/**")
+            }.forEach { file ->
+                val text = file.readText()
+                val renamed = renames.fold(text) { out, (from, to) -> out.replace(from, to) }
+                if (renamed != text) file.writeText(renamed)
+            }
+        }
+    }
 }

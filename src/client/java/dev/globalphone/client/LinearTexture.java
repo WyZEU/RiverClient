@@ -11,6 +11,10 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 public final class LinearTexture extends DynamicTexture {
    public LinearTexture(String name, NativeImage image) {
       super(() -> name, image);
+//? if >=1.21.11 {
       this.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+//?} else {
+/*      this.setFilter(true, false);
+*///?}
    }
 }
