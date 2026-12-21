@@ -24,7 +24,7 @@ function signNativeLibrariesInJars(directory) {
   const jars = fs.readdirSync(directory).filter((name) => name.endsWith(".jar")).map((name) => path.join(directory, name))
     .map((jar) => ({ jar, libraries: execFileSync("unzip", ["-Z1", jar], { encoding: "utf8" }).split("\n").filter((name) => /\.(dylib|jnilib)$/.test(name)) }))
     .filter((item) => item.libraries.length);
-  if (!jars.length) return;
+  if (!jars.length) return [];
   if (!process.env.CSC_LINK) throw new Error("Set CSC_LINK (base64 .p12) to sign the libraries inside the jars.");
 
   const work = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "river-jar-sign-"));
@@ -54,6 +54,7 @@ function signNativeLibrariesInJars(directory) {
     security("list-keychains", "-d", "user", "-s", ...searchList);
     fs.rmSync(work, { recursive: true, force: true });
   }
+  return jars.map((item) => path.basename(item.jar));
 }
 
 // Fail before spending time packaging if Apple credentials/agreements are unavailable.
@@ -68,8 +69,16 @@ const sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, enc
 const sourceDirty = Boolean(execFileSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).trim());
 if (notarize && sourceDirty) throw new Error("Commit the source changes before building a notarized release; use a preview build for a dirty working tree.");
 const runtime = { ...stageRelease(repo, sourceCommit), sourceDirty };
+if (signed) {
+  // Signing rewrites the jar, so the build record has to describe the signed one.
+  for (const name of signNativeLibrariesInJars(path.join(root, "src/bundled"))) {
+    const bytes = fs.readFileSync(path.join(root, "src/bundled", name));
+    const file = runtime.files.find((entry) => entry.name === name);
+    if (!file) throw new Error(`Signed ${name}, which the release does not list.`);
+    Object.assign(file, { size: bytes.length, sha256: crypto.createHash("sha256").update(bytes).digest("hex") });
+  }
+}
 fs.writeFileSync(path.join(root, "src/bundled/river-build-info.json"), JSON.stringify(runtime, null, 2) + "\n");
-if (signed) signNativeLibrariesInJars(path.join(root, "src/bundled"));
 run(process.execPath, [path.join(__dirname, "build-app.js")]);
 fs.writeFileSync(path.join(root, "app/config/build-version.json"), JSON.stringify({
   version: runtime.version, channel: "stable", sourceCommit, sourceDirty, builtAt: new Date().toISOString()
