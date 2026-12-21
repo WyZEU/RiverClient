@@ -165,20 +165,12 @@ kotlin {
 }
 
 /*
-  Global Phone (beta): texts and calls with River friends. It lives in phone/, outside the
-  versioned tree, and is compiled into the 1.21.11 jar only while river.phone is true.
-  It carries WebRTC and its native libraries, which is why it is left out otherwise.
+  Global Phone (beta): texts and calls with River friends, in every target's jar while
+  river.phone is true. It carries WebRTC and its native libraries (dev.globalphone packages).
 */
 val phoneBundle: Configuration by configurations.creating
-val withPhone = minecraftVersion == "1.21.11" && providers.gradleProperty("river.phone").orNull == "true"
+val withPhone = providers.gradleProperty("river.phone").orNull == "true"
 if (withPhone) {
-    sourceSets.named("client") {
-        java.srcDir(rootProject.file("phone/src/client/java"))
-        resources.srcDir(rootProject.file("phone/src/client/resources"))
-    }
-    kotlin.sourceSets.named("client") {
-        kotlin.srcDir(rootProject.file("phone/src/client/kotlin"))
-    }
     dependencies {
         val webrtc = "dev.onvoid.webrtc:webrtc-java:1.0.2"
         "clientImplementation"(webrtc)
