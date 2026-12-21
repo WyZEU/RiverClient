@@ -24,6 +24,7 @@ public abstract class GlassCaptureMixin {
     private void clientcore$captureForGlass(CallbackInfo ci) {
         // The lyric glow first, so glass panels blur the world with the glow already in it.
         dev.wyz.clientcore.world.LyricGlow.composite();
+        dev.wyz.clientcore.world.MotionBlur.apply();
         Glass.capture();
     }
 }

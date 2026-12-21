@@ -28,7 +28,6 @@ import { EVENTS, advanceEventPlay, currentEvent, eventStatus } from "./events.js
 import { grantCosmetic, plusOf } from "./cosmetics.js";
 import { MusicJams } from "./music-jam.js";
 import { PhoneCalls, iceServers } from "./phone.js";
-import { testerUuids } from "./testers.js";
 import {
   claimMedia, dropMedia, fileReport, getMedia, listReports, pairOf, putMedia, readReport, reportKeys, reportMedia, shown
 } from "./chat.js";
@@ -838,13 +837,6 @@ export class Social {
     });
   }
 
-  async isTester(uuid) {
-    if (!this.testers || this.now() - this.testers.at > 60_000) {
-      this.testers = { at: this.now(), list: new Set(await testerUuids(this.env)) };
-    }
-    return this.testers.list.has(String(uuid).replace(/-/g, "").toLowerCase());
-  }
-
   webSocketClose(ws) { try { ws.close(); } catch {} }
   webSocketError(ws) { try { ws.close(1011, "socket error"); } catch {} }
 
@@ -953,7 +945,6 @@ export class Social {
       const phone = new PhoneCalls(this.store, {
         push: (uuid, payload) => this.push(uuid, payload),
         hasPhone: (uuid) => this.hasPhone(uuid),
-        isTester: (uuid) => this.isTester(uuid),
         ice: () => iceServers(this.env),
         now: () => this.now()
       });

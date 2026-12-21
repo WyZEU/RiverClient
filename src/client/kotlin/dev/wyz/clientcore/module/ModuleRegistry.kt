@@ -110,6 +110,9 @@ object ModuleRegistry {
         register(BlockOutlineModule())
         register(HitColorModule())
         register(FogModule())
+//? if >=1.21.6 {
+        register(dev.wyz.clientcore.module.impl.MotionBlurModule())
+//?}
         register(CombatVisualsModule())
         register(ParticlesModule())
         register(ScoreboardModule())
@@ -144,6 +147,12 @@ object ModuleRegistry {
         register(LyricsModule())
         register(SkyEffectsModule())
 
+        cachedAll = modulesById.values.toList()
+    }
+
+    /** For parts compiled into only some builds (the phone), added after [bootstrap]. */
+    fun add(module: Module) {
+        register(module)
         cachedAll = modulesById.values.toList()
     }
 

@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Avatar;
 //?} else {
 /*import net.minecraft.world.entity.LivingEntity;
 *///?}
+import net.minecraft.world.scores.Team;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -53,6 +54,15 @@ public abstract class AvatarRendererMixin {
         NameTagModule module = ModuleRegistry.INSTANCE.get("nametag");
         if (module == null || !module.getActive()) return;
         if (client.options.getCameraType().isFirstPerson()) return;
+
+        // A server that draws its own tag hides the normal one, by team rule or by riding
+        // an entity on the player. Forcing it back would draw one tag over the other.
+        if (self.isVehicle()) return;
+        Team team = self.getTeam();
+        if (team != null) {
+            Team.Visibility visibility = team.getNameTagVisibility();
+            if (visibility == Team.Visibility.NEVER || visibility == Team.Visibility.HIDE_FOR_OWN_TEAM) return;
+        }
 
         cir.setReturnValue(true);
     }

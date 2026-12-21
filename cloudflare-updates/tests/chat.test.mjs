@@ -128,7 +128,6 @@ test("phone state reaches friends who have the phone, and nobody else", async ()
   const phone = new PhoneCalls(store, {
     push: (uuid, payload) => pushed.push([uuid, payload]),
     hasPhone: (uuid) => uuid === B,
-    isTester: async () => true,
     ice: async () => []
   });
   await phone.handle("/phone/state", as(A), { state: "hold" });

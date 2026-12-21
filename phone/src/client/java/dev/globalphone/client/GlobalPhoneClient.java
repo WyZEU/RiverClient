@@ -36,12 +36,12 @@ import net.minecraft.resources.Identifier;
 public final class GlobalPhoneClient {
    private static final Category CATEGORY = Category.register(Identifier.fromNamespaceAndPath("globalphone", "main"));
    public static Phone phone;
-   public static KeyMapping openKey;
    public static KeyMapping answerKey;
    public static KeyMapping muteKey;
    public static KeyMapping holdKey;
    private static HudOverlay hud;
    private static boolean inLiveCall;
+   private static boolean started;
    private static GameCapture capture;
    private static String phoneState = "";
    private static long phoneStateAt;
@@ -52,11 +52,9 @@ public final class GlobalPhoneClient {
       Path dir = FabricLoader.getInstance().getConfigDir();
       PhoneConfig cfg = PhoneConfig.load(dir.resolve("globalphone.json"));
       build(cfg);
-      openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.open", Type.KEYSYM, 71, CATEGORY));
       answerKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.answer", Type.KEYSYM, -1, CATEGORY));
       muteKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.mute", Type.KEYSYM, -1, CATEGORY));
       holdKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.hold", Type.KEYSYM, 72, CATEGORY));
-      ClientLifecycleEvents.CLIENT_STARTED.register(c -> startPhone());
       ClientLifecycleEvents.CLIENT_STOPPING.register(c -> phone.stop());
       ClientTickEvents.END_CLIENT_TICK.register(GlobalPhoneClient::tick);
       LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
@@ -80,10 +78,19 @@ public final class GlobalPhoneClient {
       capture = new GameCapture(phone);
    }
 
-   /** Nothing is sent anywhere until the player has agreed to the beta notice. */
-   private static void startPhone() {
-      if (phone.config.betaNoticeAccepted) {
-         phone.start();
+   /**
+    * Runs the phone while the module is on. Nothing is sent anywhere until the player has
+    * agreed to the beta notice.
+    */
+   private static void syncRunning() {
+      boolean want = dev.wyz.clientcore.phone.RiverPhone.enabled() && phone.config.betaNoticeAccepted;
+      if (want != started) {
+         started = want;
+         if (want) {
+            phone.start();
+         } else {
+            phone.stop();
+         }
       }
    }
 
@@ -94,10 +101,6 @@ public final class GlobalPhoneClient {
          cfg.betaNoticeShown = true;
          cfg.betaNoticeAccepted = accept;
          cfg.save();
-         if (accept) {
-            phone.start();
-         }
-
          mc.setScreen(accept ? new PhoneScreen(phone) : back);
          if (accept) {
             PhoneOS.get(phone).maybeSetup();
@@ -125,15 +128,10 @@ public final class GlobalPhoneClient {
 
    private static void tick(Minecraft mc) {
       CaptureShield.tick();
+      syncRunning();
       while (holdKey.consumeClick()) {
          if (mc.screen == null && phone.config.betaNoticeAccepted) {
             PhoneHand.toggle();
-         }
-      }
-
-      while (openKey.consumeClick()) {
-         if (mc.screen == null) {
-            openPhone();
          }
       }
 

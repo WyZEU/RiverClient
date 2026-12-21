@@ -122,6 +122,8 @@ export const cs = {
   "Worlds, settings, controls, hotbars, servers and packs always come across. Mods only do when they were made for the same Fabric version, so the game can't break.": "Světy, nastavení, ovládání, hotbary, servery a balíčky se přenesou vždy. Mody jen tehdy, když jsou pro stejnou verzi Fabricu, aby se hra nerozbila.",
   "Not in the list?": "Není v seznamu?",
   "Game folder": "Herní složka",
+  "Token protection": "Ochrana tokenu",
+  "Beta. Realms will not work": "Beta. Realms nebudou fungovat",
   ".rvr file": "Soubor .rvr",
   "Other": "Ostatní",
   "Switch": "Přejít",

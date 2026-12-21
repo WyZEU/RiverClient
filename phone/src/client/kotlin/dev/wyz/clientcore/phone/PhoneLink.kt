@@ -101,8 +101,7 @@ class PhoneLink(private val phone: Phone) : BackendClient {
         fun failed(payload: JsonObject?) {
             loading = false
             nextTry = System.currentTimeMillis() + 30_000
-            if (payload?.string("code") == "not_tester") setStatus(BackendClient.Status.REJECTED, "Global Phone is in beta testing.")
-            else setStatus(BackendClient.Status.OFFLINE, payload?.string("message") ?: "River is unreachable.")
+            setStatus(BackendClient.Status.OFFLINE, payload?.string("message") ?: "River is unreachable.")
         }
         RiverSocial.request("/phone/access", JsonObject()) { access ->
             if (!access.ok()) return@request failed(access)

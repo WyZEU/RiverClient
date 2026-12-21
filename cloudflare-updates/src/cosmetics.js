@@ -434,7 +434,7 @@ export class Cosmetics {
       }
       const token = newServerCapeToken();
       let code = normalizeCode(payload?.code);
-      if (code && code.length < 10) return Response.json({ ok: false, message: "A custom code needs 10 or more letters and digits." }, { status: 400 });
+      if (code && code.length < 8) return Response.json({ ok: false, message: "A custom code needs 8 or more letters and digits." }, { status: 400 });
       if (!code) code = randomCode();
       if (await this.state.storage.get(`code:${code}`)) return Response.json({ ok: false, message: "That code already exists." }, { status: 409 });
       await this.state.storage.put(`cape:${token}`, { name, png, createdAt: Date.now() });

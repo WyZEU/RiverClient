@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.7
+
+- Phone (beta, Minecraft 1.21.11): text and call your River friends, with voice and video. Press G. Calls connect you directly, so your friend can see your IP address.
+- Phone is a module: on by default, with its key in River's menu. Turn it off and you get no calls.
+- New Motion Blur module for 1.21.6 and newer, off by default.
+- Launcher: Token protection setting (beta, off by default). The game gets a stand-in login token. Realms does not work with it on.
+- Fixed: a doubled name tag on servers that draw their own.
+- Fixed: the launcher failed to load an instance with a very large log file.
+
 ## 0.3.6
 
 - New module menu: General and Appearance tabs, clearer navigation, and a Cards view with live previews.

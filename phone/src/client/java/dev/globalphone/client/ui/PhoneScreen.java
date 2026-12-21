@@ -218,7 +218,7 @@ public final class PhoneScreen extends Screen {
          return true;
       } else if (this.os.key(keyCode, scanCode, modifiers)) {
          return true;
-      } else if (GlobalPhoneClient.openKey.matches(input)) {
+      } else if (input.key() == dev.wyz.clientcore.phone.RiverPhone.openKey()) {
          this.onClose();
          return true;
       } else {

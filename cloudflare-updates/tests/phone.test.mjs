@@ -14,7 +14,7 @@ class MemoryStorage {
   async delete(key) { return this.values.delete(key); }
 }
 
-async function setup({ testers = [A, B, C], phones = [A, B, C] } = {}) {
+async function setup({ phones = [A, B, C] } = {}) {
   let now = 1_000_000;
   const storage = new MemoryStorage();
   const store = new SocialStore(storage, { now: () => now });
@@ -25,20 +25,12 @@ async function setup({ testers = [A, B, C], phones = [A, B, C] } = {}) {
   const phone = new PhoneCalls(store, {
     push: (uuid, payload) => pushed.push([uuid, payload]),
     hasPhone: (uuid) => phones.includes(uuid),
-    isTester: async (uuid) => testers.includes(uuid),
     ice: async () => [{ urls: ["stun:example"] }],
     now: () => now
   });
   const as = (uuid) => ({ uuid, name: { [A]: "Ann", [B]: "Ben", [C]: "Cat" }[uuid] });
   return { phone, store, pushed, as, tick: (ms) => { now += ms; } };
 }
-
-test("only testers can use the phone", async () => {
-  const { phone, as } = await setup({ testers: [B] });
-  for (const route of ["/phone/access", "/phone/recent", "/phone/call/start"]) {
-    assert.equal((await phone.handle(route, as(A), { uuid: B })).code, "not_tester");
-  }
-});
 
 test("a call rings a friend, is answered, passes signals and ends", async () => {
   const { phone, pushed, as } = await setup();
@@ -61,11 +53,9 @@ test("a call rings a friend, is answered, passes signals and ends", async () => 
   assert.equal((await phone.handle("/phone/call/start", as(A), { uuid: B })).ok, true, "both are free again");
 });
 
-test("strangers, non-testers and games without the phone cannot be rung", async () => {
+test("strangers and games without the phone cannot be rung", async () => {
   const stranger = await setup();
   assert.equal((await stranger.phone.handle("/phone/call/start", stranger.as(A), { uuid: C })).code, "not_friends");
-  const notTester = await setup({ testers: [A] });
-  assert.equal((await notTester.phone.handle("/phone/call/start", notTester.as(A), { uuid: B })).code, "no_phone");
   const closed = await setup({ phones: [A] });
   assert.equal((await closed.phone.handle("/phone/call/start", closed.as(A), { uuid: B })).code, "offline");
 });

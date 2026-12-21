@@ -171,7 +171,7 @@ final class CallView extends View {
    private void dockedHint(Gfx g, CallManager c, float w, float h) {
       float py = h - 50.0F;
       g.round(16.0F, py, w - 32.0F, 26.0F, 13.0F, 1713512994);
-      String key = GlobalPhoneClient.openKey.getTranslatedKeyMessage().getString();
+      String key = dev.wyz.clientcore.phone.RiverPhone.openKeyName();
       g.textCentered("Press " + key + " for buttons", w / 2.0F, py + 9.0F, -1, 0.95F);
       if (!c.micOn()) {
          g.textCentered("Muted", w / 2.0F, py - 14.0F, -47814, 0.95F);

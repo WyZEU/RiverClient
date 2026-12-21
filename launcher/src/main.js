@@ -1,5 +1,6 @@
 const { analyzeCrash } = require("./crash-analyzer.js");
 const nowPlaying = require("./now-playing.js");
+const { createFakeToken, sessionProxyJvmArgs } = require("./session-proxy.js");
 const curseforge = require("./curseforge.js");
 const { migrationPlan, migrationVersion } = require("./migration-plan.js");
 const { planRvrRestore } = require("./rvr-restore.js");
@@ -1267,6 +1268,7 @@ const defaults = {
   javaPath: "",
   jvmArgs: "--add-modules jdk.incubator.vector -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=50 -XX:+DisableExplicitGC",
   keepLauncherOpen: true,
+  protectSessionToken: false,
   developerOfflineMode: false,
   autoBuildBeforeLaunch: true,
   autoInstallAfterBuild: true,
@@ -1798,6 +1800,7 @@ function normalizeSettings(value) {
   merged.resolution.width = clamp(Number(merged.resolution.width) || defaults.resolution.width, 854, 3840);
   merged.resolution.height = clamp(Number(merged.resolution.height) || defaults.resolution.height, 480, 2160);
   merged.closeOnLaunch = Boolean(merged.closeOnLaunch);
+  merged.protectSessionToken = Boolean(merged.protectSessionToken);
   merged.closeToTray = merged.closeToTray !== false;
   merged.minimizeToTray = merged.minimizeToTray !== false;
   merged.launchOnStartup = Boolean(merged.launchOnStartup);
@@ -3327,6 +3330,19 @@ function pathToFileUrl(filePath) {
   return `file:///${path.resolve(filePath).replace(/\\/g, "/").replace(/^([A-Za-z]):/, "$1:").split("/").map((part, index) => index === 0 ? part : encodeURIComponent(part)).join("/")}`;
 }
 
+// Reads only the start of a file. A log can grow past what Node can turn into one string
+// (about 512 MB), and reading it whole made the launcher's status call fail outright.
+function readFileHead(file, maxChars) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const buffer = Buffer.alloc(maxChars * 4);
+    const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
+    return buffer.subarray(0, bytes).toString("utf8").slice(0, maxChars);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function getCrashInfo(instancePath) {
   const candidates = [
     path.join(instancePath, "crash-reports"),
@@ -3348,7 +3364,7 @@ function getCrashInfo(instancePath) {
   files.sort((a, b) => b.modifiedAt - a.modifiedAt);
   const latest = files[0] || null;
   if (!latest) return { latest: null, summary: "No crash reports found." };
-  const text = fs.readFileSync(latest.path, "utf8").slice(0, 12000);
+  const text = readFileHead(latest.path, 12000);
   const cause = text.match(/Caused by: ([^\r\n]+)/)?.[1] || text.match(/-- Head --[\s\S]*?\r?\n([^\r\n]+)/)?.[1] || "Open the latest report for details.";
   return { latest, files, summary: cause };
 }
@@ -3408,7 +3424,7 @@ function readCrashReport(filePath) {
     file: path.basename(target),
     path: target,
     modifiedAt: stat.mtimeMs,
-    text: fs.readFileSync(target, "utf8").slice(0, 50000)
+    text: readFileHead(target, 50000)
   };
 }
 
@@ -5741,8 +5757,26 @@ async function launchStandaloneMinecraft(status, joinAddress = "", plainInstance
   const launchExe = status.settings.showConsoleOnLaunch ? javaPath : (javawFor(javaPath) || javaPath);
   if (launchExe !== javaPath) emit("launcher:log", `[launcher] Launching without a console via ${path.basename(launchExe)}.`);
 
+  // Token protection: the game gets a fake token and reaches Mojang through a local proxy
+  // that swaps the real one in (session-proxy.js). Older game versions cannot be redirected.
+  let gameArgs = launch.gameArgs;
+  let sessionProxy = null;
+  if (status.settings.protectSessionToken && authenticated && /^(1\.21|26\.)/.test(mcVersion)) {
+    try {
+      const realToken = freshAuth.minecraftAccessToken;
+      const fakeToken = createFakeToken();
+      sessionProxy = await startSessionProxyProcess(realToken, fakeToken);
+      const hide = (arg) => String(arg).split(realToken).join(fakeToken);
+      gameArgs = gameArgs.map(hide);
+      jvmArgs.splice(0, jvmArgs.length, ...jvmArgs.map(hide), ...sessionProxyJvmArgs(sessionProxy.base));
+      emit("launcher:log", "[launcher] Token protection on: the game gets a placeholder token.");
+    } catch (error) {
+      return { ok: false, message: `Token protection could not start: ${error.message}. You can turn it off in Settings.` };
+    }
+  }
+
   try {
-    launchProcess = spawn(launchExe, [...jvmArgs, launch.mainClass, ...launch.gameArgs], {
+    launchProcess = spawn(launchExe, [...jvmArgs, launch.mainClass, ...gameArgs], {
       cwd: status.instancePath,
       windowsHide: !status.settings.showConsoleOnLaunch,
       env: {
@@ -5760,6 +5794,8 @@ async function launchStandaloneMinecraft(status, joinAddress = "", plainInstance
     reportLaunchMetric("failure", { mcVersion, reason: "java-spawn-failed" });
     return { ok: false, message: msg, fixable: true };
   }
+
+  sessionProxy?.watch(launchProcess.pid);
 
   reportLaunchMetric("launch", { mcVersion });
   recordSessionStart(status.instances?.find(i => i.selected) || status.instances?.[0]);
@@ -5788,6 +5824,28 @@ async function launchStandaloneMinecraft(status, joinAddress = "", plainInstance
   emitActivity({ title: "Starting Minecraft", detail: "Loading mods and resources..." });
   emitStatus();
   return { ok: true, message: "Launching River Client..." };
+}
+
+// Its own process, so closing the launcher does not cut a running game's session. The
+// tokens go over stdin: command lines and environments are readable by other processes.
+function startSessionProxyProcess(realToken, fakeToken) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(app.getPath("exe"), [path.join(__dirname, "session-proxy.js"), "--river-session-proxy"], {
+      detached: true, stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }
+    });
+    const timer = setTimeout(() => { child.kill(); reject(new Error("no answer")); }, 10000);
+    child.once("error", (error) => { clearTimeout(timer); reject(error); });
+    child.once("exit", () => { clearTimeout(timer); reject(new Error("it closed early")); });
+    child.stdout.once("data", (chunk) => {
+      clearTimeout(timer);
+      const { base } = JSON.parse(String(chunk).split("\n")[0]);
+      child.stdout.destroy();
+      child.unref();
+      resolve({ base, watch: (pid) => child.stdin.end(`${JSON.stringify({ pid })}\n`) });
+    });
+    child.stdin.write(`${JSON.stringify({ realToken, fakeToken })}\n`);
+  });
 }
 
 function attachLaunchProcess(status) {

@@ -161,7 +161,8 @@ public final class HudOverlay implements Notifier {
          this.g.bold(this.g.ellipsize(p.username, 116.0F, 0.85F), x + 40.0F, y + 8.0F, -1, 0.85F);
          this.g.text(this.phone.calls.video() ? "Video Call" : "Phone call", x + 40.0F, y + 19.0F, -6645088, 0.72F);
          // The answer key, if one is set, answers at once; otherwise the phone key opens the call.
-         String key = (GlobalPhoneClient.answerKey.isUnbound() ? GlobalPhoneClient.openKey : GlobalPhoneClient.answerKey).getTranslatedKeyMessage().getString();
+         String key = GlobalPhoneClient.answerKey.isUnbound()
+            ? dev.wyz.clientcore.phone.RiverPhone.openKeyName() : GlobalPhoneClient.answerKey.getTranslatedKeyMessage().getString();
          this.g.text("Press " + key + " to answer", x + 40.0F, y + 30.0F, -13577896, 0.72F);
          return y + h;
       }

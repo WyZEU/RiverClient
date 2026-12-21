@@ -1,5 +1,5 @@
 /*
-  Global Phone: calls between River friends, for testers.
+  Global Phone: calls between River friends.
 
   Texts are the ordinary friend DMs, so the only new things here are the conversation list
   and the call handshake. Calls go straight between the two games (WebRTC); this only
@@ -14,17 +14,15 @@ const callKey = (id) => `call:${id}`;
 const ofKey = (uuid) => `callof:${uuid}`;
 
 export class PhoneCalls {
-  constructor(store, { push, hasPhone, isTester, ice, now = () => Date.now() }) {
+  constructor(store, { push, hasPhone, ice, now = () => Date.now() }) {
     this.store = store;
     this.push = push;
     this.hasPhone = hasPhone;
-    this.isTester = isTester;
     this.ice = ice;
     this.now = now;
   }
 
   async handle(route, session, body) {
-    if (!(await this.isTester(session.uuid))) return { ok: false, code: "not_tester", message: "Global Phone is in beta testing." };
     switch (route) {
       case "/phone/access": return { ok: true, ice: await this.ice() };
       case "/phone/recent": return this.recent(session);
@@ -88,7 +86,6 @@ export class PhoneCalls {
     const friend = friends.find((entry) => entry.uuid === to);
     if (!friend) return { ok: false, code: "not_friends", message: "You can only call your River friends." };
     if (await this.current(session.uuid)) return { ok: false, code: "busy", message: "You are already in a call." };
-    if (!(await this.isTester(to))) return { ok: false, code: "no_phone", message: `${friend.name} doesn't have the phone beta yet.` };
     if (!this.hasPhone(to)) return { ok: false, code: "offline", message: `${friend.name} is not online.` };
     if (await this.current(to)) return { ok: false, code: "busy", message: `${friend.name} is on another call.` };
 

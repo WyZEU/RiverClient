@@ -1,15 +1,13 @@
 {
-  "version": "0.3.6",
-  "title": "River Client 0.3.6",
-  "summary": "A new module menu, a reworked Christmas theme and new capes.",
+  "version": "0.3.7",
+  "title": "River Client 0.3.7",
+  "summary": "The phone, motion blur and token protection.",
   "items": [
-    "New module menu: General and Appearance tabs, clearer navigation, and a Cards view with live previews.",
-    "Module icons are Minecraft items, and the menu icons are sharper.",
-    "Christmas theme reworked, with a Christmas cape from 1 Dec to 2 Jan.",
-    "Storm and Ember capes redrawn.",
-    "The 8-Ball and Forest capes are retired.",
-    "The Christmas play-time reward is removed.",
-    "Settings that do nothing are hidden when their switch is off, and background switches now work in every module.",
-    "Fixed: Potion HUD icon mode ignored its style settings."
+    "Phone (beta, Minecraft 1.21.11): text and call your River friends, with voice and video. Press G. Calls connect you directly, so your friend can see your IP address.",
+    "Phone is a module: on by default, with its key in River's menu. Turn it off and you get no calls.",
+    "New Motion Blur module for 1.21.6 and newer, off by default.",
+    "Launcher: Token protection setting (beta, off by default). The game gets a stand-in login token. Realms does not work with it on.",
+    "Fixed: a doubled name tag on servers that draw their own.",
+    "Fixed: the launcher failed to load an instance with a very large log file."
   ]
 }

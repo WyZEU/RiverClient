@@ -512,6 +512,10 @@ export function SettingsView({ status, refresh, notify, startTour }) {
             <Switch checked={Boolean(settings.keepLauncherOpen)} onCheckedChange={(v) => patch({ keepLauncherOpen: v })} />
           </Field>
 
+          <Field label={t("Token protection")} hint={t("Beta. Realms will not work")}>
+            <Switch checked={Boolean(settings.protectSessionToken)} onCheckedChange={(v) => patch({ protectSessionToken: v })} />
+          </Field>
+
           <Field label={t("Close to tray")} hint={t("Minimize instead of quit")}>
             <Switch checked={settings.closeToTray !== false} onCheckedChange={(v) => patch({ closeToTray: v })} />
           </Field>

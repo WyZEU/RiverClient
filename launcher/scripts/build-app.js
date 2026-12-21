@@ -115,7 +115,7 @@ async function bundle() {
   // The main window's bridge, plus one each for the updater and log windows. Those two
   // are separate files rather than one shared bridge so each window is handed only the
   // channels it uses.
-  for (const name of ["preload.js", "preload-updater.js", "preload-logs.js"]) {
+  for (const name of ["preload.js", "preload-updater.js", "preload-logs.js", "session-proxy.js"]) {
     await esbuild.build({
       entryPoints: [path.join(root, "src", name)],
       bundle: true,
