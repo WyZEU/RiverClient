@@ -31,7 +31,9 @@ import org.joml.Vector4f;
 import net.minecraft.client.renderer.MultiBufferSource;
 //?}
 import net.minecraft.client.renderer.SubmitNodeCollector;
+//? if >=1.21.9 {
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+//?}
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 //? if >=26.4 {
 /*import net.minecraft.client.renderer.texture.TextureHandle;
@@ -82,6 +84,18 @@ public final class PhoneHand {
       return showing;
    }
 
+//? if <1.21.8 {
+/*   private static GuiRenderer game;
+
+   public static void borrow(GuiRenderer renderer) {
+      game = renderer;
+   }
+
+   static GuiRenderer borrowed() {
+      return game;
+   }
+*///?}
+
    /** Where the game's GUI renderer should draw: the phone's picture while it is being made. */
    public static RenderTarget target(RenderTarget usual) {
       return drawing != null ? drawing : usual;
@@ -123,10 +137,12 @@ public final class PhoneHand {
    /** Draws the picture, before the frame starts. */
 //? if >=26.2 {
 /*   public static void prepare(GpuBufferSlice fog, FeatureRenderDispatcher features) {
-*///?} else {
+*///?} elif >=1.21.9 {
    public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers, SubmitNodeCollector nodes,
       FeatureRenderDispatcher features) {
-//?}
+//?} else {
+/*   public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers) {
+*///?}
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
       showing = false;
@@ -167,9 +183,13 @@ public final class PhoneHand {
             state = new GuiRenderState();
 //? if >=26.2 {
 /*            renderer = new GuiRenderer(state, features, List.of());
+*///?} elif >=1.21.9 {
+/*            renderer = new GuiRenderer(state, buffers, nodes, features, List.of());
+*///?} elif >=1.21.8 {
+/*            renderer = new GuiRenderer(state, buffers, List.of());
 *///?} else {
-            renderer = new GuiRenderer(state, buffers, nodes, features, List.of());
-//?}
+/*            renderer = game;
+*///?}
          }
 
          long now = System.currentTimeMillis();
@@ -189,7 +209,7 @@ public final class PhoneHand {
 *///?} else {
                .clearColorAndDepthTextures(target.getColorTexture(), 0, target.getDepthTexture(), 1.0);
 //?}
-            drawInto(target, renderer, fog);
+            drawInto(target, renderer, state, fog);
             drawnAt = now;
          }
 
@@ -203,9 +223,12 @@ public final class PhoneHand {
       }
    }
 
-   /** Runs a GUI renderer of our own with its picture going into {@code into}. */
-   static void drawInto(RenderTarget into, GuiRenderer with, GpuBufferSlice fog) {
+   /** Runs a GUI renderer with {@code what} to draw and its picture going into {@code into}. */
+   static void drawInto(RenderTarget into, GuiRenderer with, GuiRenderState what, GpuBufferSlice fog) {
       drawing = into;
+//? if <1.21.8 {
+/*      GuiRenderState usual = ((BorrowedGui)with).globalphone$swapState(what);
+*///?}
 
       try {
 //? if >=26.2 {
@@ -215,8 +238,14 @@ public final class PhoneHand {
 *///?} else {
          with.render(fog);
 //?}
+//? if <1.21.9 && >=1.21.8 {
+/*         with.incrementFrameNumber();
+*///?}
       } finally {
          drawing = null;
+//? if <1.21.8 {
+/*         ((BorrowedGui)with).globalphone$swapState(usual);
+*///?}
       }
    }
 
@@ -234,6 +263,13 @@ public final class PhoneHand {
       arm(pose, nodes, light, side, halfH);
       pose.popPose();
    }
+
+//? if <1.21.9 {
+/*   static void quad(MultiBufferSource buffers, PoseStack pose, net.minecraft.client.renderer.RenderType type,
+      java.util.function.BiConsumer<PoseStack.Pose, com.mojang.blaze3d.vertex.VertexConsumer> draw) {
+      draw.accept(pose.last(), buffers.getBuffer(type));
+   }
+*///?}
 
    /** A friend's phone, as seen in their hand. */
    static void drawOther(PoseStack pose, SubmitNodeCollector nodes, int light) {

@@ -7,9 +7,13 @@ import net.minecraft.client.renderer.GameRenderer;
 //? if >=26.2 {
 /**///?} else {
 import net.minecraft.client.renderer.RenderBuffers;
+//? if >=1.21.9 {
 import net.minecraft.client.renderer.SubmitNodeStorage;
 //?}
+//?}
+//? if >=1.21.9 {
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+//?}
 import net.minecraft.client.renderer.fog.FogRenderer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,7 +38,7 @@ public class GameRendererMixin {
       PhoneHand.prepare(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE), this.featureRenderDispatcher);
       Selfie.prepare(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE), this.featureRenderDispatcher);
    }
-*///?} else {
+*///?} elif >=1.21.9 {
    @Shadow
    @Final
    private FogRenderer fogRenderer;
@@ -55,5 +59,26 @@ public class GameRendererMixin {
       Selfie.prepare(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE), this.renderBuffers.bufferSource(),
          this.submitNodeStorage, this.featureRenderDispatcher);
    }
-//?}
+//?} else {
+/*   @Shadow
+   @Final
+   private FogRenderer fogRenderer;
+   @Shadow
+   @Final
+   private RenderBuffers renderBuffers;
+//? if <1.21.8 {
+/^   @Shadow
+   @Final
+   private net.minecraft.client.gui.render.GuiRenderer guiRenderer;
+^///?}
+
+   @Inject(method = "render", at = @At("HEAD"))
+   private void globalphone$drawHeldPhone(DeltaTracker delta, boolean tick, CallbackInfo ci) {
+//? if <1.21.8 {
+/^      PhoneHand.borrow(this.guiRenderer);
+^///?}
+      PhoneHand.prepare(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE), this.renderBuffers.bufferSource());
+      Selfie.prepare(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE), this.renderBuffers.bufferSource());
+   }
+*///?}
 }

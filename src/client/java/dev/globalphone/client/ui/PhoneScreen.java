@@ -11,9 +11,11 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+//? if >=1.21.9 {
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+//?}
 import net.minecraft.network.chat.Component;
 
 @Environment(EnvType.CLIENT)
@@ -197,12 +199,20 @@ public final class PhoneScreen extends Screen {
    }
 
    @Override
+//? if >=1.21.9 {
    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
       int button = click.button();
+//?} else {
+/*   public boolean mouseClicked(double mouseX, double mouseY, int button) {
+*///?}
       if (this.closingAt > 0L) {
          return true;
       } else if (button != 3 && button != 4) {
+//? if >=1.21.9 {
          this.g.click(click.x(), click.y(), button);
+//?} else {
+/*         this.g.click(mouseX, mouseY, button);
+*///?}
          return true;
       } else {
          this.os.back();
@@ -216,10 +226,14 @@ public final class PhoneScreen extends Screen {
    }
 
    @Override
+//? if >=1.21.9 {
    public boolean keyPressed(KeyEvent input) {
       int keyCode = input.key();
       int scanCode = input.scancode();
       int modifiers = input.modifiers();
+//?} else {
+/*   public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+*///?}
       if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
          if (this.os.hasSheet()) {
             this.os.back();
@@ -230,15 +244,20 @@ public final class PhoneScreen extends Screen {
          return true;
       } else if (this.os.key(keyCode, scanCode, modifiers)) {
          return true;
-      } else if (input.key() == dev.wyz.clientcore.phone.RiverPhone.openKey()) {
+      } else if (keyCode == dev.wyz.clientcore.phone.RiverPhone.openKey()) {
          this.onClose();
          return true;
       } else {
+//? if >=1.21.9 {
          return super.keyPressed(input);
+//?} else {
+/*         return super.keyPressed(keyCode, scanCode, modifiers);
+*///?}
       }
    }
 
    @Override
+//? if >=1.21.9 {
    public boolean charTyped(CharacterEvent input) {
       boolean used = false;
 
@@ -248,6 +267,11 @@ public final class PhoneScreen extends Screen {
 
       return used || super.charTyped(input);
    }
+//?} else {
+/*   public boolean charTyped(char typed, int modifiers) {
+      return this.os.chr(typed, modifiers) || super.charTyped(typed, modifiers);
+   }
+*///?}
 
    @Override
    public void tick() {

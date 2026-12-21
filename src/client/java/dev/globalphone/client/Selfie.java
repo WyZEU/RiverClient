@@ -23,7 +23,9 @@ import org.joml.Vector4f;
 import net.minecraft.client.renderer.MultiBufferSource;
 //?}
 import net.minecraft.client.renderer.SubmitNodeCollector;
+//? if >=1.21.9 {
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+//?}
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -100,10 +102,12 @@ public final class Selfie {
    /** Draws the character, before the frame starts. */
 //? if >=26.2 {
 /*   public static void prepare(GpuBufferSlice fog, FeatureRenderDispatcher features) {
-*///?} else {
+*///?} elif >=1.21.9 {
    public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers, SubmitNodeCollector nodes,
       FeatureRenderDispatcher features) {
-//?}
+//?} else {
+/*   public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers) {
+*///?}
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
       if (!wanted(phone) || mc.player == null || mc.level == null) {
@@ -149,10 +153,15 @@ public final class Selfie {
 //? if >=26.2 {
 /*            renderer = new GuiRenderer(state, features,
                List.of(new GuiEntityRenderer(mc.getEntityRenderDispatcher())));
-*///?} else {
-            renderer = new GuiRenderer(state, buffers, nodes, features,
+*///?} elif >=1.21.9 {
+/*            renderer = new GuiRenderer(state, buffers, nodes, features,
                List.of(new GuiEntityRenderer(buffers, mc.getEntityRenderDispatcher())));
-//?}
+*///?} elif >=1.21.8 {
+/*            renderer = new GuiRenderer(state, buffers,
+               List.of(new GuiEntityRenderer(buffers, mc.getEntityRenderDispatcher())));
+*///?} else {
+/*            renderer = PhoneHand.borrowed();
+*///?}
          }
 
          int gw = mc.getWindow().getGuiScaledWidth();
@@ -189,7 +198,7 @@ public final class Selfie {
 //?}
          drawing = true;
          try {
-            PhoneHand.drawInto(target, renderer, fog);
+            PhoneHand.drawInto(target, renderer, state, fog);
          } finally {
             drawing = false;
          }

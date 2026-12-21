@@ -170,7 +170,7 @@ kotlin {
 */
 val phoneBundle: Configuration by configurations.creating
 // Only the versions the phone has been ported to; add one here once it compiles and boots.
-val withPhone = minecraftVersion in setOf("1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4.1") &&
+val withPhone = minecraftVersion in setOf("1.21.6", "1.21.7", "1.21.8", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4.1") &&
     providers.gradleProperty("river.phone").orNull == "true"
 if (withPhone) {
     dependencies {
@@ -424,13 +424,33 @@ if (withPhone && minecraftVersion != "1.21.11") {
         Regex("""DeltaTracker delta, boolean tick, CallbackInfo ci""") to "CallbackInfo ci",
         Regex("""InputConstants\.isKeyDown\(Minecraft\.getInstance\(\)\.getWindow\(\), """) to "InputConstants.isKeyDown("
     ) else emptyList()
+    // Before 1.21.9 entities were drawn straight into buffers and drew no render states of their own.
+    val bufferRenames = if (minecraftVersion in setOf("1.21.6", "1.21.7", "1.21.8")) listOf(
+        Regex("""\bnet\.minecraft\.client\.renderer\.SubmitNodeCollector\b""") to "net.minecraft.client.renderer.MultiBufferSource",
+        Regex("""\bSubmitNodeCollector\b""") to "MultiBufferSource",
+        Regex("""\bAvatarRenderState\b""") to "PlayerRenderState",
+        Regex("""AvatarRenderer<[^>]*> model = mc\.getEntityRenderDispatcher\(\)\.getPlayerRenderer\(player\)""") to "PlayerRenderer model = (PlayerRenderer)(Object)mc.getEntityRenderDispatcher().getRenderer(player)",
+        Regex("""AvatarRenderer<\?>""") to "PlayerRenderer",
+        Regex("""\bAvatarRenderer\b""") to "PlayerRenderer",
+        Regex("""\bnodes\.submitCustomGeometry\(""") to "PhoneHand.quad(nodes, ",
+        Regex("""public void submit\((?=PoseStack)""") to "public void render(",
+        Regex("""translateToHand\(state, """) to "translateToHand(",
+        Regex("""body\(\)\.texturePath\(\)""") to "texture()",
+        Regex("""net\.minecraft\.world\.entity\.player\.PlayerSkin""") to "net.minecraft.client.resources.PlayerSkin",
+        Regex("""\.services\(\)\.sessionService\(\)""") to ".getMinecraftSessionService()",
+        Regex("""createLookup\(p, false\)\.get\(\)""") to "getInsecureSkin(p)",
+        Regex("""getWindow\(\)\.handle\(\)""") to "getWindow().getWindow()",
+        Regex("""isKeyDown\(Minecraft\.getInstance\(\)\.getWindow\(\), """) to "isKeyDown(Minecraft.getInstance().getWindow().getWindow(), ",
+        Regex("""rendering\.v1\.world\.WorldRenderEvents""") to "rendering.v1.WorldRenderEvents",
+        Regex("""WorldRenderEvents\.END_MAIN""") to "WorldRenderEvents.LAST"
+    ) else emptyList()
     tasks.matching { it.name.startsWith("compileClient") }.configureEach {
         doFirst {
             layout.buildDirectory.dir("generated/stonecutter/client").get().asFileTree.matching {
                 include("**/dev/globalphone/**", "**/dev/wyz/clientcore/phone/**")
             }.forEach { file ->
                 val text = file.readText()
-                val renamed = (renames + screenRenames + graphicsRenames).fold(text) { out, (from, to) -> out.replace(from, to) }
+                val renamed = (renames + screenRenames + graphicsRenames + bufferRenames).fold(text) { out, (from, to) -> out.replace(from, to) }
                 if (renamed != text) file.writeText(renamed)
             }
         }

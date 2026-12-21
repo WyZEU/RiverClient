@@ -22,7 +22,9 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
+//? if >=1.21.9 {
 import net.minecraft.client.KeyMapping.Category;
+//?}
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -34,7 +36,11 @@ import net.minecraft.resources.Identifier;
 
 @Environment(EnvType.CLIENT)
 public final class GlobalPhoneClient {
+//? if >=1.21.9 {
    private static final Category CATEGORY = Category.register(Identifier.fromNamespaceAndPath("globalphone", "main"));
+//?} else {
+/*   private static final String CATEGORY = "key.category.globalphone.main";
+*///?}
    public static Phone phone;
    public static KeyMapping answerKey;
    public static KeyMapping muteKey;
