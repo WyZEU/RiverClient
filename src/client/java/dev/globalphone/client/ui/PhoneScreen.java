@@ -179,8 +179,20 @@ public final class PhoneScreen extends Screen {
       }
    }
 
+//? if >=26.3 {
+/*   // 26.3 only sends typed characters while text input is switched on.
+   @Override
+   public void added() {
+      super.added();
+      this.minecraft.onTextInputFocusChange(this, true);
+   }
+
+*///?}
    @Override
    public void removed() {
+//? if >=26.3 {
+/*      this.minecraft.onTextInputFocusChange(this, false);
+*///?}
       this.os.onClosed();
    }
 
@@ -208,7 +220,7 @@ public final class PhoneScreen extends Screen {
       int keyCode = input.key();
       int scanCode = input.scancode();
       int modifiers = input.modifiers();
-      if (keyCode == 256) {
+      if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
          if (this.os.hasSheet()) {
             this.os.back();
          } else {

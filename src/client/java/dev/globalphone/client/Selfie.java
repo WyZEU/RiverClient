@@ -135,7 +135,9 @@ public final class Selfie {
                target.destroyBuffers();
             }
 
-//? if >=26.2 {
+//? if >=26.3 {
+/*            target = new TextureTarget("globalphone selfie", width, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+*///?} elif >=26.2 {
 /*            target = new TextureTarget("globalphone selfie", width, height, true, GpuFormat.RGBA8_UNORM);
 *///?} else {
             target = new TextureTarget("globalphone selfie", width, height, true);

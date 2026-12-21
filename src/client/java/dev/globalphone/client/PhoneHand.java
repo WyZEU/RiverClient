@@ -142,7 +142,9 @@ public final class PhoneHand {
                target.destroyBuffers();
             }
 
-//? if >=26.2 {
+//? if >=26.3 {
+/*            target = new TextureTarget("globalphone hand", width, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+*///?} elif >=26.2 {
 /*            target = new TextureTarget("globalphone hand", width, height, true, GpuFormat.RGBA8_UNORM);
 *///?} else {
             target = new TextureTarget("globalphone hand", width, height, true);
@@ -279,7 +281,12 @@ public final class PhoneHand {
    private static void arm(PoseStack pose, SubmitNodeCollector nodes, int light, int side, float halfH) {
       Minecraft mc = Minecraft.getInstance();
       AbstractClientPlayer player = mc.player;
+//? if >=26.3 {
+/*      @SuppressWarnings("unchecked")
+      AvatarRenderer<AbstractClientPlayer> model = (AvatarRenderer<AbstractClientPlayer>)(Object)mc.getEntityRenderDispatcher().getRenderer(player);
+*///?} else {
       AvatarRenderer<AbstractClientPlayer> model = mc.getEntityRenderDispatcher().getPlayerRenderer(player);
+//?}
       Identifier skin = player.getSkin().body().texturePath();
       pose.pushPose();
       pose.translate(side * 0.02F, -halfH + 0.13F, -0.17F);

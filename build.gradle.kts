@@ -170,7 +170,7 @@ kotlin {
 */
 val phoneBundle: Configuration by configurations.creating
 // Only the versions the phone has been ported to; add one here once it compiles and boots.
-val withPhone = minecraftVersion in setOf("1.21.10", "1.21.11", "26.1.2", "26.2") &&
+val withPhone = minecraftVersion in setOf("1.21.10", "1.21.11", "26.1.2", "26.2", "26.3") &&
     providers.gradleProperty("river.phone").orNull == "true"
 if (withPhone) {
     dependencies {
@@ -326,13 +326,27 @@ if (withPhone && minecraftVersion != "1.21.11") {
         Regex("""(?<![;/])\bgetMainRenderTarget\(\)""") to "gameRenderer.mainRenderTarget()",
         Regex("""\bmc\.options\.hideGui\b""") to "mc.gui.hud.isHidden()"
     ) else emptyList()
+    // 26.3 moved the graphics classes out of blaze3d.
+    val graphicsRenames = if (minecraftVersion == "26.3") listOf(
+        Regex("""com\.mojang\.blaze3d\.textures\.""") to "com.mojang.renderpearl.api.textures.",
+        Regex("""com\.mojang\.blaze3d\.buffers\.""") to "com.mojang.renderpearl.api.buffers.",
+        Regex("""com\.mojang\.blaze3d\.systems\.(CommandEncoder|RenderPass)\b""") to "com.mojang.renderpearl.api.commands.$1",
+        Regex("""com\.mojang\.blaze3d\.GpuFormat\b""") to "com.mojang.renderpearl.api.GpuFormat",
+        Regex("""com\.mojang\.authlib\.yggdrasil\.ProfileResult\b""") to "com.mojang.authlib.services.ProfileResult",
+        Regex("""\bpose\.mulPose\(""") to "pose.rotate(",
+        Regex("""\bType\.KEYSYM\b""") to "Type.KEYBOARD",
+        Regex("""input\.scancode\(\)""") to "input.keycode()",
+        // GameRenderer.render lost its parameters.
+        Regex("""DeltaTracker delta, boolean tick, CallbackInfo ci""") to "CallbackInfo ci",
+        Regex("""InputConstants\.isKeyDown\(Minecraft\.getInstance\(\)\.getWindow\(\), """) to "InputConstants.isKeyDown("
+    ) else emptyList()
     tasks.matching { it.name.startsWith("compileClient") }.configureEach {
         doFirst {
             layout.buildDirectory.dir("generated/stonecutter/client").get().asFileTree.matching {
                 include("**/dev/globalphone/**", "**/dev/wyz/clientcore/phone/**")
             }.forEach { file ->
                 val text = file.readText()
-                val renamed = (renames + screenRenames).fold(text) { out, (from, to) -> out.replace(from, to) }
+                val renamed = (renames + screenRenames + graphicsRenames).fold(text) { out, (from, to) -> out.replace(from, to) }
                 if (renamed != text) file.writeText(renamed)
             }
         }

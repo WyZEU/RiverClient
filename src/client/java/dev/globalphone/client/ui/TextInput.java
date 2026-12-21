@@ -82,12 +82,12 @@ public final class TextInput {
          return false;
       } else {
          boolean ctrl = ctrlDown();
-         boolean shift = down(340) || down(344);
-         boolean alt = down(342) || down(346);
+         boolean shift = down(InputConstants.KEY_LSHIFT) || down(InputConstants.KEY_RSHIFT);
+         boolean alt = down(InputConstants.KEY_LALT) || down(InputConstants.KEY_RALT);
          boolean plainCtrl = ctrl && !shift && !alt;
          switch (key) {
-            case 257:
-            case 335:
+            case InputConstants.KEY_RETURN:
+            case InputConstants.KEY_NUMPADENTER:
                if (this.multiline && shift) {
                   this.insert("\n");
                } else if (this.onSubmit != null) {
@@ -95,7 +95,7 @@ public final class TextInput {
                }
 
                return true;
-            case 259:
+            case InputConstants.KEY_BACKSPACE:
                if (this.cursor > 0) {
                   int from = ctrl ? this.wordLeft() : this.cursor - 1;
                   if (!ctrl && from > 0 && Character.isLowSurrogate(this.text.charAt(from)) && Character.isHighSurrogate(this.text.charAt(from - 1))) {
@@ -108,7 +108,7 @@ public final class TextInput {
                }
 
                return true;
-            case 261:
+            case InputConstants.KEY_DELETE:
                if (this.cursor < this.text.length()) {
                   int to = ctrl ? this.wordRight() : this.cursor + 1;
                   if (!ctrl && to < this.text.length() && Character.isLowSurrogate(this.text.charAt(to))) {
@@ -120,45 +120,53 @@ public final class TextInput {
                }
 
                return true;
-            case 262:
+            case InputConstants.KEY_RIGHT:
                this.cursor = ctrl ? this.wordRight() : Math.min(this.text.length(), this.cursor + 1);
                return true;
-            case 263:
+            case InputConstants.KEY_LEFT:
                this.cursor = ctrl ? this.wordLeft() : Math.max(0, this.cursor - 1);
                return true;
-            case 268:
+            case InputConstants.KEY_HOME:
                this.cursor = 0;
                return true;
-            case 269:
+            case InputConstants.KEY_END:
                this.cursor = this.text.length();
                return true;
             default:
-               if (plainCtrl && key == 86) {
+               if (plainCtrl && key == InputConstants.KEY_V) {
                   this.insert(Minecraft.getInstance().keyboardHandler.getClipboard());
                   return true;
-               } else if (plainCtrl && key == 67) {
+               } else if (plainCtrl && key == InputConstants.KEY_C) {
                   Minecraft.getInstance().keyboardHandler.setClipboard(this.get());
                   return true;
-               } else if (plainCtrl && key == 65) {
+               } else if (plainCtrl && key == InputConstants.KEY_A) {
                   this.cursor = this.text.length();
                   return true;
-               } else if (plainCtrl && key == 88) {
+               } else if (plainCtrl && key == InputConstants.KEY_X) {
                   Minecraft.getInstance().keyboardHandler.setClipboard(this.get());
                   this.set("");
                   return true;
                } else {
-                  return key != 256 && key != 258;
+                  return key != InputConstants.KEY_ESCAPE && key != InputConstants.KEY_TAB;
                }
          }
       }
    }
 
-   private static boolean down(int glfwKey) {
-      return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), glfwKey);
+//? if >=26.3 {
+/*   private static final int LEFT_COMMAND = InputConstants.KEY_LGUI;
+   private static final int RIGHT_COMMAND = InputConstants.KEY_RGUI;
+*///?} else {
+   private static final int LEFT_COMMAND = 343;
+   private static final int RIGHT_COMMAND = 347;
+//?}
+
+   private static boolean down(int key) {
+      return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key);
    }
 
    private static boolean ctrlDown() {
-      return Util.getPlatform() == OS.OSX ? down(343) || down(347) : down(341) || down(345);
+      return Util.getPlatform() == OS.OSX ? down(LEFT_COMMAND) || down(RIGHT_COMMAND) : down(InputConstants.KEY_LCONTROL) || down(InputConstants.KEY_RCONTROL);
    }
 
    private int wordLeft() {

@@ -19,6 +19,7 @@ object GLFW {
 
     const val GLFW_KEY_A = 4
     const val GLFW_KEY_F = 9
+    const val GLFW_KEY_G = 10
     const val GLFW_KEY_V = 25
     const val GLFW_KEY_ENTER = 40
     const val GLFW_KEY_ESCAPE = 41

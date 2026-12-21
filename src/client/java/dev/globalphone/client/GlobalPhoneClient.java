@@ -54,7 +54,7 @@ public final class GlobalPhoneClient {
       build(cfg);
       answerKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.answer", Type.KEYSYM, -1, CATEGORY));
       muteKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.mute", Type.KEYSYM, -1, CATEGORY));
-      holdKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.hold", Type.KEYSYM, 72, CATEGORY));
+      holdKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.globalphone.hold", Type.KEYSYM, com.mojang.blaze3d.platform.InputConstants.KEY_H, CATEGORY));
       ClientLifecycleEvents.CLIENT_STOPPING.register(c -> phone.stop());
       ClientTickEvents.END_CLIENT_TICK.register(GlobalPhoneClient::tick);
       LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {

@@ -55,8 +55,14 @@ final class FrameGrab {
 *///?} else {
       try (RenderPass pass = encoder.createRenderPass(() -> this.name, this.view, OptionalInt.empty())) {
 //?}
+//? if >=26.3 {
+/*         pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT));
+*///?} else {
          pass.setPipeline(RenderPipelines.TRACY_BLIT);
-//? if >=1.21.11 {
+//?}
+//? if >=26.3 {
+/*         pass.setUniform("InSampler", source, RenderSystem.getSamplerCache().getClampToEdge(filter));
+*///?} elif >=1.21.11 {
          pass.bindTexture("InSampler", source, RenderSystem.getSamplerCache().getClampToEdge(filter));
 //?} else {
 /*         source.texture().setTextureFilter(filter, false);
