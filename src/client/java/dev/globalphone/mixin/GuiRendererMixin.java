@@ -11,7 +11,11 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(GuiRenderer.class)
 public class GuiRendererMixin {
    @ModifyExpressionValue(method = "draw", at = @At(value = "INVOKE",
+//? if >=26.2 {
+/*      target = "Lnet/minecraft/client/renderer/GameRenderer;mainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;"))
+*///?} else {
       target = "Lnet/minecraft/client/Minecraft;getMainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;"))
+//?}
    private RenderTarget globalphone$phonePicture(RenderTarget usual) {
       return PhoneHand.target(usual);
    }

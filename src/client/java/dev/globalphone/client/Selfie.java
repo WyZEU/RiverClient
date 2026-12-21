@@ -16,7 +16,12 @@ import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
 import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+//? if >=26.2 {
+/*import com.mojang.blaze3d.GpuFormat;
+import org.joml.Vector4f;
+*///?} else {
 import net.minecraft.client.renderer.MultiBufferSource;
+//?}
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import org.lwjgl.system.MemoryUtil;
@@ -93,8 +98,12 @@ public final class Selfie {
    }
 
    /** Draws the character, before the frame starts. */
+//? if >=26.2 {
+/*   public static void prepare(GpuBufferSlice fog, FeatureRenderDispatcher features) {
+*///?} else {
    public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers, SubmitNodeCollector nodes,
       FeatureRenderDispatcher features) {
+//?}
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
       if (!wanted(phone) || mc.player == null || mc.level == null) {
@@ -126,13 +135,22 @@ public final class Selfie {
                target.destroyBuffers();
             }
 
+//? if >=26.2 {
+/*            target = new TextureTarget("globalphone selfie", width, height, true, GpuFormat.RGBA8_UNORM);
+*///?} else {
             target = new TextureTarget("globalphone selfie", width, height, true);
+//?}
          }
 
          if (renderer == null) {
             state = new GuiRenderState();
+//? if >=26.2 {
+/*            renderer = new GuiRenderer(state, features,
+               List.of(new GuiEntityRenderer(mc.getEntityRenderDispatcher())));
+*///?} else {
             renderer = new GuiRenderer(state, buffers, nodes, features,
                List.of(new GuiEntityRenderer(buffers, mc.getEntityRenderDispatcher())));
+//?}
          }
 
          int gw = mc.getWindow().getGuiScaledWidth();
@@ -146,7 +164,13 @@ public final class Selfie {
 *///?}
             (int)(gh * 0.8F), 0.0F, gw / 2.0F, gh, mc.player);
          RenderSystem.getDevice().createCommandEncoder()
+//? if >=26.2 {
+/*            .clearColorAndDepthTextures(target.getColorTexture(),
+               new Vector4f((KEY >> 16 & 0xFF) / 255.0F, (KEY >> 8 & 0xFF) / 255.0F, (KEY & 0xFF) / 255.0F, 1.0F),
+               target.getDepthTexture(), 0.0);
+*///?} else {
             .clearColorAndDepthTextures(target.getColorTexture(), KEY, target.getDepthTexture(), 1.0);
+//?}
          drawing = true;
          try {
             PhoneHand.drawInto(target, renderer, fog);

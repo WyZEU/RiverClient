@@ -24,7 +24,12 @@ import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import org.joml.Quaternionf;
+//? if >=26.2 {
+/*import com.mojang.blaze3d.GpuFormat;
+import org.joml.Vector4f;
+*///?} else {
 import net.minecraft.client.renderer.MultiBufferSource;
+//?}
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -112,8 +117,12 @@ public final class PhoneHand {
    }
 
    /** Draws the picture, before the frame starts. */
+//? if >=26.2 {
+/*   public static void prepare(GpuBufferSlice fog, FeatureRenderDispatcher features) {
+*///?} else {
    public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers, SubmitNodeCollector nodes,
       FeatureRenderDispatcher features) {
+//?}
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
       showing = false;
@@ -133,7 +142,11 @@ public final class PhoneHand {
                target.destroyBuffers();
             }
 
+//? if >=26.2 {
+/*            target = new TextureTarget("globalphone hand", width, height, true, GpuFormat.RGBA8_UNORM);
+*///?} else {
             target = new TextureTarget("globalphone hand", width, height, true);
+//?}
             CANVAS.use(target);
             mc.getTextureManager().register(ID, CANVAS);
             drawnAt = 0L;
@@ -141,7 +154,11 @@ public final class PhoneHand {
 
          if (renderer == null) {
             state = new GuiRenderState();
+//? if >=26.2 {
+/*            renderer = new GuiRenderer(state, features, List.of());
+*///?} else {
             renderer = new GuiRenderer(state, buffers, nodes, features, List.of());
+//?}
          }
 
          long now = System.currentTimeMillis();
@@ -156,7 +173,11 @@ public final class PhoneHand {
 /*            PhoneScreen.renderHeld(new GuiGraphics(mc, state), phone, GFX, 9.0F * scale, 8.0F * scale, scale);
 *///?}
             RenderSystem.getDevice().createCommandEncoder()
+//? if >=26.2 {
+/*               .clearColorAndDepthTextures(target.getColorTexture(), new Vector4f(), target.getDepthTexture(), 0.0);
+*///?} else {
                .clearColorAndDepthTextures(target.getColorTexture(), 0, target.getDepthTexture(), 1.0);
+//?}
             drawInto(target, renderer, fog);
             drawnAt = now;
          }
@@ -176,7 +197,13 @@ public final class PhoneHand {
       drawing = into;
 
       try {
+//? if >=26.2 {
+/*         RenderSystem.setShaderFog(fog);
+         with.render();
+         with.endFrame();
+*///?} else {
          with.render(fog);
+//?}
       } finally {
          drawing = null;
       }

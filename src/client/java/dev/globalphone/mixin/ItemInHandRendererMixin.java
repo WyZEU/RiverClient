@@ -16,7 +16,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Shows the arm holding the phone in place of whatever the main hand has. */
 @Mixin(ItemInHandRenderer.class)
 public abstract class ItemInHandRendererMixin {
+//? if >=26.2 {
+/*   @Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
+*///?} else {
    @Inject(method = "renderArmWithItem", at = @At("HEAD"), cancellable = true)
+//?}
    private void globalphone$holdPhone(AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand,
       float swing, ItemStack stack, float equip, PoseStack pose, SubmitNodeCollector nodes, int light, CallbackInfo ci) {
       if (hand == InteractionHand.MAIN_HAND && PhoneHand.showing()) {

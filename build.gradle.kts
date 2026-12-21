@@ -170,7 +170,7 @@ kotlin {
 */
 val phoneBundle: Configuration by configurations.creating
 // Only the versions the phone has been ported to; add one here once it compiles and boots.
-val withPhone = minecraftVersion in setOf("1.21.10", "1.21.11", "26.1.2") &&
+val withPhone = minecraftVersion in setOf("1.21.10", "1.21.11", "26.1.2", "26.2") &&
     providers.gradleProperty("river.phone").orNull == "true"
 if (withPhone) {
     dependencies {
@@ -319,13 +319,20 @@ if (withPhone && minecraftVersion != "1.21.11") {
         Regex("""\brenderEntityInInventoryFollowsMouse\b""") to "extractEntityInInventoryFollowsMouse",
         Regex("""os\.chr\(c, input\.modifiers\(\)\)""") to "os.chr(c, 0)"
     )
+    // 26.2 moved the open screen onto Gui and the main render target onto GameRenderer.
+    val screenRenames = if (minecraftVersion in setOf("26.2", "26.3")) listOf(
+        Regex("""\b(mc|Minecraft\.getInstance\(\))\.screen\b""") to "$1.gui.screen()",
+        Regex("""\b(mc|Minecraft\.getInstance\(\))\.setScreen\(""") to "$1.gui.setScreen(",
+        Regex("""(?<![;/])\bgetMainRenderTarget\(\)""") to "gameRenderer.mainRenderTarget()",
+        Regex("""\bmc\.options\.hideGui\b""") to "mc.gui.hud.isHidden()"
+    ) else emptyList()
     tasks.matching { it.name.startsWith("compileClient") }.configureEach {
         doFirst {
             layout.buildDirectory.dir("generated/stonecutter/client").get().asFileTree.matching {
                 include("**/dev/globalphone/**", "**/dev/wyz/clientcore/phone/**")
             }.forEach { file ->
                 val text = file.readText()
-                val renamed = renames.fold(text) { out, (from, to) -> out.replace(from, to) }
+                val renamed = (renames + screenRenames).fold(text) { out, (from, to) -> out.replace(from, to) }
                 if (renamed != text) file.writeText(renamed)
             }
         }

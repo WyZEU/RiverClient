@@ -7,7 +7,13 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.textures.GpuTextureView;
+//? if >=26.2 {
+/*import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import java.util.Optional;
+*///?} else {
 import com.mojang.blaze3d.textures.TextureFormat;
+//?}
 import java.nio.ByteBuffer;
 import java.util.OptionalInt;
 import java.util.function.Consumer;
@@ -44,7 +50,11 @@ final class FrameGrab {
       this.ensure(width, height);
       CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 
+//? if >=26.2 {
+/*      try (RenderPass pass = encoder.createRenderPass(() -> this.name, this.view, Optional.empty())) {
+*///?} else {
       try (RenderPass pass = encoder.createRenderPass(() -> this.name, this.view, OptionalInt.empty())) {
+//?}
          pass.setPipeline(RenderPipelines.TRACY_BLIT);
 //? if >=1.21.11 {
          pass.bindTexture("InSampler", source, RenderSystem.getSamplerCache().getClampToEdge(filter));
@@ -52,7 +62,11 @@ final class FrameGrab {
 /*         source.texture().setTextureFilter(filter, false);
          pass.bindSampler("InSampler", source);
 *///?}
+//? if >=26.2 {
+/*         pass.draw(3, 1, 0, 0);
+*///?} else {
          pass.draw(0, 3);
+//?}
       }
 
       this.pending = true;
@@ -66,7 +80,11 @@ final class FrameGrab {
             return;
          }
 
+//? if >=26.2 {
+/*         try (GpuBufferSlice.MappedView data = this.buffer.map(true, false)) {
+*///?} else {
          try (GpuBuffer.MappedView data = RenderSystem.getDevice().createCommandEncoder().mapBuffer(this.buffer, true, false)) {
+//?}
             long from = MemoryUtil.memAddress(data.data());
             long to = MemoryUtil.memAddress(this.out);
             long row = width * 4L;
@@ -89,7 +107,11 @@ final class FrameGrab {
       this.w = width;
       this.h = height;
       this.texture = RenderSystem.getDevice().createTexture(this.name,
+//? if >=26.2 {
+/*         GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_RENDER_ATTACHMENT, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
+*///?} else {
          GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.RGBA8, width, height, 1, 1);
+//?}
       this.view = RenderSystem.getDevice().createTextureView(this.texture);
       this.buffer = RenderSystem.getDevice().createBuffer(() -> this.name,
 //? if >=1.21.11 {
