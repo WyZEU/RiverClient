@@ -18,6 +18,44 @@ if (notarize && !process.env.APPLE_KEYCHAIN_PROFILE) throw new Error("Set APPLE_
 const env = { ...process.env, RIVER_RELEASE_BUILD: "0", RIVER_MAC_SIGNED: signed ? "1" : "0", RIVER_MAC_NOTARIZE: notarize ? "1" : "0" };
 const run = (command, argv, options = {}) => execFileSync(command, argv, { cwd: root, env, stdio: "inherit", ...options });
 
+// Apple also looks inside jars, and rejects an unsigned library there (the phone's WebRTC).
+// electron-builder only loads the certificate later, into its own keychain, so use one of ours.
+function signNativeLibrariesInJars(directory) {
+  const jars = fs.readdirSync(directory).filter((name) => name.endsWith(".jar")).map((name) => path.join(directory, name))
+    .map((jar) => ({ jar, libraries: execFileSync("unzip", ["-Z1", jar], { encoding: "utf8" }).split("\n").filter((name) => /\.(dylib|jnilib)$/.test(name)) }))
+    .filter((item) => item.libraries.length);
+  if (!jars.length) return;
+  if (!process.env.CSC_LINK) throw new Error("Set CSC_LINK (base64 .p12) to sign the libraries inside the jars.");
+
+  const work = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "river-jar-sign-"));
+  const keychain = path.join(work, "sign.keychain-db");
+  const certificate = path.join(work, "certificate.p12");
+  const password = crypto.randomBytes(24).toString("hex");
+  const security = (...argv) => execFileSync("security", argv, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  const searchList = security("list-keychains", "-d", "user").split("\n").map((line) => line.trim().replace(/^"|"$/g, "")).filter(Boolean);
+  try {
+    fs.writeFileSync(certificate, Buffer.from(process.env.CSC_LINK, "base64"), { mode: 0o600 });
+    security("create-keychain", "-p", password, keychain);
+    security("unlock-keychain", "-p", password, keychain);
+    security("import", certificate, "-k", keychain, "-P", process.env.CSC_KEY_PASSWORD || "", "-T", "/usr/bin/codesign");
+    security("set-key-partition-list", "-S", "apple-tool:,apple:,codesign:", "-s", "-k", password, keychain);
+    security("list-keychains", "-d", "user", "-s", keychain, ...searchList);
+    for (const { jar, libraries } of jars) {
+      const unpacked = fs.mkdtempSync(path.join(work, "jar-"));
+      run("unzip", ["-q", jar, ...libraries, "-d", unpacked]);
+      for (const library of libraries) {
+        run("codesign", ["--force", "--timestamp", "--options", "runtime", "--keychain", keychain,
+          "--sign", `Developer ID Application: ${process.env.CSC_NAME}`, path.join(unpacked, library)]);
+      }
+      run("zip", ["-q", jar, ...libraries], { cwd: unpacked });
+      console.log(`Signed ${libraries.length} native libraries in ${path.basename(jar)}.`);
+    }
+  } finally {
+    security("list-keychains", "-d", "user", "-s", ...searchList);
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
 // Fail before spending time packaging if Apple credentials/agreements are unavailable.
 if (notarize) {
   const keychainArgs = process.env.APPLE_KEYCHAIN ? ["--keychain", process.env.APPLE_KEYCHAIN] : [];
@@ -31,6 +69,7 @@ const sourceDirty = Boolean(execFileSync("git", ["status", "--porcelain"], { cwd
 if (notarize && sourceDirty) throw new Error("Commit the source changes before building a notarized release; use a preview build for a dirty working tree.");
 const runtime = { ...stageRelease(repo, sourceCommit), sourceDirty };
 fs.writeFileSync(path.join(root, "src/bundled/river-build-info.json"), JSON.stringify(runtime, null, 2) + "\n");
+if (signed) signNativeLibrariesInJars(path.join(root, "src/bundled"));
 run(process.execPath, [path.join(__dirname, "build-app.js")]);
 fs.writeFileSync(path.join(root, "app/config/build-version.json"), JSON.stringify({
   version: runtime.version, channel: "stable", sourceCommit, sourceDirty, builtAt: new Date().toISOString()
