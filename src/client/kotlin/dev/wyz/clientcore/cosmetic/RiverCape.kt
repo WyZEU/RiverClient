@@ -172,6 +172,7 @@ object RiverCape {
     private fun ensureTexture(style: String) {
         if (style == CUSTOM) return ensureCustomTexture()
         if (!loaded.add(style)) return
+        if (style.startsWith(SERVER_WINGS)) return ensureServerWings(style)
         runCatching {
             val stream = if (style.startsWith(ServerCapes.PREFIX)) {
                 ServerCapes.open(style) ?: run { loaded.remove(style); return }
@@ -186,6 +187,47 @@ object RiverCape {
 /*            Minecraft.getInstance().textureManager.register(textureId(style), DynamicTexture(image))
 *///?}
         }
+    }
+
+    private val SERVER_WINGS = "elytra_" + ServerCapes.PREFIX
+
+    /**
+     * Server capes are uploaded as a cape only, which leaves the wings' part of the picture empty.
+     * The wings are cut from the cape's back here: its art in the middle, its edge colours around.
+     */
+    private fun ensureServerWings(style: String) {
+        runCatching {
+            val stream = ServerCapes.open(style.removePrefix("elytra_")) ?: run { loaded.remove(style); return }
+            stream.use { NativeImage.read(it) }.use { cape ->
+                val k = cape.width / 64
+                if (k < 1 || cape.height < 32 * k) return
+                val wings = NativeImage(cape.width, cape.height, true)
+                for (y in 0 until 22 * k) for (x in 22 * k until 46 * k) {
+                    if (!onWing(x / k, y / k)) continue
+                    val fromX = (x - 34 * k).coerceIn(k, 11 * k - 1)
+                    val fromY = (y - 3 * k).coerceIn(k, 17 * k - 1)
+//? if >=1.21.2 {
+                    wings.setPixel(x, y, cape.getPixel(fromX, fromY))
+//?} else {
+/*                    wings.setPixelRGBA(x, y, cape.getPixelRGBA(fromX, fromY))
+*///?}
+                }
+//? if >=1.21.5 {
+                Minecraft.getInstance().textureManager.register(textureId(style), DynamicTexture({ "river-cape-$style" }, wings))
+//?} else {
+/*                Minecraft.getInstance().textureManager.register(textureId(style), DynamicTexture(wings))
+*///?}
+            }
+        }
+    }
+
+    /** The visible parts of the elytra in the 64 x 32 layout, as scripts/draw-capes.mjs cuts them. */
+    private fun onWing(u: Int, v: Int): Boolean {
+        if (v == 0 && u in 31 until 40 || v == 1 && u in 32 until 34 || v in 11..21 && u == 22) return true
+        if (v < 2) return false
+        val left = when { v < 4 -> 34; v < 11 -> 35; v < 16 -> 36; v < 19 -> 37; v < 21 -> 38; else -> 39 }
+        val right = when { v < 3 -> 42; v < 4 -> 43; v < 7 -> 44; v < 11 -> 45; else -> 46 }
+        return u in left until right
     }
 
     /** Texture id for UI previews (registers the texture on first use). */
@@ -245,15 +287,14 @@ object RiverCape {
         ensureTexture(frame)
         // The elytra get their own texture: the cape's art cut into the wing shape. Vanilla
         // would otherwise stretch the cape over the wings.
-        // Server capes have no wing version yet, so they keep vanilla's wings.
-        val wings = if (style.startsWith(ServerCapes.PREFIX)) null else "elytra_$style"
-        if (wings != null) ensureTexture(wings)
+        val wings = "elytra_$style"
+        ensureTexture(wings)
 //? if >=1.21.9 {
-        val wingAsset = if (wings != null) Optional.of(assetFor(wings)) else Optional.empty()
+        val wingAsset = Optional.of(assetFor(wings))
         val patch = PlayerSkin.Patch.create(Optional.empty(), Optional.of(assetFor(frame)), wingAsset, Optional.empty())
         return skin.with(patch)
 //?} else {
-/*        return PlayerSkin(skin.texture(), skin.textureUrl(), textureId(frame), skin.elytraTexture(), skin.model(), skin.secure())
+/*        return PlayerSkin(skin.texture(), skin.textureUrl(), textureId(frame), textureId(wings), skin.model(), skin.secure())
 *///?}
     }
 }
