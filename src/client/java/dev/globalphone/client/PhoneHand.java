@@ -6,7 +6,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+//? if >=1.21.6 {
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
+//?}
 import dev.globalphone.client.ui.PhoneScreen;
 import dev.globalphone.core.Phone;
 import dev.globalphone.core.call.CallManager;
@@ -15,12 +17,20 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+//? if >=1.21.6 {
 import net.minecraft.client.gui.render.GuiRenderer;
+//?}
+//? if >=1.21.6 {
 import net.minecraft.client.gui.render.state.GuiRenderState;
+//?}
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+//? if >=1.21.2 {
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+//?}
+//? if >=1.21.2 {
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+//?}
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import org.joml.Quaternionf;
@@ -65,9 +75,11 @@ public final class PhoneHand {
    private static boolean out;
    private static boolean showing;
    private static RenderTarget target;
-   private static RenderTarget drawing;
+   static RenderTarget drawing;
+//? if >=1.21.6 {
    private static GuiRenderState state;
    private static GuiRenderer renderer;
+//?}
    private static float usedU;
    private static long drawnAt;
    private static String lastError;
@@ -84,7 +96,7 @@ public final class PhoneHand {
       return showing;
    }
 
-//? if <1.21.8 {
+//? if <1.21.8 && >=1.21.6 {
 /*   private static GuiRenderer game;
 
    public static void borrow(GuiRenderer renderer) {
@@ -112,7 +124,8 @@ public final class PhoneHand {
       return onCall || out && phone.config.betaNoticeAccepted;
    }
 
-   /** Whether this character has a phone out: your own, or a friend's who says so. */
+//? if >=1.21.2 {
+   // Whether this character has a phone out: your own, or a friend's who says so.
    public static boolean heldBy(HumanoidRenderState drawn) {
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
@@ -128,11 +141,30 @@ public final class PhoneHand {
       return other != null && !phone.friendPhone(other.getUUID().toString()).isEmpty();
    }
 
-   /** Whether this is the player's own character. */
+   // Whether this is the player's own character.
    static boolean own(AvatarRenderState drawn) {
       Minecraft mc = Minecraft.getInstance();
       return mc.player != null && drawn.id == mc.player.getId();
    }
+//?} else {
+/*   public static boolean heldBy(net.minecraft.world.entity.LivingEntity drawn) {
+      Minecraft mc = Minecraft.getInstance();
+      Phone phone = GlobalPhoneClient.phone;
+      if (!(drawn instanceof AbstractClientPlayer player) || phone == null || mc.player == null || mc.level == null) {
+         return false;
+      }
+
+      if (player == mc.player) {
+         return holding(mc, phone);
+      }
+
+      return !phone.friendPhone(player.getUUID().toString()).isEmpty();
+   }
+
+   static boolean own(AbstractClientPlayer drawn) {
+      return drawn == Minecraft.getInstance().player;
+   }
+*///?}
 
    /** Draws the picture, before the frame starts. */
 //? if >=26.2 {
@@ -140,8 +172,10 @@ public final class PhoneHand {
 *///?} elif >=1.21.9 {
    public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers, SubmitNodeCollector nodes,
       FeatureRenderDispatcher features) {
-//?} else {
+//?} elif >=1.21.6 {
 /*   public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers) {
+*///?} else {
+/*   public static void prepare(MultiBufferSource.BufferSource buffers) {
 *///?}
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
@@ -179,6 +213,7 @@ public final class PhoneHand {
             drawnAt = 0L;
          }
 
+//? if >=1.21.6 {
          if (renderer == null) {
             state = new GuiRenderState();
 //? if >=26.2 {
@@ -191,12 +226,14 @@ public final class PhoneHand {
 /*            renderer = game;
 *///?}
          }
+//?}
 
          long now = System.currentTimeMillis();
          if (now - drawnAt >= REDRAW_MS) {
             float guiScale = mc.getWindow().getGuiScale();
             float scale = height / guiScale / H;
             usedU = W * scale * guiScale / width;
+//? if >=1.21.6 {
             state.reset();
 //? if >=1.21.11 {
             PhoneScreen.renderHeld(new GuiGraphics(mc, state, 0, 0), phone, GFX, 9.0F * scale, 8.0F * scale, scale);
@@ -210,6 +247,9 @@ public final class PhoneHand {
                .clearColorAndDepthTextures(target.getColorTexture(), 0, target.getDepthTexture(), 1.0);
 //?}
             drawInto(target, renderer, state, fog);
+//?} else {
+/*            OffScreen.draw(buffers, target, 0, g -> PhoneScreen.renderHeld(g, phone, GFX, 9.0F * scale, 8.0F * scale, scale));
+*///?}
             drawnAt = now;
          }
 
@@ -223,6 +263,7 @@ public final class PhoneHand {
       }
    }
 
+//? if >=1.21.6 {
    /** Runs a GUI renderer with {@code what} to draw and its picture going into {@code into}. */
    static void drawInto(RenderTarget into, GuiRenderer with, GuiRenderState what, GpuBufferSlice fog) {
       drawing = into;
@@ -248,6 +289,7 @@ public final class PhoneHand {
 *///?}
       }
    }
+//?}
 
    /** Puts the phone in the hand; {@code side} is 1 for the right hand and -1 for the left. */
    public static void draw(PoseStack pose, SubmitNodeCollector nodes, int light, int side, float equip, float swing) {
@@ -341,15 +383,19 @@ public final class PhoneHand {
       if (side > 0) {
 //? if >=26.4 {
 /*         model.submitRightHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
-*///?} else {
+*///?} elif >=1.21.2 {
          model.renderRightHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
-//?}
+//?} else {
+/*         model.renderRightHand(pose, nodes, light, player);
+*///?}
       } else {
 //? if >=26.4 {
 /*         model.submitLeftHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
-*///?} else {
+*///?} elif >=1.21.2 {
          model.renderLeftHand(pose, nodes, light, skin, player.isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
-//?}
+//?} else {
+/*         model.renderLeftHand(pose, nodes, light, player);
+*///?}
       }
 
       pose.popPose();
@@ -374,8 +420,8 @@ public final class PhoneHand {
          return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
       }
    }
-*///?} else {
-   /** The off-screen picture, as a texture the hand can use. */
+*///?} elif >=1.21.6 {
+   // The off-screen picture, as a texture the hand can use.
    private static final class Canvas extends AbstractTexture {
       void use(RenderTarget from) {
          this.texture = from.getColorTexture();
@@ -392,5 +438,42 @@ public final class PhoneHand {
          // The render target owns the texture.
       }
    }
+//?} else {
+/*   // The off-screen picture, as a texture the hand can use.
+   private static final class Canvas extends AbstractTexture {
+      private RenderTarget from;
+
+      void use(RenderTarget from) {
+         this.from = from;
+//? if >=1.21.5 {
+         this.texture = from.getColorTexture();
 //?}
+         this.setFilter(true, false);
+      }
+
+//? if <1.21.5 {
+/^      @Override
+      public int getId() {
+         return this.from.getColorTextureId();
+      }
+^///?}
+
+//? if <1.21.4 {
+/^      @Override
+      public void load(net.minecraft.server.packs.resources.ResourceManager resources) {
+      }
+^///?}
+
+      @Override
+      public void close() {
+         // The render target owns the texture.
+      }
+
+//? if <1.21.5 {
+/^      @Override
+      public void releaseId() {
+      }
+^///?}
+   }
+*///?}
 }

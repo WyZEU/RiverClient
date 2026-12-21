@@ -1,6 +1,8 @@
 package dev.globalphone.client;
 
+//? if >=1.21.6 {
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
+//?}
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
@@ -12,9 +14,15 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+//? if >=1.21.6 {
 import net.minecraft.client.gui.render.GuiRenderer;
+//?}
+//? if >=1.21.6 {
 import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
+//?}
+//? if >=1.21.6 {
 import net.minecraft.client.gui.render.state.GuiRenderState;
+//?}
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 //? if >=26.2 {
 /*import com.mojang.blaze3d.GpuFormat;
@@ -39,8 +47,10 @@ public final class Selfie {
    /* The same colour as it reads back: red in the lowest byte. */
    private static final int KEY_PIXEL = 0x02FE01;
    private static TextureTarget target;
+//? if >=1.21.6 {
    private static GuiRenderState state;
    private static GuiRenderer renderer;
+//?}
    private static final FrameGrab grab = new FrameGrab("globalphone selfie picture");
    private static ByteBuffer latest;
    private static long drawnAt;
@@ -105,8 +115,10 @@ public final class Selfie {
 *///?} elif >=1.21.9 {
    public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers, SubmitNodeCollector nodes,
       FeatureRenderDispatcher features) {
-//?} else {
+//?} elif >=1.21.6 {
 /*   public static void prepare(GpuBufferSlice fog, MultiBufferSource.BufferSource buffers) {
+*///?} else {
+/*   public static void prepare(MultiBufferSource.BufferSource buffers) {
 *///?}
       Minecraft mc = Minecraft.getInstance();
       Phone phone = GlobalPhoneClient.phone;
@@ -148,6 +160,7 @@ public final class Selfie {
 //?}
          }
 
+//? if >=1.21.6 {
          if (renderer == null) {
             state = new GuiRenderState();
 //? if >=26.2 {
@@ -207,6 +220,22 @@ public final class Selfie {
             // Nearest, so the key colour is not blended into the edges of the character.
             grab.grab(target.getColorTextureView(), size[0], size[1], FilterMode.NEAREST, Selfie::keep);
          }
+//?} else {
+/*         int gw = mc.getWindow().getGuiScaledWidth();
+         int gh = mc.getWindow().getGuiScaledHeight();
+         drawing = true;
+         try {
+            // Head and shoulders: the box reaches well below the screen, so the legs are out of frame.
+            OffScreen.draw(buffers, target, KEY, g -> InventoryScreen.renderEntityInInventoryFollowsMouse(g, 0, 0, gw, gh * 2,
+               (int)(gh * 0.8F), 0.0F, gw / 2.0F, gh, mc.player));
+         } finally {
+            drawing = false;
+         }
+         int[] size = Camera.selfieWanted() ? Camera.size(phone) : GameCapture.size(phone);
+         if (size != null) {
+            grab.grab(target, size[0], size[1], Selfie::keep);
+         }
+*///?}
       } catch (RuntimeException error) {
          if (!String.valueOf(error).equals(lastError)) {
             lastError = String.valueOf(error);

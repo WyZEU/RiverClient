@@ -18,9 +18,11 @@ public final class LinearTexture extends DynamicTexture {
    public LinearTexture(String name, NativeImage image) {
 //? if >=26.4 {
 /*      super(() -> name, image, true);
-*///?} else {
+*///?} elif >=1.21.5 {
       super(() -> name, image);
-//?}
+//?} else {
+/*      super(image);
+*///?}
 //? if >=26.4 {
 /*      // the filter is set through the constructor
 *///?} elif >=1.21.11 {

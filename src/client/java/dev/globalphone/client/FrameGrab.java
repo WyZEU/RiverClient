@@ -1,5 +1,6 @@
 package dev.globalphone.client;
 
+//? if >=1.21.6 {
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderPass;
@@ -161,3 +162,81 @@ final class FrameGrab {
       }
    }
 }
+//?} else {
+/*import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.platform.NativeImage;
+import java.nio.ByteBuffer;
+import java.util.function.Consumer;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Screenshot;
+import org.lwjgl.system.MemoryUtil;
+
+// Before 1.21.6 the picture is read back whole and shrunk here.
+@Environment(EnvType.CLIENT)
+final class FrameGrab {
+   private ByteBuffer out;
+   private int w;
+   private int h;
+   private boolean pending;
+
+   FrameGrab(String name) {
+   }
+
+   boolean pending() {
+      return this.pending;
+   }
+
+   // `done` gets RGBA rows, top row first; the buffer is reused for the next picture.
+   void grab(RenderTarget source, int width, int height, Consumer<ByteBuffer> done) {
+      if (this.out == null || width != this.w || height != this.h) {
+         this.close();
+         this.w = width;
+         this.h = height;
+         this.out = MemoryUtil.memAlloc(width * height * 4);
+      }
+
+      this.pending = true;
+//? if >=1.21.5 {
+      Screenshot.takeScreenshot(source, image -> this.shrink(image, width, height, done));
+//?} else {
+/^      this.shrink(Screenshot.takeScreenshot(source), width, height, done);
+^///?}
+   }
+
+   private void shrink(NativeImage image, int width, int height, Consumer<ByteBuffer> done) {
+      try (image) {
+         this.pending = false;
+         if (this.out == null || this.w != width || this.h != height) {
+            return;
+         }
+
+         for (int y = 0; y < height; y++) {
+            int fromY = y * image.getHeight() / height;
+            for (int x = 0; x < width; x++) {
+               int fromX = x * image.getWidth() / width;
+//? if >=1.21.2 {
+               int argb = image.getPixel(fromX, fromY);
+               int rgba = argb << 8 | argb >>> 24;
+               this.out.putInt((y * width + x) * 4, rgba);
+//?} else {
+/^               int abgr = image.getPixelRGBA(fromX, fromY);
+               this.out.putInt((y * width + x) * 4, Integer.reverseBytes(abgr));
+^///?}
+            }
+         }
+
+         done.accept(this.out);
+      }
+   }
+
+   void close() {
+      if (this.out != null) {
+         MemoryUtil.memFree(this.out);
+         this.out = null;
+         this.w = this.h = 0;
+         this.pending = false;
+      }
+   }
+}
+*///?}

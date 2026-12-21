@@ -40,7 +40,13 @@ public final class VideoTexture {
                px[i] |= 0xFF000000;
             }
 
+//? if >=1.21.5 {
             MemoryUtil.memIntBuffer(this.img.getPointer(), fw * fh).put(px, 0, fw * fh);
+//?} else {
+/*            for (int i = 0; i < fw * fh; i++) {
+               this.img.setPixelABGR(i % fw, i / fw, px[i]);
+            }
+*///?}
 
             this.tex.upload();
          });

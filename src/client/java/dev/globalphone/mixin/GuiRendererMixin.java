@@ -1,5 +1,6 @@
 package dev.globalphone.mixin;
 
+//? if >=1.21.6 {
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import dev.globalphone.client.PhoneHand;
@@ -38,3 +39,21 @@ public class GuiRendererMixin
       return PhoneHand.target(usual);
    }
 }
+//?} else {
+/*
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import dev.globalphone.client.PhoneHand;
+import net.minecraft.client.Minecraft;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+// Lets the held phone's picture go off screen: before 1.21.6 everything asks the game for its target.
+@Mixin(Minecraft.class)
+public class GuiRendererMixin {
+   @ModifyReturnValue(method = "getMainRenderTarget", at = @At("RETURN"))
+   private RenderTarget globalphone$phonePicture(RenderTarget usual) {
+      return PhoneHand.target(usual);
+   }
+}
+*///?}

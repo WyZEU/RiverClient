@@ -1,5 +1,6 @@
 package dev.globalphone.client;
 
+//? if >=1.21.6 {
 import net.minecraft.client.gui.render.state.GuiRenderState;
 
 /**
@@ -10,3 +11,4 @@ public interface BorrowedGui {
    /** Puts {@code state} in the renderer and returns the one that was there. */
    GuiRenderState globalphone$swapState(GuiRenderState state);
 }
+//?}

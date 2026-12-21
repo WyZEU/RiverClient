@@ -111,7 +111,13 @@ public final class Camera {
          pixels[i] |= 0xFF000000;
       }
 
+//? if >=1.21.5 {
       MemoryUtil.memIntBuffer(image.getPointer(), w * h).put(pixels);
+//?} else {
+/*      for (int i = 0; i < pixels.length; i++) {
+         image.setPixelABGR(i % w, i / w, pixels[i]);
+      }
+*///?}
       texture.upload();
    }
 

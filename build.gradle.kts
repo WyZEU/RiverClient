@@ -170,7 +170,7 @@ kotlin {
 */
 val phoneBundle: Configuration by configurations.creating
 // Only the versions the phone has been ported to; add one here once it compiles and boots.
-val withPhone = minecraftVersion in setOf("1.21.6", "1.21.7", "1.21.8", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4.1") &&
+val withPhone = minecraftVersion in setOf("1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4.1") &&
     providers.gradleProperty("river.phone").orNull == "true"
 if (withPhone) {
     dependencies {
@@ -425,7 +425,7 @@ if (withPhone && minecraftVersion != "1.21.11") {
         Regex("""InputConstants\.isKeyDown\(Minecraft\.getInstance\(\)\.getWindow\(\), """) to "InputConstants.isKeyDown("
     ) else emptyList()
     // Before 1.21.9 entities were drawn straight into buffers and drew no render states of their own.
-    val bufferRenames = if (minecraftVersion in setOf("1.21.6", "1.21.7", "1.21.8")) listOf(
+    val bufferRenames = if (minecraftVersion in setOf("1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8")) listOf(
         Regex("""\bnet\.minecraft\.client\.renderer\.SubmitNodeCollector\b""") to "net.minecraft.client.renderer.MultiBufferSource",
         Regex("""\bSubmitNodeCollector\b""") to "MultiBufferSource",
         Regex("""\bAvatarRenderState\b""") to "PlayerRenderState",
@@ -444,13 +444,38 @@ if (withPhone && minecraftVersion != "1.21.11") {
         Regex("""rendering\.v1\.world\.WorldRenderEvents""") to "rendering.v1.WorldRenderEvents",
         Regex("""WorldRenderEvents\.END_MAIN""") to "WorldRenderEvents.LAST"
     ) else emptyList()
+    // Before 1.21.6 the GUI is drawn as it goes, on a 3D pose stack.
+    val immediateRenames = if (minecraftVersion in setOf("1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5")) listOf(
+        Regex("""org\.joml\.Matrix3x2fStack\b""") to "com.mojang.blaze3d.vertex.PoseStack",
+        Regex("""\bMatrix3x2fStack\b""") to "PoseStack",
+        Regex("""\b(ms|pose\(\)|m\(\))\.pushMatrix\(\)""") to "$1.pushPose()",
+        Regex("""\b(ms|pose\(\)|m\(\))\.popMatrix\(\)""") to "$1.popPose()",
+        Regex("""\b(ms|pose\(\)|m\(\))\.translate\(([^,;()]+), ([^,;()]+)\);""") to "$1.translate($2, $3, 0.0F);",
+        Regex("""\b(ms|pose\(\)|m\(\))\.scale\(([^,;]+), ([^,;]+)\);""") to "$1.scale($2, $3, 1.0F);",
+        Regex("""\bms\.identity\(\)""") to "ms.setIdentity()",
+        Regex("""\bRenderPipelines\.GUI_TEXTURED\b""") to "net.minecraft.client.renderer.RenderType::guiTextured",
+        Regex("""import com\.mojang\.blaze3d\.pipeline\.RenderPipelines;\r?\n|import net\.minecraft\.client\.renderer\.RenderPipelines;\r?\n""") to "",
+        Regex("""import net\.fabricmc\.fabric\.api\.client\.rendering\.v1\.hud\.HudElementRegistry;\r?\n""") to "",
+        Regex("""HudElementRegistry\.addLast\(ResourceLocation\.fromNamespaceAndPath\("globalphone", "overlay"\), """) to "net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(",
+        Regex("""getMainRenderTarget\(\)\.getColorTextureView\(\)""") to "getMainRenderTarget()",
+        Regex("""FilterMode\.(LINEAR|NEAREST),\s*""") to "",
+        Regex("""float guiScale = mc\.getWindow\(\)\.getGuiScale\(\);""") to "float guiScale = (float)mc.getWindow().getGuiScale();"
+    ) + (if (minecraftVersion != "1.21.5") listOf(
+        // Off-screen targets take no name, and before 1.21.2 one more switch.
+        Regex("""new TextureTarget\("globalphone [a-z ]+", width, height, true\)""") to
+            (if (minecraftVersion in setOf("1.21", "1.21.1")) "new TextureTarget(width, height, true, false)" else "new TextureTarget(width, height, true)")
+    ) else emptyList()) + (if (minecraftVersion != "1.21.5") listOf(Regex("""import com\.mojang\.blaze3d\.textures\.FilterMode;\r?\n""") to "") else emptyList()) + when (minecraftVersion) {
+        "1.21", "1.21.1" -> listOf(Regex("""\.setPixelABGR\(""") to ".setPixelRGBA(")
+        "1.21.2", "1.21.3", "1.21.4" -> listOf(Regex("""\.setPixelABGR\(([^,;]+), ([^,;]+), ([^;]+)\);""") to ".setPixel($1, $2, net.minecraft.util.ARGB.fromABGR($3));")
+        else -> emptyList()
+    } else emptyList()
     tasks.matching { it.name.startsWith("compileClient") }.configureEach {
         doFirst {
             layout.buildDirectory.dir("generated/stonecutter/client").get().asFileTree.matching {
                 include("**/dev/globalphone/**", "**/dev/wyz/clientcore/phone/**")
             }.forEach { file ->
                 val text = file.readText()
-                val renamed = (renames + screenRenames + graphicsRenames + bufferRenames).fold(text) { out, (from, to) -> out.replace(from, to) }
+                val renamed = (renames + screenRenames + graphicsRenames + bufferRenames + immediateRenames).fold(text) { out, (from, to) -> out.replace(from, to) }
                 if (renamed != text) file.writeText(renamed)
             }
         }

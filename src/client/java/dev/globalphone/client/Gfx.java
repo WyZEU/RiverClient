@@ -200,8 +200,16 @@ public final class Gfx {
             ms.pushMatrix();
             ms.translate(px, py);
             ms.scale(pw, ph);
+//? if >=1.21.2 {
             this.ctx.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, (u + (px - x) / w * rw) * fine, (v + (py - y) / h * rh) * fine, 1, 1,
                Math.round(pw / w * rw * fine), Math.round(ph / h * rh * fine), tw * fine, th * fine, color);
+//?} else {
+/*            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            this.ctx.setColor((color >> 16 & 0xFF) / 255.0F, (color >> 8 & 0xFF) / 255.0F, (color & 0xFF) / 255.0F, (color >>> 24) / 255.0F);
+            this.ctx.blit(id, 0, 0, 1, 1, (u + (px - x) / w * rw) * fine, (v + (py - y) / h * rh) * fine,
+               Math.round(pw / w * rw * fine), Math.round(ph / h * rh * fine), tw * fine, th * fine);
+            this.ctx.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+*///?}
             ms.popMatrix();
          });
       }
