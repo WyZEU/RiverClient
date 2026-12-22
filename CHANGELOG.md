@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.8
+
+- The phone now works on every Minecraft version River runs on, not only 1.21.11.
+- Phone camera: drag to look around, and keep walking while you line up a picture.
+- Friend messages in the launcher and in game: send photos, voice messages and your location.
+- Friend messages: reply, edit and delete.
+- Added Minecraft 26.4.1.
+- Fixed: elytra wings on server capes, and on 1.21 to 1.21.8.
+
 ## 0.3.7
 
 - Phone (beta, Minecraft 1.21.11): text and call your River friends, with voice and video. Press G. Calls connect you directly, so your friend can see your IP address.

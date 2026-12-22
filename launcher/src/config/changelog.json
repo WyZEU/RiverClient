@@ -1,13 +1,13 @@
 {
-  "version": "0.3.7",
-  "title": "River Client 0.3.7",
-  "summary": "The phone, motion blur and token protection.",
+  "version": "0.3.8",
+  "title": "River Client 0.3.8",
+  "summary": "The phone on every version, and photos, voice and locations in friend messages.",
   "items": [
-    "Phone (beta, Minecraft 1.21.11): text and call your River friends, with voice and video. Press G. Calls connect you directly, so your friend can see your IP address.",
-    "Phone is a module: on by default, with its key in River's menu. Turn it off and you get no calls.",
-    "New Motion Blur module for 1.21.6 and newer, off by default.",
-    "Launcher: Token protection setting (beta, off by default). The game gets a stand-in login token. Realms does not work with it on.",
-    "Fixed: a doubled name tag on servers that draw their own.",
-    "Fixed: the launcher failed to load an instance with a very large log file."
+    "The phone now works on every Minecraft version River runs on, not only 1.21.11.",
+    "Phone camera: drag to look around, and keep walking while you line up a picture.",
+    "Friend messages in the launcher and in game: send photos, voice messages and your location.",
+    "Friend messages: reply, edit and delete.",
+    "Added Minecraft 26.4.1.",
+    "Fixed: elytra wings on server capes, and on 1.21 to 1.21.8."
   ]
 }

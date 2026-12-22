@@ -41,6 +41,11 @@ public abstract class View {
       return false;
    }
 
+   /** Whether dragging looks around and the movement keys still walk. */
+   public boolean freeLook() {
+      return false;
+   }
+
    public void onShow() {
    }
 

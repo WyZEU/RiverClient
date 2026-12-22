@@ -225,6 +225,56 @@ public final class PhoneScreen extends Screen {
       return this.os.scroll(vertical);
    }
 
+   // The screen takes the keyboard, so movement keys are handed on to the game.
+   private boolean walk(java.util.function.Predicate<net.minecraft.client.KeyMapping> pressed, boolean down) {
+      net.minecraft.client.Options options = this.minecraft.options;
+      boolean used = false;
+
+      for (net.minecraft.client.KeyMapping key : new net.minecraft.client.KeyMapping[]{
+         options.keyUp, options.keyDown, options.keyLeft, options.keyRight, options.keyJump, options.keyShift, options.keySprint}) {
+         if (pressed.test(key)) {
+            key.setDown(down);
+            used = true;
+         }
+      }
+
+      return used;
+   }
+
+   private boolean look(double dx, double dy) {
+      if (this.closingAt > 0L || !this.os.top().freeLook() || this.minecraft.player == null) {
+         return false;
+      }
+
+      // Window pixels, as the mouse moves the view when no screen is open.
+      double scale = this.minecraft.getWindow().getGuiScale();
+      this.minecraft.player.turn(dx * scale, dy * scale);
+      return true;
+   }
+
+   @Override
+//? if >=1.21.9 {
+   public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
+      return this.look(dx, dy) || super.mouseDragged(click, dx, dy);
+   }
+
+   @Override
+   public boolean keyReleased(KeyEvent input) {
+      this.walk(key -> key.matches(input), false);
+      return super.keyReleased(input);
+   }
+//?} else {
+/*   public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+      return this.look(dx, dy) || super.mouseDragged(mouseX, mouseY, button, dx, dy);
+   }
+
+   @Override
+   public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+      this.walk(key -> key.matches(keyCode, scanCode), false);
+      return super.keyReleased(keyCode, scanCode, modifiers);
+   }
+*///?}
+
    @Override
 //? if >=1.21.9 {
    public boolean keyPressed(KeyEvent input) {
@@ -241,6 +291,14 @@ public final class PhoneScreen extends Screen {
             this.onClose();
          }
 
+         return true;
+      } else if (this.os.top().freeLook() && this.walk(
+//? if >=1.21.9 {
+         key -> key.matches(input),
+//?} else {
+/*         key -> key.matches(keyCode, scanCode),
+*///?}
+         true)) {
          return true;
       } else if (this.os.key(keyCode, scanCode, modifiers)) {
          return true;

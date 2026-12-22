@@ -38,6 +38,11 @@ final class CameraView extends View {
    }
 
    @Override
+   public boolean freeLook() {
+      return this.shot == null;
+   }
+
+   @Override
    public void render(Gfx g, float w, float h) {
       g.rect(0.0F, 0.0F, w, h, -16777216);
       float top = 62.0F;
@@ -63,6 +68,8 @@ final class CameraView extends View {
       g.glyph(Textures.Glyph.CLOSE, 12.0F, 34.0F, 11.0F, -1);
       if (!this.notice.isEmpty()) {
          g.textCentered(this.notice, w / 2.0F, h - 90.0F, -1, 0.7F);
+      } else if (this.shot == null) {
+         g.textCentered("Drag to look around", w / 2.0F, h - 90.0F, -6250336, 0.7F);
       }
 
       if (this.shot == null) {
