@@ -167,9 +167,9 @@ public final class Selfie {
 /*            renderer = new GuiRenderer(state, features,
                List.of(new GuiEntityRenderer(mc.getEntityRenderDispatcher())));
 *///?} elif >=1.21.9 {
-/*            renderer = new GuiRenderer(state, buffers, nodes, features,
+            renderer = new GuiRenderer(state, buffers, nodes, features,
                List.of(new GuiEntityRenderer(buffers, mc.getEntityRenderDispatcher())));
-*///?} elif >=1.21.8 {
+//?} elif >=1.21.8 {
 /*            renderer = new GuiRenderer(state, buffers,
                List.of(new GuiEntityRenderer(buffers, mc.getEntityRenderDispatcher())));
 *///?} else {

@@ -219,8 +219,8 @@ public final class PhoneHand {
 //? if >=26.2 {
 /*            renderer = new GuiRenderer(state, features, List.of());
 *///?} elif >=1.21.9 {
-/*            renderer = new GuiRenderer(state, buffers, nodes, features, List.of());
-*///?} elif >=1.21.8 {
+            renderer = new GuiRenderer(state, buffers, nodes, features, List.of());
+//?} elif >=1.21.8 {
 /*            renderer = new GuiRenderer(state, buffers, List.of());
 *///?} else {
 /*            renderer = game;
