@@ -11,11 +11,9 @@ import com.google.gson.JsonParser
 import dev.globalphone.client.ui.PhoneScreen
 import dev.globalphone.core.BackendClient
 import dev.globalphone.core.Phone
-import dev.wyz.clientcore.RiverRuntime
 import dev.wyz.clientcore.config.WaypointData
-import dev.wyz.clientcore.module.ModuleRegistry
-import dev.wyz.clientcore.module.impl.WaypointsModule
 import dev.wyz.clientcore.net.RiverSocial
+import dev.wyz.clientcore.ui.screen.FriendChatMedia
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import java.nio.file.Files
@@ -498,24 +496,10 @@ class PhoneLink(private val phone: Phone) : BackendClient {
     }
 
     /** A location a friend sent, kept in River's own waypoints for this world or server. */
-    private fun saveWaypoint(body: JsonObject): Boolean {
-        val client = Minecraft.getInstance()
-        val waypoints = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return false
-        if (waypoints.storageKey(client) == null) return false
-        val list = waypoints.waypointsHere(client)
-        list.add(WaypointData(
-            name = body.string("name").orEmpty().take(20),
-            x = body.get("x").asInt,
-            y = body.get("y").asInt,
-            z = body.get("z").asInt,
-            dimension = body.string("dim") ?: "minecraft:overworld",
-            color = list.size
-        ))
-        // A saved spot nobody can see would look like it failed.
-        waypoints.enabled = true
-        RiverRuntime.saveConfig()
-        return true
-    }
+    private fun saveWaypoint(body: JsonObject): Boolean = FriendChatMedia.saveWaypoint(
+        body.string("name").orEmpty(), body.get("x").asInt, body.get("y").asInt, body.get("z").asInt,
+        body.string("dim") ?: "minecraft:overworld"
+    )
 
     private fun profile(uuid: String, name: String, online: Boolean, server: String) = JsonObject().apply {
         addProperty("uuid", uuid)

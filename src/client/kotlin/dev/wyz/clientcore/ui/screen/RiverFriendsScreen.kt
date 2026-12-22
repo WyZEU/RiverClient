@@ -1,6 +1,7 @@
 package dev.wyz.clientcore.ui.screen
 
 import dev.wyz.clientcore.RiverRuntime
+import dev.wyz.clientcore.compat.riverBlit
 import dev.wyz.clientcore.net.RiverSocial
 import dev.wyz.clientcore.ui.ClientUi
 import dev.wyz.clientcore.ui.PlayerHeads
@@ -101,6 +102,18 @@ class RiverFriendsScreen(
     private var chatScrollTarget = 0f
     private var chatMaxScroll = 0
 
+    private var editing: RiverSocial.Message? = null
+    private var replying: RiverSocial.Message? = null
+    /** The message whose delete button was pressed once. */
+    private var deleting = ""
+    private var deletingAt = 0L
+    /** A photo shown large over the window. */
+    private var viewing: Pair<String, ByteArray>? = null
+    private var picking = false
+    private var pickerShots: List<Pair<java.nio.file.Path, FriendChatMedia.Picture>> = emptyList()
+    private var pickerLoading = false
+    private var sendingMedia = false
+
     private var menuOpen = false
     private var armed = ""
     private var armedAt = 0L
@@ -171,6 +184,8 @@ class RiverFriendsScreen(
         chatScrollTarget = 0f
         menuOpen = false
         armed = ""
+        leaveComposer()
+        FriendChatMedia.retry()
         val unread = RiverSocial.unread(uuid)
         RiverSocial.markRead(uuid)
         RiverSocial.history(uuid) { list ->
@@ -256,6 +271,8 @@ class RiverFriendsScreen(
 
         ClientUi.withOverlayLayer(g) {
             if (menuOpen) drawMenu(g, mouseX, mouseY)
+            if (picking) drawPicker(g, mouseX, mouseY)
+            viewing?.let { drawViewer(g, it.first, it.second) }
             drawNotice(g, wx, wy, ww, wh, now)
             drawTooltip(g)
         }
@@ -745,17 +762,33 @@ class RiverFriendsScreen(
         val composerH = 22
         val composerY = y + h - composerH - 9
         val listTop = y + HEADER_H
-        val listBottom = composerY - 9
+        val quoted = editing ?: replying
+        val listBottom = composerY - 9 - if (quoted != null) 14 else 0
         g.fill(x, listBottom, x + w - 1, listBottom + 1, ClientUi.alpha(ClientUi.BORDER, 0.8f))
         chatRect = intArrayOf(x, listTop, x + w, listBottom)
         drawMessages(g, friend, x, listTop, w, listBottom, mx, my)
 
-        val fieldX = x + 10
-        val fieldW = w - 20
+        if (quoted != null) {
+            val qy = listBottom + 6
+            val label = if (editing != null) "Editing" else "Replying to"
+            g.drawString(font, label, x + 12, qy, ClientUi.ACCENT_B, false)
+            g.drawString(font, trim(quoted.text, w - 48 - font.width(label)), x + 17 + font.width(label), qy, ClientUi.MUTED, false)
+            iconButton(g, "x", x + w - 27, qy - 4, 16, mx, my, "fr:quote", tip = "Cancel") { cancelQuote() }
+        }
+
+        if (FriendChatMedia.recording) drawRecorder(g, x, composerY, w, composerH, mx, my)
+        else drawComposer(g, friend, x, composerY, w, composerH, mx, my)
+    }
+
+    private fun drawComposer(g: GuiGraphics, friend: RiverSocial.Friend, x: Int, composerY: Int, w: Int, composerH: Int, mx: Int, my: Int) {
+        iconButton(g, "camera", x + 8, composerY + 1, 20, mx, my, "fr:photo", tip = "Send a photo") { openPicker() }
+        iconButton(g, "location", x + 30, composerY + 1, 20, mx, my, "fr:loc", tip = "Send your location") { sendLocation() }
+        val fieldX = x + 54
+        val fieldW = w - 64
         drawField(
             g, fieldX, composerY, fieldW, composerH, mx, my,
             text = composer,
-            placeholder = "Message ${friend.name}",
+            placeholder = if (sendingMedia) "Sending" else "Message ${friend.name}",
             focused = focus == Focus.COMPOSER,
             icon = null,
             key = "fr:composer",
@@ -763,18 +796,183 @@ class RiverFriendsScreen(
             reserve = 22
         ) { setFocus(Focus.COMPOSER) }
 
-        // Send sits inside the field, at the end of what is being typed.
+        // Send sits inside the field, at the end of what is being typed; with nothing typed it records.
         val sendX = fieldX + fieldW - 20
         val sendY = composerY + 2
         val canSend = composer.isNotBlank()
         val hovered = inside(mx, my, sendX, sendY, 18, 18)
-        val anim = ClientUi.hover("fr:send", hovered && canSend)
+        val anim = ClientUi.hover("fr:send", hovered)
         val sendFill = if (canSend) ClientUi.mix(ClientUi.ACCENT_A, ClientUi.over(ClientUi.alpha(0xFFFFFFFF.toInt(), 0.14f), ClientUi.ACCENT_A), anim)
-            else lay(ClientUi.alpha(0xFFFFFFFF.toInt(), 0.04f), fieldBg())
+            else lay(ClientUi.alpha(0xFFFFFFFF.toInt(), 0.04f + 0.08f * anim), fieldBg())
         g.fill(sendX, sendY, sendX + 18, sendY + 18, sendFill)
-        RiverIcons.draw(g, "send", sendX + 4, sendY + 4, 10, if (canSend) ClientUi.TEXT else ClientUi.DIM)
-        hit(sendX, sendY, 18, 18) { submitMessage() }
-        if (hovered && canSend) showTooltip("Send (Enter)", sendX + 9, composerY - 16)
+        if (canSend || editing != null) {
+            RiverIcons.draw(g, "send", sendX + 4, sendY + 4, 10, if (canSend) ClientUi.TEXT else ClientUi.DIM)
+            hit(sendX, sendY, 18, 18) { submitMessage() }
+            if (hovered) showTooltip("Send (Enter)", sendX + 9, composerY - 16)
+        } else {
+            drawMic(g, sendX + 9, sendY + 9, if (hovered) ClientUi.TEXT else ClientUi.MUTED)
+            hit(sendX, sendY, 18, 18) { FriendChatMedia.startRecording() }
+            if (hovered) showTooltip("Record a voice message", sendX + 9 - 40, composerY - 16)
+        }
+    }
+
+    private fun drawRecorder(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int) {
+        if (FriendChatMedia.recordingFailed) {
+            FriendChatMedia.cancelRecording()
+            say("No microphone available.", false)
+            return
+        }
+        g.fill(x + 10, y, x + w - 10, y + h, fieldBg())
+        if (System.currentTimeMillis() / 500 % 2 == 0L) g.fill(x + 18, y + 8, x + 24, y + 14, ClientUi.DANGER)
+        g.drawString(font, "Recording ${FriendChatMedia.clock(FriendChatMedia.recordedMs)}", x + 30, y + 7, ClientUi.TEXT, false)
+        iconButton(g, "trash", x + w - 52, y + 2, 18, mx, my, "fr:recx", danger = true, tip = "Cancel") { FriendChatMedia.cancelRecording() }
+        iconButton(g, "send", x + w - 30, y + 2, 18, mx, my, "fr:recs", primary = true) { sendRecording() }
+        if (FriendChatMedia.recordedMs >= dev.globalphone.core.audio.VoiceNote.MAX_MS) sendRecording()
+    }
+
+    private fun drawMic(g: GuiGraphics, cx: Int, cy: Int, color: Int) {
+        g.fill(cx - 2, cy - 6, cx + 2, cy + 1, color)
+        g.fill(cx - 4, cy - 1, cx - 3, cy + 3, color)
+        g.fill(cx + 3, cy - 1, cx + 4, cy + 3, color)
+        g.fill(cx - 3, cy + 3, cx + 3, cy + 4, color)
+        g.fill(cx - 1, cy + 4, cx + 1, cy + 6, color)
+    }
+
+    private fun drawPlay(g: GuiGraphics, x: Int, y: Int, playing: Boolean, color: Int) {
+        if (playing) {
+            g.fill(x + 1, y, x + 3, y + 8, color)
+            g.fill(x + 5, y, x + 7, y + 8, color)
+        } else {
+            for (i in 0 until 4) g.fill(x + 1 + i * 2, y + i, x + 3 + i * 2, y + 8 - i, color)
+        }
+    }
+
+    private fun cancelQuote() {
+        if (editing != null) composer = ""
+        editing = null
+        replying = null
+    }
+
+    private fun sendLocation() {
+        val friend = selected ?: return
+        val at = FriendChatMedia.here(mc) ?: run { say("Join a world or server first.", false); return }
+        if (armed != "location" || System.currentTimeMillis() - armedAt > 4000) {
+            armed = "location"
+            armedAt = System.currentTimeMillis()
+            say("Click again to send your location to ${friend.name}.")
+            return
+        }
+        armed = ""
+        val text = "Location: ${at.get("x").asInt} ${at.get("y").asInt} ${at.get("z").asInt} (${FriendChatMedia.dimensionName(at.get("dim").asString)})"
+        val reply = replying?.id.orEmpty()
+        replying = null
+        chatScrollTarget = 0f
+        RiverSocial.send(friend.uuid, text, reply, at) { ok, message -> if (ok) refreshThread() else say(message, false) }
+    }
+
+    private fun sendRecording() {
+        val friend = selected ?: return
+        val (note, ms) = FriendChatMedia.finishRecording() ?: return
+        val attach = com.google.gson.JsonObject().apply {
+            addProperty("kind", "voice")
+            addProperty("ms", ms)
+        }
+        sendMedia(friend, "Voice message ${FriendChatMedia.clock(ms)}", attach, note)
+    }
+
+    private fun sendMedia(friend: RiverSocial.Friend, text: String, attach: com.google.gson.JsonObject, bytes: ByteArray) {
+        val reply = replying?.id.orEmpty()
+        replying = null
+        sendingMedia = true
+        chatScrollTarget = 0f
+        RiverSocial.sendMedia(friend.uuid, text, attach, bytes, reply) { ok, message ->
+            sendingMedia = false
+            if (ok) refreshThread() else say(message, false)
+        }
+    }
+
+    private fun sendPicture(picture: FriendChatMedia.Picture) {
+        val friend = selected ?: return
+        val attach = com.google.gson.JsonObject().apply {
+            addProperty("kind", "photo")
+            addProperty("w", picture.width)
+            addProperty("h", picture.height)
+        }
+        sendMedia(friend, "Photo", attach, picture.bytes)
+    }
+
+    private fun openPicker() {
+        if (editing != null) return
+        picking = true
+        if (pickerLoading) return
+        pickerLoading = true
+        FriendChatMedia.background({
+            FriendChatMedia.screenshots(6).mapNotNull { file -> FriendChatMedia.jpeg(file, 240)?.let { file to it } }
+        }) {
+            pickerShots = it
+            pickerLoading = false
+        }
+    }
+
+    override fun onFilesDrop(files: List<java.nio.file.Path>) {
+        val file = files.firstOrNull() ?: return
+        if (selected == null || editing != null) return
+        picking = false
+        FriendChatMedia.background({ FriendChatMedia.jpeg(file, 1280) }) { picture ->
+            if (picture == null) say("That picture could not be sent.", false)
+            else if (mc.screen === this) sendPicture(picture)
+        }
+    }
+
+    private fun drawPicker(g: GuiGraphics, mx: Int, my: Int) {
+        val cellW = 96
+        val cellH = 58
+        val pw = cellW * 3 + 32
+        val ph = cellH * 2 + 56
+        val x = (width - pw) / 2
+        val y = (height - ph) / 2
+        menuHitFloor = hits.size
+        hit(0, 0, width, height) { picking = false }
+        g.fill(0, 0, width, height, 0x99000000.toInt())
+        hit(x, y, pw, ph) {}
+        g.fill(x, y, x + pw, y + ph, ClientUi.PANEL_ALT)
+        ClientUi.drawRoundedBorder(g, x, y, pw, ph, 0, ClientUi.BORDER)
+        g.drawString(font, "Send a screenshot", x + 8, y + 8, ClientUi.TEXT, false)
+        iconButton(g, "x", x + pw - 24, y + 3, 18, mx, my, "fr:pickx") { picking = false }
+        if (pickerShots.isEmpty()) {
+            centered(g, if (pickerLoading) "Loading" else "No screenshots yet.", x + pw / 2, y + ph / 2 - 4, ClientUi.DIM, false)
+        }
+        pickerShots.forEachIndexed { i, (file, thumb) ->
+            val cx = x + 8 + (i % 3) * (cellW + 8)
+            val cy = y + 24 + (i / 3) * (cellH + 6)
+            drawPicture(g, "pick:$file", thumb.bytes, cx, cy, cellW, cellH)
+            if (inside(mx, my, cx, cy, cellW, cellH)) ClientUi.drawRoundedBorder(g, cx, cy, cellW, cellH, 0, ClientUi.ACCENT_B)
+            hit(cx, cy, cellW, cellH) {
+                picking = false
+                FriendChatMedia.background({ FriendChatMedia.jpeg(file, 1280) }) { picture ->
+                    if (picture == null) say("That picture could not be sent.", false)
+                    else if (mc.screen === this) sendPicture(picture)
+                }
+            }
+        }
+        centered(g, "Or drop a picture file on this window.", x + pw / 2, y + ph - 12, ClientUi.DIM, false)
+    }
+
+    private fun drawViewer(g: GuiGraphics, key: String, bytes: ByteArray) {
+        menuHitFloor = hits.size
+        hit(0, 0, width, height) { viewing = null }
+        g.fill(0, 0, width, height, 0xE6000000.toInt())
+        val photo = FriendChatMedia.texture(key, bytes)
+        val scale = min((width - 40f) / max(1, photo.width()), (height - 40f) / max(1, photo.height()))
+        val w = (photo.width() * scale).roundToInt()
+        val h = (photo.height() * scale).roundToInt()
+        drawPicture(g, key, bytes, (width - w) / 2, (height - h) / 2, w, h)
+    }
+
+    private fun drawPicture(g: GuiGraphics, key: String, bytes: ByteArray, x: Int, y: Int, w: Int, h: Int) {
+        val photo = FriendChatMedia.texture(key, bytes)
+        val id = photo.id() ?: return
+        g.riverBlit(id, x, y, 0f, 0f, w, h, photo.width(), photo.height(), photo.width(), photo.height())
     }
 
     private var menuAnchorX = 0
@@ -843,9 +1041,13 @@ class RiverFriendsScreen(
             val message: RiverSocial.Message,
             val lines: List<FormattedCharSequence>,
             val textWidth: Int,
+            val contentHeight: Int,
+            /** "photo", "voice", "loc" or empty for text. */
+            val kind: String,
+            val quote: String,
             val mine: Boolean,
             val first: Boolean
-        ) : ChatRow(lines.size * 10 + 8)
+        ) : ChatRow(contentHeight + 8)
         class Gap : ChatRow(6)
     }
 
@@ -898,14 +1100,41 @@ class RiverFriendsScreen(
                 if (rows.lastOrNull() is ChatRow.Bubble) rows.add(ChatRow.Gap())
                 rows.add(ChatRow.Header(message, mine))
             }
-            val text = when {
-                message.deleted -> "Message deleted"
-                message.edited -> "${message.text} (edited)"
-                else -> message.text
+            val text = if (message.deleted) "Message deleted" else if (message.edited) "${message.text} (edited)" else message.text
+            val kind = if (message.deleted) "" else message.attach?.get("kind")?.asString.orEmpty()
+            var lines: List<FormattedCharSequence> = emptyList()
+            var cw = 0
+            var ch = 0
+            when (kind) {
+                "photo" -> {
+                    val w = max(1f, message.attach!!.get("w")?.asFloat ?: 16f)
+                    val h = max(1f, message.attach.get("h")?.asFloat ?: 9f)
+                    val scale = min(min(textWidth, 150) / w, 90f / h)
+                    cw = max(24, (w * scale).roundToInt())
+                    ch = max(24, (h * scale).roundToInt())
+                }
+                "voice" -> { cw = min(textWidth, 130); ch = 12 }
+                "loc" -> {
+                    lines = listOf(coordinates(message.attach!!), place(message.attach)).map { line ->
+                        Component.literal(trim(line, textWidth - 14)).visualOrderText
+                    }
+                    cw = lines.maxOf { font.width(it) } + 14
+                    ch = 20
+                }
+                else -> {
+                    lines = font.split(Component.literal(text), textWidth).ifEmpty { listOf(FormattedCharSequence.EMPTY) }
+                    cw = lines.maxOf { font.width(it) }
+                    ch = lines.size * 10
+                }
             }
-            val lines = font.split(Component.literal(text), textWidth).ifEmpty { listOf(FormattedCharSequence.EMPTY) }
-            val widest = lines.maxOf { font.width(it) }
-            rows.add(ChatRow.Bubble(message, lines, widest, mine, newGroup))
+            val quote = if (message.deleted || message.replyTo.isEmpty()) "" else
+                messages.firstOrNull { it.id == message.replyTo }?.let { if (it.deleted) "Message deleted" else it.text }.orEmpty()
+            val quoteText = if (quote.isEmpty()) "" else trim(quote, textWidth - 6)
+            if (quoteText.isNotEmpty()) {
+                cw = max(cw, font.width(quoteText) + 6)
+                ch += 12
+            }
+            rows.add(ChatRow.Bubble(message, lines, cw, ch, kind, quoteText, mine, newGroup))
             lastFrom = message.from
             lastAt = at
         }
@@ -1039,15 +1268,153 @@ class RiverFriendsScreen(
                 PlayerHeads.draw(g, row.message.from, name, x + 12, y, 16)
             }
         }
-        row.lines.forEachIndexed { i, line ->
-            g.drawString(font, line, bx + BUBBLE_PAD, y + 4 + i * 10, if (row.message.deleted) ClientUi.DIM else ClientUi.TEXT, false)
+        var cy = y + 4
+        val cx = bx + BUBBLE_PAD
+        if (row.quote.isNotEmpty()) {
+            g.fill(cx, cy, cx + 1, cy + 9, ClientUi.alpha(ClientUi.TEXT, 0.6f))
+            g.drawString(font, row.quote, cx + 5, cy + 1, ClientUi.alpha(ClientUi.TEXT, 0.65f), false)
+            cy += 12
+        }
+        val attach = row.message.attach
+        when {
+            row.kind == "photo" && attach != null -> drawPhoto(g, friend, attach, cx, cy, row, top, bottom)
+            row.kind == "voice" && attach != null -> drawVoice(g, friend, row.message, attach, cx, cy, row.textWidth, top, bottom)
+            row.kind == "loc" && attach != null -> drawLocation(g, friend, row, attach, cx, cy, top, bottom)
+            else -> row.lines.forEachIndexed { i, line ->
+                g.drawString(font, line, cx, cy + i * 10, if (!row.message.deleted) ClientUi.TEXT else if (row.mine) ClientUi.alpha(ClientUi.TEXT, 0.6f) else ClientUi.DIM, false)
+            }
         }
 
+        val barShown = !row.message.deleted && drawActions(g, row, bx, y, bw, bh, top, bottom, mx, my)
+
         // Follow-up bubbles carry no header, so their time shows beside them on hover.
-        if (hovered && !row.first) {
+        if ((hovered || barShown) && !row.first) {
             val t = time(row.message.at)
             val tx = if (row.mine) bx - 6 - font.width(t) else bx + bw + 6
             g.drawString(font, t, tx, y + (bh - 8) / 2, ClientUi.DIM, false)
+        }
+    }
+
+    private fun drawPhoto(g: GuiGraphics, friend: RiverSocial.Friend, attach: com.google.gson.JsonObject, x: Int, y: Int, row: ChatRow.Bubble, top: Int, bottom: Int) {
+        val w = row.textWidth
+        val h = row.contentHeight - if (row.quote.isEmpty()) 0 else 12
+        val bytes = FriendChatMedia.bytes(friend.uuid, attach)
+        if (bytes == null) {
+            g.fill(x, y, x + w, y + h, ClientUi.alpha(0xFF000000.toInt(), 0.25f))
+            centered(g, if (FriendChatMedia.unavailable(attach)) "Gone" else "Loading", x + w / 2, y + h / 2 - 4, ClientUi.DIM, false)
+            return
+        }
+        val key = "dm:${attach.get("media")?.asString}"
+        drawPicture(g, key, bytes, x, y, w, h)
+        clippedHit(x, y, w, h, top, bottom) { viewing = key to bytes }
+    }
+
+    private fun drawVoice(g: GuiGraphics, friend: RiverSocial.Friend, message: RiverSocial.Message, attach: com.google.gson.JsonObject, x: Int, y: Int, w: Int, top: Int, bottom: Int) {
+        val bytes = FriendChatMedia.bytes(friend.uuid, attach)
+        val progress = FriendChatMedia.progress(message.id)
+        drawPlay(g, x, y + 2, progress != null, if (bytes == null) ClientUi.DIM else ClientUi.TEXT)
+        val length = if (FriendChatMedia.unavailable(attach)) "Gone" else FriendChatMedia.clock(attach.get("ms")?.asLong ?: 0L)
+        val barX = x + 13
+        val barW = w - 18 - font.width(length)
+        g.fill(barX, y + 5, barX + barW, y + 7, ClientUi.alpha(0xFF000000.toInt(), 0.35f))
+        if (progress != null) g.fill(barX, y + 5, barX + (barW * progress).roundToInt(), y + 7, ClientUi.TEXT)
+        g.drawString(font, length, x + w - font.width(length), y + 2, ClientUi.TEXT, false)
+        clippedHit(x, y, w, 12, top, bottom) {
+            if (FriendChatMedia.playing == message.id) FriendChatMedia.stopPlaying()
+            else if (bytes != null && !FriendChatMedia.play(message.id, bytes)) say("Could not play that.", false)
+        }
+    }
+
+    private fun coordinates(at: com.google.gson.JsonObject): String =
+        "${at.get("x")?.asInt ?: 0} ${at.get("y")?.asInt ?: 0} ${at.get("z")?.asInt ?: 0}"
+
+    private fun place(at: com.google.gson.JsonObject): String {
+        val dimension = FriendChatMedia.dimensionName(at.get("dim")?.asString.orEmpty())
+        val server = at.get("server")?.asString.orEmpty()
+        return if (server.isEmpty()) dimension else "$dimension · $server"
+    }
+
+    private fun drawLocation(g: GuiGraphics, friend: RiverSocial.Friend, row: ChatRow.Bubble, at: com.google.gson.JsonObject, x: Int, y: Int, top: Int, bottom: Int) {
+        RiverIcons.draw(g, "location", x, y + 4, 10, ClientUi.TEXT)
+        row.lines.forEachIndexed { i, line ->
+            g.drawString(font, line, x + 14, y + i * 10 + 1, if (i == 0) ClientUi.TEXT else ClientUi.alpha(ClientUi.TEXT, 0.65f), false)
+        }
+        clippedHit(x, y, row.textWidth, 20, top, bottom) {
+            val coords = coordinates(at)
+            mc.keyboardHandler.clipboard = coords
+            val saved = FriendChatMedia.saveWaypoint(
+                if (row.mine) "My spot" else friend.name,
+                at.get("x")?.asInt ?: 0, at.get("y")?.asInt ?: 0, at.get("z")?.asInt ?: 0,
+                at.get("dim")?.asString ?: "minecraft:overworld"
+            )
+            say(if (saved) "Saved as a waypoint and copied." else "Copied $coords")
+        }
+    }
+
+    /** Reply, copy, edit and delete, over the corner of the message under the mouse. */
+    private fun drawActions(g: GuiGraphics, row: ChatRow.Bubble, bx: Int, y: Int, bw: Int, bh: Int, top: Int, bottom: Int, mx: Int, my: Int): Boolean {
+        val message = row.message
+        if (deleting == message.id && System.currentTimeMillis() - deletingAt > 4000) deleting = ""
+        val actions = ArrayList<Pair<String, String>>()
+        actions.add("reply" to "Reply")
+        if (row.kind.isEmpty()) actions.add("copy" to "Copy")
+        if (row.mine && row.kind.isEmpty()) actions.add("edit" to "Edit")
+        if (row.mine) actions.add("trash" to "Delete")
+        val barW = actions.size * 15 + 2
+        val barX = if (row.mine) bx + bw - barW else bx
+        val barY = y - 11
+        val over = inside(mx, my, bx, y, bw, bh) || inside(mx, my, barX, barY, barW, 15)
+        if (!(over && my >= top && my < bottom) || picking || viewing != null || menuOpen) return false
+
+        g.fill(barX, barY, barX + barW, barY + 15, ClientUi.PANEL_ALT)
+        ClientUi.drawRoundedBorder(g, barX, barY, barW, 15, 0, ClientUi.BORDER)
+        actions.forEachIndexed { i, (icon, label) ->
+            val ix = barX + 1 + i * 15
+            val hovered = inside(mx, my, ix, barY, 15, 15)
+            val sure = icon == "trash" && deleting == message.id
+            if (sure) g.fill(ix, barY + 1, ix + 14, barY + 14, ClientUi.alpha(ClientUi.DANGER, 0.35f))
+            val color = if (sure || (hovered && icon == "trash")) ClientUi.DANGER else if (hovered) ClientUi.TEXT else ClientUi.MUTED
+            if (icon == "reply") {
+                // A turned arrow, drawn because River has no icon for it.
+                g.fill(ix + 3, barY + 6, ix + 11, barY + 7, color)
+                g.fill(ix + 10, barY + 6, ix + 11, barY + 11, color)
+                g.fill(ix + 4, barY + 5, ix + 5, barY + 8, color)
+                g.fill(ix + 5, barY + 4, ix + 6, barY + 9, color)
+            } else {
+                RiverIcons.draw(g, icon, ix + 3, barY + 3, 9, color)
+            }
+            clippedHit(ix, barY, 15, 15, top, bottom) { messageAction(icon, message) }
+            if (hovered) showTooltip(if (sure) "Click again to delete" else label, ix + 7, barY - 15)
+        }
+        return true
+    }
+
+    private fun messageAction(id: String, message: RiverSocial.Message) {
+        val friend = selected ?: return
+        when (id) {
+            "reply" -> {
+                if (editing != null) cancelQuote()
+                replying = message
+                setFocus(Focus.COMPOSER)
+            }
+            "copy" -> {
+                mc.keyboardHandler.clipboard = message.text
+                say("Copied")
+            }
+            "edit" -> {
+                replying = null
+                editing = message
+                composer = message.text
+                setFocus(Focus.COMPOSER)
+            }
+            "trash" -> if (deleting != message.id) {
+                deleting = message.id
+                deletingAt = System.currentTimeMillis()
+            } else {
+                deleting = ""
+                if (editing?.id == message.id) cancelQuote()
+                RiverSocial.delete(friend.uuid, message.id) { ok, text -> if (ok) refreshThread() else say(text, false) }
+            }
         }
     }
 
@@ -1121,7 +1488,27 @@ class RiverFriendsScreen(
         }
     }
 
+    /** Whatever was being written, recorded or looked at belongs to one chat. */
+    private fun leaveComposer() {
+        if (editing != null) composer = ""
+        editing = null
+        replying = null
+        deleting = ""
+        viewing = null
+        picking = false
+        FriendChatMedia.cancelRecording()
+        FriendChatMedia.stopPlaying()
+    }
+
+    override fun removed() {
+        FriendChatMedia.cancelRecording()
+        FriendChatMedia.stopPlaying()
+        super.removed()
+    }
+
     private fun clearSelection() {
+        leaveComposer()
+        composer = ""
         selectedUuid = null
         threadFor = null
         messages = emptyList()
@@ -1335,15 +1722,25 @@ class RiverFriendsScreen(
         val friend = selected ?: return
         val text = composer.trim()
         if (text.isEmpty()) return
+        val changed = editing
+        val reply = replying
+        editing = null
+        replying = null
         composer = ""
-        chatScrollTarget = 0f
-        RiverSocial.send(friend.uuid, text) { ok, message ->
+        if (changed == null) chatScrollTarget = 0f
+        val done = { ok: Boolean, message: String ->
             if (ok) refreshThread() else {
                 say(message, false)
                 // Put it back so nothing typed is lost to a failed send.
-                if (composer.isEmpty()) composer = text
+                if (composer.isEmpty()) {
+                    composer = text
+                    editing = changed
+                    replying = reply
+                }
             }
         }
+        if (changed != null) RiverSocial.edit(friend.uuid, changed.id, text, done)
+        else RiverSocial.send(friend.uuid, text, reply?.id.orEmpty(), onDone = done)
     }
 
     /** The friends currently listed, in order, for moving the selection with the arrow keys. */
@@ -1394,7 +1791,7 @@ class RiverFriendsScreen(
         val previousFocus = focus
         setFocus(Focus.NONE)
         // With the menu open only the menu takes clicks; anywhere else just closes it.
-        val floor = if (menuOpen && menuHitFloor >= 0) menuHitFloor else 0
+        val floor = if ((menuOpen || picking || viewing != null) && menuHitFloor >= 0) menuHitFloor else 0
         for (i in hits.indices.reversed()) {
             if (i < floor) break
             val region = hits[i]
@@ -1435,7 +1832,11 @@ class RiverFriendsScreen(
 
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             when {
+                viewing != null -> viewing = null
+                picking -> picking = false
+                FriendChatMedia.recording -> FriendChatMedia.cancelRecording()
                 menuOpen -> { menuOpen = false; armed = "" }
+                editing != null || replying != null -> cancelQuote()
                 focus != Focus.NONE -> setFocus(Focus.NONE)
                 else -> onClose()
             }

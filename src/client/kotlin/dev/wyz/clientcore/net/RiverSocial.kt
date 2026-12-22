@@ -58,7 +58,9 @@ object RiverSocial {
     data class Request(val from: String, val name: String)
     data class Message(
         val id: String, val from: String, val fromName: String, val text: String, val at: Long,
-        val edited: Boolean = false, val deleted: Boolean = false
+        val edited: Boolean = false, val deleted: Boolean = false,
+        /** What a photo, voice message or location is; null for plain text. */
+        val attach: JsonObject? = null, val replyTo: String = ""
     )
 
     @Volatile var token: String = ""
@@ -699,19 +701,94 @@ object RiverSocial {
         }
     }
 
-    fun send(uuid: String, text: String, onDone: (Boolean, String) -> Unit) {
+    fun send(uuid: String, text: String, replyTo: String = "", attach: JsonObject? = null, onDone: (Boolean, String) -> Unit) {
         if (preview) {
-            previewThreads.getOrPut(uuid) { mutableListOf() }
-                .add(Message("p" + System.nanoTime(), selfUuid, "You", text, System.currentTimeMillis()))
+            previewThreads.getOrPut(uuid) { mutableListOf() }.add(
+                Message("p" + System.nanoTime(), selfUuid, "You", text, System.currentTimeMillis(), attach = attach, replyTo = replyTo)
+            )
             onDone(true, "Sent.")
             return
         }
         val body = JsonObject().apply {
             addProperty("uuid", uuid)
             addProperty("text", text)
+            if (replyTo.isNotEmpty()) addProperty("replyTo", replyTo)
+            if (attach != null) {
+                add("attach", attach)
+                attach.get("media")?.let { add("media", it) }
+            }
         }
         call("/dm/send", body) { payload -> finish(payload, onDone) }
     }
+
+    /** Encrypts and uploads a photo or recording, then sends the message that describes it. */
+    fun sendMedia(uuid: String, text: String, attach: JsonObject, bytes: ByteArray, replyTo: String, onDone: (Boolean, String) -> Unit) {
+        if (preview) { onDone(false, "Not in preview."); return }
+        val sealed = dev.globalphone.core.MediaCrypto.seal(bytes)
+        val body = JsonObject().apply {
+            addProperty("uuid", uuid)
+            addProperty("data", sealed.data())
+        }
+        call("/dm/media/put", body) { payload ->
+            val id = payload?.get("media")?.asString
+            if (id == null) {
+                finish(payload, onDone)
+                return@call
+            }
+            attach.addProperty("media", id)
+            attach.addProperty("key", sealed.key())
+            attach.addProperty("iv", sealed.iv())
+            send(uuid, text, replyTo, attach, onDone)
+        }
+    }
+
+    /** Downloads and opens the photo or recording [attach] describes. */
+    fun media(uuid: String, attach: JsonObject, onDone: (ByteArray?) -> Unit) {
+        if (preview) { onDone(previewMedia[attach.get("media")?.asString]); return }
+        val body = JsonObject().apply {
+            addProperty("uuid", uuid)
+            add("id", attach.get("media"))
+        }
+        call("/dm/media/get", body) { payload ->
+            onDone(runCatching {
+                dev.globalphone.core.MediaCrypto.open(payload!!.get("data").asString, attach.get("key").asString, attach.get("iv").asString)
+            }.getOrNull())
+        }
+    }
+
+    fun edit(uuid: String, id: String, text: String, onDone: (Boolean, String) -> Unit) {
+        if (preview) {
+            changePreview(uuid, id) { it.copy(text = text, edited = true) }
+            onDone(true, "Saved.")
+            return
+        }
+        val body = JsonObject().apply {
+            addProperty("uuid", uuid)
+            addProperty("id", id)
+            addProperty("text", text)
+        }
+        call("/dm/edit", body) { payload -> finish(payload, onDone) }
+    }
+
+    fun delete(uuid: String, id: String, onDone: (Boolean, String) -> Unit) {
+        if (preview) {
+            changePreview(uuid, id) { it.copy(deleted = true, edited = false, attach = null) }
+            onDone(true, "Deleted.")
+            return
+        }
+        val body = JsonObject().apply {
+            addProperty("uuid", uuid)
+            addProperty("id", id)
+        }
+        call("/dm/delete", body) { payload -> finish(payload, onDone) }
+    }
+
+    private fun changePreview(uuid: String, id: String, change: (Message) -> Message) {
+        previewThreads[uuid]?.replaceAll { if (it.id == id) change(it) else it }
+    }
+
+    /** Dev only: the bytes behind the preview's sample photo and recording. */
+    val previewMedia = HashMap<String?, ByteArray>()
 
     private fun parseMessage(element: com.google.gson.JsonElement): Message? {
         val obj = element.asJsonObject
@@ -722,7 +799,9 @@ object RiverSocial {
             text = obj.get("text")?.asString ?: return null,
             at = obj.get("at")?.asLong ?: 0L,
             edited = obj.has("editedAt"),
-            deleted = obj.get("deleted")?.asBoolean == true
+            deleted = obj.get("deleted")?.asBoolean == true,
+            attach = obj.get("attach")?.takeIf { it.isJsonObject }?.asJsonObject,
+            replyTo = obj.get("replyTo")?.asString.orEmpty()
         )
     }
 
