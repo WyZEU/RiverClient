@@ -219,9 +219,17 @@ function createE2E({ dir, uuid, call, mojangKeys, now = () => Date.now() }) {
     if (message.deleted) return message;
     if (message.e2e) {
       const text = await open(message.e2e, message.from, message.to);
-      // [extra] describes a photo or voice message, which only the phone shows.
+      // [extra] is the sealed description of a photo, voice message or location.
       const { e2e, extra, ...rest } = message;
-      return { ...rest, text: text ?? UNREADABLE, encrypted: text !== null };
+      const shown = { ...rest, text: text ?? UNREADABLE, encrypted: text !== null };
+      if (text !== null && extra) {
+        try {
+          shown.attach = JSON.parse(await open(extra, message.from, message.to));
+        } catch {
+          // Only the attachment is lost; the text still says what was sent.
+        }
+      }
+      return shown;
     }
     const since = loadPins()[plain(message.from)]?.since;
     if (since && plain(message.from) !== self && Number(message.at) > since) {

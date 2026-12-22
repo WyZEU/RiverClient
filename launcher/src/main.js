@@ -8529,19 +8529,64 @@ async function riverHistory(uuid, limit) {
   return { ...reply, messages: await revealMessages(reply.messages), encrypted: e2e.sealsTo(uuid) };
 }
 
-async function sendRiverMessage(uuid, raw) {
+/*
+  A photo or voice message is encrypted with a key of its own before it leaves. The key
+  travels inside the sealed message, so River only holds bytes it cannot read. The game
+  has the same in MediaCrypto.java.
+*/
+async function uploadRiverMedia(uuid, bytes) {
+  const key = crypto.randomBytes(32);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const data = Buffer.concat([cipher.update(bytes), cipher.final(), cipher.getAuthTag()]);
+  const reply = await riverSocialCall("/dm/media/put", { uuid, data: data.toString("base64") });
+  if (!reply?.media) return { error: reply?.message || "That could not be uploaded." };
+  return { media: reply.media, key: key.toString("base64"), iv: iv.toString("base64") };
+}
+
+async function downloadRiverMedia({ uuid, media, key, iv } = {}) {
+  const reply = await riverSocialCall("/dm/media/get", { uuid, id: media });
+  if (!reply?.data) return { ok: false, message: reply?.message || "That is no longer available." };
+  try {
+    const data = Buffer.from(reply.data, "base64");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", Buffer.from(key, "base64"), Buffer.from(iv, "base64"));
+    decipher.setAuthTag(data.subarray(-16));
+    return { ok: true, data: Buffer.concat([decipher.update(data.subarray(0, -16)), decipher.final()]).toString("base64") };
+  } catch {
+    return { ok: false, message: "That could not be opened." };
+  }
+}
+
+/** Sends a message, or with [editId] changes one. [attach] describes a photo or voice message. */
+async function sendRiverMessage(uuid, raw, { editId = "", replyTo = "", attach = null, data = "" } = {}) {
   const text = String(raw || "").trim().slice(0, 512);
   if (containsProfanity(text)) return { ok: false, message: "That message contains language River does not allow." };
   const e2e = await riverEncryption();
   let sealed = null;
+  let extra = null;
+  let media = "";
   try {
     sealed = e2e ? await e2e.seal(uuid, text) : null;
+    if (attach) {
+      if (!sealed) return { ok: false, message: "They need to open River once before you can send that." };
+      const uploaded = await uploadRiverMedia(uuid, Buffer.from(String(data), "base64"));
+      if (uploaded.error) return { ok: false, message: uploaded.error };
+      media = uploaded.media;
+      extra = await e2e.seal(uuid, JSON.stringify({ ...attach, ...uploaded }));
+    }
   } catch {
     return { ok: false, message: "Could not encrypt that message. Try again." };
   }
-  const reply = await riverSocialCall("/dm/send", sealed ? { uuid, text: "", e2e: sealed } : { uuid, text });
-  if (sealed && reply?.sent) {
+  const reply = await riverSocialCall(editId ? "/dm/edit" : "/dm/send", {
+    uuid,
+    ...(sealed ? { text: "", e2e: sealed } : { text }),
+    ...(editId ? { id: editId } : {}),
+    ...(replyTo ? { replyTo } : {}),
+    ...(extra ? { extra, media } : {})
+  });
+  if (reply?.sent) {
     delete reply.sent.e2e;
+    delete reply.sent.extra;
     reply.sent.text = text;
   }
   return reply;
@@ -8583,7 +8628,12 @@ ipcMain.handle("launcher:river-social", async (_event, request = {}) => {
     case "unblock": return riverSocialCall("/unblock", { uuid: payload.uuid });
     case "blocked": return riverSocialCall("/blocked", {});
     case "history": return riverHistory(payload.uuid, payload.limit);
-    case "send": return sendRiverMessage(payload.uuid, payload.text);
+    case "send": return sendRiverMessage(payload.uuid, payload.text, {
+      replyTo: payload.replyTo, attach: payload.attach, data: payload.data
+    });
+    case "edit": return sendRiverMessage(payload.uuid, payload.text, { editId: payload.id });
+    case "delete": return riverSocialCall("/dm/delete", { uuid: payload.uuid, id: payload.id });
+    case "media": return downloadRiverMedia(payload);
     default: return { ok: false, message: `Unknown social action: ${action}` };
   }
 });

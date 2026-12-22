@@ -29,6 +29,7 @@ module.exports = {
     minimumSystemVersion: "12.0",
     icon: "build/icon.icns",
     identity: signed ? process.env.CSC_NAME : "-",
+    extendInfo: { NSMicrophoneUsageDescription: "River records your voice messages." },
     hardenedRuntime: signed,
     entitlements: "scripts/macos/entitlements.plist",
     entitlementsInherit: "scripts/macos/entitlements.plist",
