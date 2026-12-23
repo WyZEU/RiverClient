@@ -90,6 +90,7 @@ object NewYear {
         val font = client.font
         line(g, font, "Happy New Year!", g.guiHeight() / 4f, 3f, (a shl 24) or 0xFFD84A)
         line(g, font, year.toString(), g.guiHeight() / 4f + 34f, 2f, (a shl 24) or 0xFFFFFF)
+        line(g, font, "from River Client", g.guiHeight() / 4f + 58f, 2f, (a shl 24) or 0xFFFFFF)
     }
 
     private fun line(g: GuiGraphics, font: net.minecraft.client.gui.Font, text: String, y: Float, scale: Float, color: Int) {
