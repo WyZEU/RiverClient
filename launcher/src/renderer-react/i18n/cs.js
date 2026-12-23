@@ -601,5 +601,15 @@ export const cs = {
   "Instance deleted.": "Instance smazána.",
   "Recommended": "Doporučeno",
   "Exported instance.": "Instance exportována.",
-  "Could not delete the instance.": "Instanci se nepodařilo smazat."
+  "Could not delete the instance.": "Instanci se nepodařilo smazat.",
+  "Your {year} Wrapped": "Tvůj Wrapped {year}",
+  "Made on this PC. Nothing is uploaded.": "Vytvořeno na tomto počítači. Nic se nenahrává.",
+  "Copy image": "Kopírovat obrázek",
+  "Image copied.": "Obrázek zkopírován.",
+  "Could not copy the image.": "Obrázek se nepodařilo zkopírovat.",
+  "Time played on River, all time": "Čas hraní na Riveru, celkem",
+  "Favourite version": "Oblíbená verze",
+  "Most played instance": "Nejhranější instance",
+  "Longest session": "Nejdelší relace",
+  "The rows above are from your last {n} sessions.": "Řádky výše jsou z posledních {n} relací."
 };

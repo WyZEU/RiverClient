@@ -145,6 +145,7 @@ object RiverRuntime {
         dev.wyz.clientcore.net.RiverSocial.tick(client)
         dev.wyz.clientcore.media.MusicJam.tick(client)
         dev.wyz.clientcore.ui.SeasonEvent.tick(client)
+        dev.wyz.clientcore.ui.NewYear.tick(client)
         dev.wyz.clientcore.ui.FriendMessageToasts.tick(client)
         dev.wyz.clientcore.ui.tooltip.ContainerTooltips.tick(client)
         ModuleRegistry.tick(client)
@@ -157,6 +158,7 @@ object RiverRuntime {
         HudRenderer.render(client, graphics, tickDelta)
         // Drawn after the HUD so a message is never hidden behind a module.
         dev.wyz.clientcore.ui.FriendMessageToasts.render(client, graphics)
+        dev.wyz.clientcore.ui.NewYear.render(client, graphics)
     }
 
     @Suppress("UNUSED_PARAMETER")

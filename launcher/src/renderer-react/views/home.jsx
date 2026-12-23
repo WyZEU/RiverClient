@@ -14,6 +14,7 @@ import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Separator } from "../components/ui/separator";
 import { useT } from "../i18n/context.jsx";
+import { WrappedButton } from "../components/wrapped";
 
 /**
  * One of the two river shots that ship in assets/, picked once per launcher session the
@@ -63,6 +64,7 @@ export function PlaytimeStat({ settings, notify, className }) {
   };
 
   return (
+    <span className="inline-flex items-center">
     <button
       onClick={toggle}
       className={cn("inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground", className)}
@@ -71,6 +73,8 @@ export function PlaytimeStat({ settings, notify, className }) {
       <Clock className="size-3" />
       {formatPlaytime(shownMs || 0)} {mode === "river" ? t("on River") : t("played")}
     </button>
+    <WrappedButton notify={notify} />
+    </span>
   );
 }
 

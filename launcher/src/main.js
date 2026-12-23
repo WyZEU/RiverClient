@@ -4745,6 +4745,13 @@ ipcMain.handle("logs:ready", () => {
   return { language: readSettings().launcherLanguage || "en" };
 });
 
+ipcMain.handle("launcher:copy-image", (_event, dataUrl) => {
+  const image = nativeImage.createFromDataURL(String(dataUrl || ""));
+  if (image.isEmpty()) return false;
+  clipboard.writeImage(image);
+  return true;
+});
+
 ipcMain.handle("logs:copy", (_event, text) => {
   clipboard.writeText(String(text || ""));
   return true;

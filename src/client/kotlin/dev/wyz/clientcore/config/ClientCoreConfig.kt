@@ -6,6 +6,8 @@ data class ClientCoreConfig(
     var theme: String? = "river",
     /** The season whose theme was last switched on for this player, so it is only ever done once. */
     var seasonOffered: String? = null,
+    /** The last year whose midnight fireworks were shown. */
+    var newYearSeen: Int = 0,
     /** Gradient start hex (0xRRGGBB) used when [theme] is "custom". */
     var themeCustom: Int = 0x7A8CFF,
     /** Gradient end hex (0xRRGGBB) used when [theme] is "custom". Default matches
