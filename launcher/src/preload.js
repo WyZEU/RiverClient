@@ -45,7 +45,7 @@ contextBridge.exposeInMainWorld("clientcore", {
   microsoftLogin: () => ipcRenderer.invoke("launcher:microsoft-login"),
   microsoftLogout: () => ipcRenderer.invoke("launcher:microsoft-logout"),
   getSessionHistory: () => ipcRenderer.invoke("launcher:get-session-history"),
-  copyImage: (dataUrl) => ipcRenderer.invoke("launcher:copy-image", dataUrl),
+  copyImage: (rect) => ipcRenderer.invoke("launcher:copy-image", rect),
   getPlaytimeSummary: () => ipcRenderer.invoke("launcher:get-playtime-summary"),
   setSocialStatus: (status) => ipcRenderer.invoke("launcher:set-social-status", status),
   getPlayerSkin: (name) => ipcRenderer.invoke("launcher:get-player-skin", name),

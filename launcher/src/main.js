@@ -4745,8 +4745,11 @@ ipcMain.handle("logs:ready", () => {
   return { language: readSettings().launcherLanguage || "en" };
 });
 
-ipcMain.handle("launcher:copy-image", (_event, dataUrl) => {
-  const image = nativeImage.createFromDataURL(String(dataUrl || ""));
+ipcMain.handle("launcher:copy-image", async (event, rect) => {
+  // A picture of the card exactly as it is on screen, skin and pixel font included.
+  const image = await event.sender.capturePage({
+    x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height)
+  });
   if (image.isEmpty()) return false;
   clipboard.writeImage(image);
   return true;
