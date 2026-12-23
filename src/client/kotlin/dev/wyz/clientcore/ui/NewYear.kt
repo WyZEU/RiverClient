@@ -97,7 +97,7 @@ object NewYear {
         if (second > 10 || second == lastBeep) return
         lastBeep = second
         client.soundManager.play(
-            SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, if (second <= 3) 1.6f else 1.0f, 0.5f)
+            SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), if (second <= 3) 1.6f else 1.0f, 0.5f)
         )
     }
 
