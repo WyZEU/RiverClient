@@ -1,12 +1,16 @@
 package dev.wyz.clientcore.module.impl
 
+import dev.wyz.clientcore.RiverRuntime
 import dev.wyz.clientcore.module.Module
 import dev.wyz.clientcore.module.ModuleCategory
 import dev.wyz.clientcore.module.settings.BoolSetting
+import dev.wyz.clientcore.module.settings.KeybindSetting
 import dev.wyz.clientcore.module.settings.SectionSetting
 import dev.wyz.clientcore.module.settings.Setting
 import dev.wyz.clientcore.ui.ClientUi
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
+import net.minecraft.network.chat.Component
 //? if >=26.1 {
 /*import dev.wyz.clientcore.compat.*
 *///?} else {
@@ -22,7 +26,7 @@ import net.minecraft.world.level.LightLayer
  * The facing badge was already drawn here, so Direction was near-duplicate work
  * before the merge.
  */
-class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing, biome and speed", ModuleCategory.HUD, "item:minecraft:compass", 8, 26) {
+class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing, biome and a copy key", ModuleCategory.HUD, "item:minecraft:compass", 8, 26) {
     // Axis and row labels have their own colours, so there is no label colour to set.
     override val styleOpts: Set<StyleOpt>
         get() = if (showFacing()) super.styleOpts - StyleOpt.LABEL + StyleOpt.ACCENT else super.styleOpts - StyleOpt.LABEL
@@ -62,7 +66,30 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
         lastZ = player.z
     }
 
+    /** The key that copies your position. It works with the readout hidden too. */
+    fun copyKey(): Int {
+        val own = scalar("copy_key", -2)
+        if (own != -2) return own
+        // Copying used to be a module of its own: carry its key over once.
+        val old = RiverRuntime.config.modules["coords_copy"]
+        val carried = if (old != null && old.enabled) old.keybind else -1
+        setScalar("copy_key", carried)
+        return carried
+    }
+
+    fun copyPosition(client: Minecraft) {
+        val pos = (client.player ?: return).blockPosition()
+        val text = "${pos.x} ${pos.y} ${pos.z}"
+        client.keyboardHandler.clipboard = text
+        client.gui.chat.addMessage(
+            Component.literal("[River] ").withStyle(ChatFormatting.AQUA)
+                .append(Component.literal("Copied $text").withStyle(ChatFormatting.GRAY))
+        )
+    }
+
     override fun addModuleSettings(list: MutableList<Setting>) {
+        list.add(SectionSetting("Copy"))
+        list.add(KeybindSetting("Copy key", { copyKey() }, { setScalar("copy_key", it) }))
         list.add(SectionSetting("Info"))
         list.add(BoolSetting("Show biome", { flag("biome", true) }, { setFlag("biome", it) }))
         list.add(BoolSetting("Show entity count", { flag("entities", false) }, { setFlag("entities", it) }))
@@ -70,6 +97,7 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
         list.add(BoolSetting("Show light level", { flag("light", false) }, { setFlag("light", it) }))
         list.add(BoolSetting("Show facing", { flag("facing", true) }, { setFlag("facing", it) }))
         list.add(BoolSetting("Show speed", { flag("speed", false) }, { setFlag("speed", it) }))
+        list.add(BoolSetting("Show Nether position", { flag("portal", false) }, { setFlag("portal", it) }))
     }
 
     /** F3-style "rendered/total" entity count, or just the total if the renderer stat is unavailable. */
@@ -128,9 +156,18 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
             rows.add(Row("Light", LABEL, "B$block S$sky", 0))
         }
         if (showSpeed()) rows.add(Row("Speed", LABEL, "%.2f b/s".format(speed), 0))
+        if (flag("portal", false)) portalRow(level, pos.x, pos.z)?.let { rows.add(it) }
         shownRows = rows
         shownFacing = if (showFacing()) facing(player.yRot) else ""
         drawCoords(client, graphics, rows, shownFacing)
+    }
+
+    /** Where a portal here comes out: Nether coordinates in the Overworld, and the other way round. */
+    private fun portalRow(level: net.minecraft.world.level.Level, px: Int, pz: Int): Row? = when (level.dimension()) {
+        net.minecraft.world.level.Level.OVERWORLD ->
+            Row("Nether", LABEL, "${Math.floorDiv(px, 8)}, ${Math.floorDiv(pz, 8)}", 0)
+        net.minecraft.world.level.Level.NETHER -> Row("Over.", LABEL, "${px * 8}, ${pz * 8}", 0)
+        else -> null
     }
 
     override fun renderEditorPreview(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
@@ -143,6 +180,7 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
         if (showDimension()) rows.add(Row("Dim", LABEL, "Overworld", 0))
         if (showLight()) rows.add(Row("Light", LABEL, "B0 S15", 0))
         if (showSpeed()) rows.add(Row("Speed", LABEL, "5.61 b/s", 0))
+        if (flag("portal", false)) rows.add(Row("Nether", LABEL, "-56, -9", 0))
         drawCoords(client, graphics, rows, if (showFacing()) "NE" else "")
     }
 

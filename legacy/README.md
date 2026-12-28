@@ -1,22 +1,34 @@
-# River for Minecraft 1.8.9
+# River for 1.8.9 and 1.16.x
 
-A separate build from the main client (`../src`, Stonecutter, 1.21+). 1.8.9 has no Fabric
-API, runs on Java 8, uses LWJGL 2 and renders with fixed-function GL, so the main client's
-code cannot be compiled for it; it is ported here, on Legacy Fabric.
+Two small builds, separate from the main client (`../src`, Stonecutter, 1.21+), which is
+written for much newer Minecraft. They share the menu, modules and HUD editor in
+`common/`; each has a thin platform layer and a few mixins.
 
-    ./gradlew build        # build/libs/river-legacy-<version>.jar
-    ./gradlew runClient    # dev client on Java 8 (downloaded by Gradle)
+| Minecraft | Folder | Loader | Java |
+| --- | --- | --- | --- |
+| 1.8.9 | this one | Legacy Fabric | 8 |
+| 1.16 to 1.16.5 | `mc116/` (one jar, built against 1.16.5) | Fabric | 8 |
 
-Gradle itself needs Java 17+ (JAVA_HOME=jdk-21). Logging through log4j is broken in the dev
-client (1.8.9 ships log4j 2.0-beta9), so dev output uses stdout.
+    ./gradlew build              # build/release/clientcore-<River version>+1.8.9.jar
+    ./gradlew -p mc116 build     # mc116/build/release/, one copy per 1.16 release
 
-## Plan
+Gradle itself needs Java 17+. Neither build needs Fabric API or fabric-language-kotlin: the
+Kotlin stdlib is inside the jar. Release workflows run both builds before
+`launcher/scripts/prepare-windows-release.js`, which picks the jars up.
 
-1. **Scaffold** - Legacy Fabric 1.8.9 + Kotlin (stdlib bundled), boots in dev. Done.
-2. **Launcher** - 1.8.9 instances: Legacy Fabric loader from meta.legacyfabric.net, a Java 8
-   runtime, LWJGL 2 natives, the legacy `minecraftArguments` launch format, and this jar
-   bundled like the clientcore jars.
-3. **Drawing layer** - a small 2D API over Tessellator/GlStateManager (rects, rounded rects,
-   text, textures, scissor) so the main client's UI code ports with few changes.
-4. **Port, in order** - title screen, Right Shift menu + config/profiles, HUD modules and the
-   HUD editor, cosmetics (capes, badge), friends and presence, then the rest.
+## Test without a visible window
+
+    JAVA_TOOL_OPTIONS="-Driver.devshot=world" ./gradlew runClient
+    JAVA_TOOL_OPTIONS="-Driver.devshot=world" ./gradlew -p mc116 runClient
+
+`world` opens a test world, takes screenshots into `run/screenshots/`, prints
+`[River] check PASS/FAIL` lines and quits. `title` stops at the title screen. Set
+`soundCategory_master:0.0` in `run/options.txt`.
+
+## In it
+
+FPS, CPS, ping, server address, clock, coordinates, potion effects, armor, keystrokes,
+toggle sprint, zoom, fullbright. Right Shift opens the menu.
+
+Not ported: title screen, cosmetics, friends and presence, phone, waypoints and the other
+modules of the main client.

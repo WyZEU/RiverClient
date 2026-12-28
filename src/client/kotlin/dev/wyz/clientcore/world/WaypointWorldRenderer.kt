@@ -53,8 +53,14 @@ object WaypointWorldRenderer {
     private const val LABEL_CLAMP_DISTANCE = 24.0
     private const val LABEL_SCALE_PER_BLOCK = 0.0035f
     private const val FULL_BRIGHT = 15728880
-    private const val BEAM_HALF_WIDTH = 0.18f
-    private const val BEAM_HEIGHT = 48f
+    /** The beam's bright centre and the soft light around it, in blocks. */
+    private const val BEAM_CORE = 0.16f
+    private const val BEAM_GLOW = 0.42f
+    private const val BEAM_HEIGHT = 200f
+    /** Where the beam starts to fade out, above its base. */
+    private const val BEAM_SOLID = 48f
+    /** A far beam is pulled in to this distance, so it can still be seen in its direction. */
+    private const val BEAM_CLAMP = 150.0
 
     /*
       Walking up to a waypoint, the beam, the tinted shell and the label fade out until
@@ -87,19 +93,22 @@ object WaypointWorldRenderer {
     }
 
     private fun shouldRender(client: Minecraft): Boolean {
-        val module = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return false
-        if (!module.active) return false
         if (client.level == null || client.player == null || HudRenderer.inReplay()) return false
-        return module.editorWaypointSettings().showWorldMarkers
+        return true
+    }
+
+    private fun shownWaypoints(client: Minecraft): List<WaypointData> {
+        val module = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return emptyList()
+        if (!module.active || !module.editorWaypointSettings().showWorldMarkers) return emptyList()
+        return module.visibleWaypoints(client)
     }
 
 //? if >=26.2 {
 /*    private fun render(context: LevelRenderContext) {
         val client = Minecraft.getInstance()
         if (!shouldRender(client)) return
-        val module = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return
-        val waypoints = module.visibleWaypoints(client)
-        if (waypoints.isEmpty()) return
+        val waypoints = shownWaypoints(client)
+        if (waypoints.isEmpty() && !WorldExtras.active()) return
 
         val camera = client.gameRenderer.mainCamera()
         val cameraPos = camera.position()
@@ -123,9 +132,8 @@ object WaypointWorldRenderer {
 /*    private fun render(context: LevelRenderContext) {
         val client = Minecraft.getInstance()
         if (!shouldRender(client)) return
-        val module = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return
-        val waypoints = module.visibleWaypoints(client)
-        if (waypoints.isEmpty()) return
+        val waypoints = shownWaypoints(client)
+        if (waypoints.isEmpty() && !WorldExtras.active()) return
 
         val camera = client.gameRenderer.mainCamera
         val cameraPos = camera.position()
@@ -147,9 +155,8 @@ object WaypointWorldRenderer {
     private fun render(context: WorldRenderContext) {
         val client = Minecraft.getInstance()
         if (!shouldRender(client)) return
-        val module = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return
-        val waypoints = module.visibleWaypoints(client)
-        if (waypoints.isEmpty()) return
+        val waypoints = shownWaypoints(client)
+        if (waypoints.isEmpty() && !WorldExtras.active()) return
 
         val camera = client.gameRenderer.mainCamera
         val cameraPos = camera.position()
@@ -168,9 +175,8 @@ object WaypointWorldRenderer {
 /*    private fun render(context: WorldRenderContext) {
         val client = Minecraft.getInstance()
         if (!shouldRender(client)) return
-        val module = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return
-        val waypoints = module.visibleWaypoints(client)
-        if (waypoints.isEmpty()) return
+        val waypoints = shownWaypoints(client)
+        if (waypoints.isEmpty() && !WorldExtras.active()) return
 
         val camera = client.gameRenderer.mainCamera
         val cameraPos = camera.position()
@@ -189,9 +195,8 @@ object WaypointWorldRenderer {
 /*    private fun render(context: WorldRenderContext) {
         val client = Minecraft.getInstance()
         if (!shouldRender(client)) return
-        val module = ModuleRegistry.get<WaypointsModule>("waypoints") ?: return
-        val waypoints = module.visibleWaypoints(client)
-        if (waypoints.isEmpty()) return
+        val waypoints = shownWaypoints(client)
+        if (waypoints.isEmpty() && !WorldExtras.active()) return
 
         val camera = client.gameRenderer.mainCamera
         val cameraPos = camera.getPosition()
@@ -217,6 +222,10 @@ object WaypointWorldRenderer {
         quads: VertexConsumer,
         cameraPos: Vec3
     ) {
+        val beams = ModuleRegistry.get<WaypointsModule>("waypoints")?.beam() != false
+        val viewDistance = Minecraft.getInstance().options.renderDistance().get() * 16.0 - 8.0
+        val reach = viewDistance.coerceIn(48.0, BEAM_CLAMP)
+        val seconds = (dev.wyz.clientcore.dev.DevClock.millis() % 3_600_000L) / 1000f
         waypoints.forEach { wp ->
             val color = WaypointsModule.colorOf(wp)
             val fade = fadeAt(blockDistance(wp, cameraPos))
@@ -225,20 +234,30 @@ object WaypointWorldRenderer {
             val bz = (wp.z - cameraPos.z).toFloat()
             // Fully faded geometry is not emitted at all rather than sent at alpha 0.
             if (fade > 0.01f) {
-                drawBeam(
-                    pose, quads,
-                    (wp.x + 0.5 - cameraPos.x).toFloat(),
-                    by,
-                    (wp.z + 0.5 - cameraPos.z).toFloat(),
-                    color,
-                    fade
-                )
+                if (beams) {
+                    var cx = wp.x + 0.5 - cameraPos.x
+                    var cz = wp.z + 0.5 - cameraPos.z
+                    val flat = sqrt(cx * cx + cz * cz)
+                    var wide = 1f
+                    var base = by
+                    if (flat > reach) {
+                        cx *= reach / flat
+                        cz *= reach / flat
+                        // Far away the beam has to reach well below the horizon to read as one.
+                        base = -40f
+                    }
+                    // Thicker with distance, or it thins to nothing.
+                    wide = (sqrt(cx * cx + cz * cz).toFloat() / 40f).coerceIn(1f, 3.2f)
+                    drawBeam(pose, quads, cx.toFloat(), base, cz.toFloat(), color, fade, wide, seconds)
+                }
                 // Same base height as the beam, so the highlighted block reads as the thing
                 // the beam is standing on rather than floating a block off it.
                 drawBlockHighlight(pose, quads, bx, by, bz, color, fade)
+                drawPing(pose, quads, bx + 0.5f, by + 1.02f, bz + 0.5f, color, fade, seconds)
             }
             drawBlockOutline(pose, quads, bx, by, bz, color)
         }
+        WorldExtras.quads(pose, quads, cameraPos)
     }
 
     /** Pass 2: labels. */
@@ -271,30 +290,48 @@ object WaypointWorldRenderer {
 *///?} else {
             poseStack.mulPose(camera.rotation())
 //?}
-            poseStack.scale(scale, -scale, scale)
+            // Looking straight at a marker makes it a little bigger and adds where it is.
+            val look = client.player?.getViewVector(1f)
+            val aimed = look != null && (dx * look.x + dy * look.y + dz * look.z) / dist > 0.996
+            val grow = if (aimed) 1.2f else 1f
+            poseStack.scale(scale * grow, -scale * grow, scale * grow)
 
-            val name = wp.name
-            val distText = "${dist.roundToInt()}m"
-            val nameW = font.width(name)
-            val totalW = nameW + 5 + font.width(distText)
-            val xStart = -totalW / 2f
+            val distText = if (dist >= 1000.0) "${(dist / 100).roundToInt() / 10.0}km" else "${dist.roundToInt()}m"
 
             // Soft pass visible through terrain, then a crisp pass where in view. Every
             // alpha, background included, scales with the fade.
-            val soft = scaled(0x88, fade)
+            val soft = scaled(0xAA, fade)
             val crisp = scaled(0xFF, fade)
-            val background = scaled(0x50, fade) shl 24
-            if (soft >= MIN_TEXT_ALPHA) {
-                text.draw(xStart, -10f, name, withAlpha(color, soft), Font.DisplayMode.SEE_THROUGH, background)
-                text.draw(xStart + nameW + 5, -10f, distText, withAlpha(0xE6E9F2, soft), Font.DisplayMode.SEE_THROUGH, background)
+            val background = scaled(0x60, fade) shl 24
+            fun line(value: String, y: Float, rgb: Int, behind: Int) {
+                val x = -font.width(value) / 2f
+                if (soft >= MIN_TEXT_ALPHA) text.draw(x, y, value, withAlpha(rgb, soft), Font.DisplayMode.SEE_THROUGH, behind)
+                text.draw(x, y, value, withAlpha(rgb, crisp), Font.DisplayMode.NORMAL, 0)
             }
-            text.draw(xStart, -10f, name, withAlpha(color, crisp), Font.DisplayMode.NORMAL, 0)
-            text.draw(xStart + nameW + 5, -10f, distText, withAlpha(0xE6E9F2, crisp), Font.DisplayMode.NORMAL, 0)
+            line("\u25C6", -23f, color, 0)
+            line(wp.name, -12f, 0xFFFFFF, background)
+            line(distText, -1f, 0xDDE1EA, background)
+            if (aimed) line("${wp.x} ${wp.y} ${wp.z}", 10f, 0xC3C8D4, background)
+            poseStack.popPose()
+        }
+        WorldExtras.labels(client, cameraPos) { x, y, z, label, color ->
+            poseStack.pushPose()
+            poseStack.translate((x - cameraPos.x).toFloat(), (y - cameraPos.y).toFloat(), (z - cameraPos.z).toFloat())
+//? if >=26.3 {
+            /*poseStack.rotate(camera.rotation())
+*///?} else {
+            poseStack.mulPose(camera.rotation())
+//?}
+            poseStack.scale(0.025f, -0.025f, 0.025f)
+            text.draw(-font.width(label) / 2f, -10f, label, color, Font.DisplayMode.NORMAL, 0x60000000)
             poseStack.popPose()
         }
     }
 
-    /** Four translucent faces rising from the base, fading out toward the top. */
+    /**
+     * A slowly turning beam: a bright thin core inside a soft outer light, steady for the first
+     * stretch and fading out high above, with short brighter bands travelling up it.
+     */
     private fun drawBeam(
         pose: PoseStack.Pose,
         consumer: VertexConsumer,
@@ -302,27 +339,85 @@ object WaypointWorldRenderer {
         y: Float,
         z: Float,
         color: Int,
-        fade: Float
+        fade: Float,
+        wide: Float,
+        seconds: Float
+    ) {
+        val turn = seconds * 0.9f
+        val solid = y + BEAM_SOLID
+        val top = y + BEAM_HEIGHT
+        val core = BEAM_CORE * wide
+        val glow = BEAM_GLOW * wide
+        val white = lighten(color)
+
+        tube(pose, consumer, x, z, core, turn, y, solid, white, scaled(230, fade), scaled(185, fade))
+        tube(pose, consumer, x, z, core, turn, solid, top, white, scaled(185, fade), 0)
+        tube(pose, consumer, x, z, glow, -turn * 0.6f, y, solid, color, scaled(105, fade), scaled(70, fade))
+        tube(pose, consumer, x, z, glow, -turn * 0.6f, solid, top, color, scaled(70, fade), 0)
+
+        for (n in 0 until 3) {
+            val at = y + ((seconds * 9f + n * 16f) % BEAM_SOLID)
+            val strength = 1f - (at - y) / BEAM_SOLID
+            val alpha = scaled((150 * strength).roundToInt(), fade)
+            tube(pose, consumer, x, z, glow * 0.8f, turn, at, at + 1.1f, white, 0, alpha)
+            tube(pose, consumer, x, z, glow * 0.8f, turn, at + 1.1f, at + 2.2f, white, alpha, 0)
+        }
+    }
+
+    /** Four faces round a vertical line, turned by [angle], with an alpha at each end. */
+    private fun tube(
+        pose: PoseStack.Pose, consumer: VertexConsumer, x: Float, z: Float, radius: Float, angle: Float,
+        y0: Float, y1: Float, color: Int, alpha0: Int, alpha1: Int
     ) {
         val r = (color shr 16) and 0xFF
         val g = (color shr 8) and 0xFF
         val b = color and 0xFF
-        val bottomAlpha = scaled(110, fade)
-        val topAlpha = 0
-        val w = BEAM_HALF_WIDTH
-        val top = y + BEAM_HEIGHT
-
-        fun face(x0: Float, z0: Float, x1: Float, z1: Float) {
-            consumer.addVertex(pose, x + x0, y, z + z0).setColor(r, g, b, bottomAlpha)
-            consumer.addVertex(pose, x + x1, y, z + z1).setColor(r, g, b, bottomAlpha)
-            consumer.addVertex(pose, x + x1, top, z + z1).setColor(r, g, b, topAlpha)
-            consumer.addVertex(pose, x + x0, top, z + z0).setColor(r, g, b, topAlpha)
+        var ax = kotlin.math.cos(angle) * radius
+        var az = kotlin.math.sin(angle) * radius
+        repeat(4) {
+            // The next corner is a quarter turn on.
+            val nx = -az
+            val nz = ax
+            consumer.addVertex(pose, x + ax, y0, z + az).setColor(r, g, b, alpha0)
+            consumer.addVertex(pose, x + nx, y0, z + nz).setColor(r, g, b, alpha0)
+            consumer.addVertex(pose, x + nx, y1, z + nz).setColor(r, g, b, alpha1)
+            consumer.addVertex(pose, x + ax, y1, z + az).setColor(r, g, b, alpha1)
+            ax = nx
+            az = nz
         }
+    }
 
-        face(-w, -w, w, -w)
-        face(w, -w, w, w)
-        face(w, w, -w, w)
-        face(-w, w, -w, -w)
+    /** A square ring that spreads from the top of the block and fades, to draw the eye to it. */
+    private fun drawPing(
+        pose: PoseStack.Pose, consumer: VertexConsumer, x: Float, y: Float, z: Float,
+        color: Int, fade: Float, seconds: Float
+    ) {
+        val t = (seconds / 1.8f) % 1f
+        val outer = 0.5f + t * 1.4f
+        val inner = outer - 0.09f
+        val alpha = scaled((200 * (1f - t)).roundToInt(), fade)
+        if (alpha <= 0) return
+        val r = (color shr 16) and 0xFF
+        val g = (color shr 8) and 0xFF
+        val b = color and 0xFF
+        fun quad(x0: Float, z0: Float, x1: Float, z1: Float) {
+            consumer.addVertex(pose, x + x0, y, z + z0).setColor(r, g, b, alpha)
+            consumer.addVertex(pose, x + x1, y, z + z0).setColor(r, g, b, alpha)
+            consumer.addVertex(pose, x + x1, y, z + z1).setColor(r, g, b, alpha)
+            consumer.addVertex(pose, x + x0, y, z + z1).setColor(r, g, b, alpha)
+        }
+        quad(-outer, -outer, outer, -inner)
+        quad(-outer, inner, outer, outer)
+        quad(-outer, -inner, -inner, inner)
+        quad(inner, -inner, outer, inner)
+    }
+
+    private fun lighten(color: Int): Int {
+        fun up(shift: Int): Int {
+            val channel = (color shr shift) and 0xFF
+            return channel + (255 - channel) / 5
+        }
+        return (up(16) shl 16) or (up(8) shl 8) or up(0)
     }
 
     /**

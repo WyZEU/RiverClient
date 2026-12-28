@@ -6,7 +6,6 @@ import dev.wyz.clientcore.module.impl.AutoReconnectModule
 import dev.wyz.clientcore.module.impl.ChatTweaksModule
 import dev.wyz.clientcore.module.impl.BlockOutlineModule
 import dev.wyz.clientcore.module.impl.CapeModule
-import dev.wyz.clientcore.module.impl.CoordsCopyModule
 import dev.wyz.clientcore.module.impl.CombatVisualsModule
 import dev.wyz.clientcore.module.impl.CosmeticsModule
 import dev.wyz.clientcore.module.impl.CountersModule
@@ -48,6 +47,10 @@ import dev.wyz.clientcore.module.impl.TotemCounterModule
 import dev.wyz.clientcore.module.impl.CooldownHudModule
 import dev.wyz.clientcore.module.impl.HitColorModule
 import dev.wyz.clientcore.module.impl.FlySpeedModule
+import dev.wyz.clientcore.module.impl.NickHiderModule
+import dev.wyz.clientcore.module.impl.HeightLimitModule
+import dev.wyz.clientcore.module.impl.LightOverlayModule
+import dev.wyz.clientcore.module.impl.TntCountdownModule
 import dev.wyz.clientcore.module.impl.FogModule
 import dev.wyz.clientcore.module.impl.TimeChangerModule
 import dev.wyz.clientcore.module.impl.ToggleSprintModule
@@ -133,8 +136,11 @@ object ModuleRegistry {
         register(WaypointsModule())
         register(ChatTweaksModule())
         register(MacrosModule())
+        register(NickHiderModule())
+        register(HeightLimitModule())
+        register(LightOverlayModule())
+        register(TntCountdownModule())
         register(TiersModule())
-        register(CoordsCopyModule())
         register(TimeChangerModule())
         register(AutoReconnectModule())
         register(AutoGGModule())
@@ -197,6 +203,7 @@ object ModuleRegistry {
         get<ToggleSprintModule>("toggle_sprint")?.sync(client)
         get<FreelookModule>("freelook")?.sync(client)
         get<FlySpeedModule>("fly_speed")?.sync(client)
+        get<NickHiderModule>("nick_hider")?.sync(client)
     }
 
     fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {

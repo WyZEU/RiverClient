@@ -42,6 +42,8 @@ object ClientKeybinds {
     private var zoomKeyBound = Int.MIN_VALUE
     private var socialWasDown = false
     private var cinematicWasDown = false
+    private var copyWasDown = false
+    private var markWasDown = false
     private var profileWasDown = false
 
     fun initialize() = Unit
@@ -176,6 +178,18 @@ object ClientKeybinds {
             }
             moduleKeyState[module.id] = down
         }
+
+        val coords = ModuleRegistry.get<dev.wyz.clientcore.module.impl.CoordinatesModule>("coordinates")
+        val copyKey = coords?.copyKey() ?: -1
+        val copyDown = !typing && copyKey >= 0 && GLFW.glfwGetKey(window, copyKey) == GLFW.GLFW_PRESS
+        if (copyDown && !copyWasDown) coords?.copyPosition(client)
+        copyWasDown = copyDown
+
+        val waypoints = ModuleRegistry.get<dev.wyz.clientcore.module.impl.WaypointsModule>("waypoints")
+        val markKey = if (waypoints?.active == true) waypoints.markKey() else -1
+        val markDown = !typing && markKey >= 0 && GLFW.glfwGetKey(window, markKey) == GLFW.GLFW_PRESS
+        if (markDown && !markWasDown) waypoints?.markLookedAt(client)
+        markWasDown = markDown
 
         val zoom = ModuleRegistry.get<ZoomModule>("zoom")
         if (zoom != null && zoom.active) {

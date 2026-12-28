@@ -16,12 +16,16 @@ public final class Theme {
    public final int separator;
    public final int field;
    public final int bar;
-   public final int accent = -16087809;
+   public static final String[] ACCENT_NAMES = new String[]{"Blue", "Teal", "Violet", "Pink", "Orange", "Green"};
+   public static final int[] ACCENTS = new int[]{-16087809, -16213076, -8362774, -2930574, -2790656, -13727400};
+   /** The chosen colour of buttons, links and your own messages. */
+   public static int ACCENT = -16087809;
+   public int accent = -16087809;
    public final int green = -13577896;
    public final int red = -47814;
    public final int orange = -24822;
    public final int yellow = -10742;
-   public final int bubbleMe = -16087809;
+   public int bubbleMe = -16087809;
    public final int bubbleMeText = -1;
    public final int bubbleThem;
    public final int bubbleThemText;
@@ -57,6 +61,12 @@ public final class Theme {
          this.bubbleThem = -1447445;
          this.bubbleThemText = -16777216;
       }
+   }
+
+   public static void use(int index) {
+      ACCENT = ACCENTS[Math.floorMod(index, ACCENTS.length)];
+      DARK.accent = DARK.bubbleMe = ACCENT;
+      LIGHT.accent = LIGHT.bubbleMe = ACCENT;
    }
 
    public static int alpha(int color, float a) {

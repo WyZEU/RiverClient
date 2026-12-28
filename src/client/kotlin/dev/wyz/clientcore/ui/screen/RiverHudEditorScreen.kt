@@ -2,6 +2,8 @@ package dev.wyz.clientcore.ui.screen
 
 import dev.wyz.clientcore.RiverRuntime
 import dev.wyz.clientcore.hud.HudLayout
+import dev.wyz.clientcore.hud.VanillaHud
+import dev.wyz.clientcore.hud.VanillaHudPart
 import dev.wyz.clientcore.module.Module
 import dev.wyz.clientcore.module.ModuleRegistry
 import dev.wyz.clientcore.ui.ClientUi
@@ -156,9 +158,13 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         hits.add(Hit(x, y, x + w, y + h, onClick))
     }
 
-    /** Only enabled elements appear in the editor; disabled ones vanish from the layout. */
+    /**
+     * Only enabled elements appear in the editor; disabled ones vanish from the layout. The
+     * game's own parts come first, so River's elements win where the two overlap.
+     */
     private fun editableModules(): List<Module> =
-        ModuleRegistry.all.filter { it.acceptsDraggablePosition() && it.enabled }
+        VanillaHud.editable(net.minecraft.client.Minecraft.getInstance()) +
+            ModuleRegistry.all.filter { it.acceptsDraggablePosition() && it.enabled }
 
     /** Dev screenshots only: open with [module] selected. */
     fun selectForDevShot(module: Module?) = select(module)
@@ -189,7 +195,8 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
 
         // Keep un-placed elements flowing in their stacks.
         HudLayout.apply(client, includeDisabled = false)
-        selected?.let { if (!it.enabled) select(null) }
+        // Turning Game HUD off takes its parts out of the editor.
+        selected?.let { if (!it.enabled || (it is VanillaHudPart && it !in VanillaHud.editable(client))) select(null) }
 
         val snapMargin = 4
 
@@ -220,7 +227,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
                 ClientUi.menuFrame = true
             }
 
-            if (isSelected) drawResizeHandle(g, module, mw, mh, mouseX.toDouble(), mouseY.toDouble())
+            if (isSelected && module !is VanillaHudPart) drawResizeHandle(g, module, mw, mh, mouseX.toDouble(), mouseY.toDouble())
 
             val border = when {
                 isDragging -> ClientUi.ACCENT_B
@@ -230,7 +237,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
             }
             ClientUi.drawRoundedBorder(g, module.x - 3, module.y - 3, mw + 6, mh + 6, 6, border)
             if (hovered) hoveredModule = module
-            if (module.x < width / 2 + 66 && module.x + mw > width / 2 - 66 &&
+            if (module !is VanillaHudPart && module.x < width / 2 + 66 && module.x + mw > width / 2 - 66 &&
                 module.y < height / 2 + 64 && module.y + mh > height / 2 - 64) dockClear = false
         }
 
@@ -295,13 +302,16 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
 
         dev.wyz.clientcore.ui.RiverText.drawBold(g, font, trimTo(module.displayName, pw - 83), px + 10, top + 9, ClientUi.TEXT, false)
         g.drawString(font, trimTo(module.description, pw - 20), px + 10, top + 24, ClientUi.MUTED, false)
-        val toggleX = px + pw - 64
-        val overToggle = mouseX in toggleX - 3..toggleX + 37 && mouseY in top + 3..top + 22
-        ClientUi.drawMinimalToggle(g, toggleX, top + 6, module.enabled, overToggle, "editor:" + module.id)
-        hit(toggleX - 3, top + 3, 40, 19) {
-            module.enabled = false
-            select(null)
-            RiverRuntime.saveConfig()
+        // The game's own parts have no switch: Game HUD is what turns moving them on.
+        if (module !is VanillaHudPart) {
+            val toggleX = px + pw - 64
+            val overToggle = mouseX in toggleX - 3..toggleX + 37 && mouseY in top + 3..top + 22
+            ClientUi.drawMinimalToggle(g, toggleX, top + 6, module.enabled, overToggle, "editor:" + module.id)
+            hit(toggleX - 3, top + 3, 40, 19) {
+                module.enabled = false
+                select(null)
+                RiverRuntime.saveConfig()
+            }
         }
         val closeX = px + pw - 22
         val closeHovered = mouseX in closeX..(closeX + 14) && mouseY in (top + 6)..(top + 20)
@@ -341,15 +351,20 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         val edit = x + w - 40
         val hide = x + w - 20
         RiverIcons.draw(g, "gear", edit + 4, y + 4, 11, if (mx in edit until hide && my in y..y + 19) ClientUi.ACCENT_B else ClientUi.MUTED)
-        RiverIcons.draw(g, "x", hide + 4, y + 4, 11, if (mx in hide..hide + 20 && my in y..y + 19) ClientUi.DANGER else ClientUi.MUTED)
+        val part = module is VanillaHudPart
+        RiverIcons.draw(g, if (part) "reset" else "x", hide + 4, y + 4, 11, if (mx in hide..hide + 20 && my in y..y + 19) ClientUi.DANGER else ClientUi.MUTED)
         hit(x, y, w - 21, 19) { select(module) }
-        hit(hide, y, 20, 19) { module.enabled = false; quickModule = null }
+        hit(hide, y, 20, 19) {
+            if (part) module.resetPosition() else module.enabled = false
+            quickModule = null
+        }
     }
 
     private fun resetLayout() {
         val now = System.currentTimeMillis()
         if (now - resetArmedAt < 3000) {
             ModuleRegistry.all.filter { it.acceptsDraggablePosition() }.forEach { it.resetPosition() }
+            VanillaHud.parts.forEach { it.resetPosition() }
             resetArmedAt = 0
         } else resetArmedAt = now
     }
@@ -437,6 +452,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
 
         if (pickerOpen || dragging != null || resizing != null) return
         val hint = when {
+            selected is VanillaHudPart -> "Drag to move"
             selected != null -> "Scroll to resize"
             elements.none { it.enabled } -> "Choose an element to start"
             else -> "Drag to move"
@@ -481,7 +497,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
 
         // The handle is only drawn on the selected module, so it gets first refusal
         // on the click - otherwise the module underneath starts moving instead.
-        selected?.let { module ->
+        selected?.takeIf { it !is VanillaHudPart }?.let { module ->
             val (mw, mh) = module.editorApproximateSize(client)
             if (overHandle(module, mw, mh, mx, my)) {
                 resizing = module
@@ -651,7 +667,7 @@ class RiverHudEditorScreen(private val parent: Screen?) : Screen(Component.liter
         val client = minecraft ?: return false
         editableModules().asReversed().forEach { module ->
             val (mw, mh) = module.editorApproximateSize(client)
-            if (mouseX >= module.x && mouseX <= module.x + mw && mouseY >= module.y && mouseY <= module.y + mh) {
+            if (module !is VanillaHudPart && mouseX >= module.x && mouseX <= module.x + mw && mouseY >= module.y && mouseY <= module.y + mh) {
                 module.editorSetScalePercent(module.editorScalePercent() + (deltaY * 5).roundToInt())
                 return true
             }

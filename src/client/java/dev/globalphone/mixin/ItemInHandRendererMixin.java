@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Shows the arm holding the phone in place of whatever the main hand has. */
+/** Shows the arm holding the phone in place of whatever that hand has. */
 //? if >=26.3 {
 /*@Mixin(FirstPersonHandsAndItemsRenderer.class)
 *///?} else {
@@ -37,12 +37,20 @@ public abstract class ItemInHandRendererMixin {
    private void globalphone$holdPhone(AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand,
 //?}
       float swing, ItemStack stack, float equip, PoseStack pose, SubmitNodeCollector nodes, int light, CallbackInfo ci) {
-      if (hand == InteractionHand.MAIN_HAND && PhoneHand.showing()) {
+      // With the camera app up you are looking through the phone, not at your own hand.
+      if (dev.globalphone.client.Camera.live()) {
+         ci.cancel();
+      } else if (PhoneHand.showing()) {
 //? if >=26.3 {
-/*         HumanoidArm arm = net.minecraft.client.Minecraft.getInstance().player.getMainArm();
+/*         HumanoidArm main = net.minecraft.client.Minecraft.getInstance().player.getMainArm();
 *///?} else {
-         HumanoidArm arm = player.getMainArm();
+         HumanoidArm main = player.getMainArm();
 //?}
+         HumanoidArm arm = PhoneHand.arm(main);
+         if (hand != (arm == main ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND)) {
+            return;
+         }
+
          PhoneHand.draw(pose, nodes, light, arm == HumanoidArm.RIGHT ? 1 : -1, equip, swing);
          ci.cancel();
       }

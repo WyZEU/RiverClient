@@ -22,13 +22,14 @@ public final class HeldPhoneLayer extends RenderLayer<AvatarRenderState, PlayerM
    @Override
    public void submit(PoseStack pose, SubmitNodeCollector nodes, int light, AvatarRenderState state, float yRot, float xRot) {
       // In a selfie the phone is the camera, so it is not in the picture.
-      if (Selfie.drawing() || !PhoneHand.heldBy(state)) {
+      if (Selfie.drawing() || PhoneHand.own(state) && Camera.liveSelfie() || !PhoneHand.heldBy(state)) {
          return;
       }
 
-      int side = state.mainArm == HumanoidArm.RIGHT ? 1 : -1;
+      HumanoidArm arm = PhoneHand.armOf(state);
+      int side = arm == HumanoidArm.RIGHT ? 1 : -1;
       pose.pushPose();
-      this.getParentModel().translateToHand(state, state.mainArm, pose);
+      this.getParentModel().translateToHand(state, arm, pose);
       pose.translate(side * -0.0625F, 0.62F, 0.0F);
       // Upright again after the raised arm, then y up with the screen towards the face.
       pose.mulPose(Axis.XP.rotation(-PhoneHand.HOLD_PITCH));
@@ -65,11 +66,11 @@ public final class HeldPhoneLayer extends RenderLayer<AbstractClientPlayer, Play
    public void render(PoseStack pose, MultiBufferSource nodes, int light, AbstractClientPlayer player, float limbSwing,
       float limbSwingAmount, float partialTick, float age, float headYaw, float headPitch) {
       // In a selfie the phone is the camera, so it is not in the picture.
-      if (Selfie.drawing() || !PhoneHand.heldBy(player)) {
+      if (Selfie.drawing() || PhoneHand.own(player) && Camera.liveSelfie() || !PhoneHand.heldBy(player)) {
          return;
       }
 
-      HumanoidArm arm = player.getMainArm();
+      HumanoidArm arm = PhoneHand.armOf(player);
       int side = arm == HumanoidArm.RIGHT ? 1 : -1;
       pose.pushPose();
       this.getParentModel().translateToHand(arm, pose);

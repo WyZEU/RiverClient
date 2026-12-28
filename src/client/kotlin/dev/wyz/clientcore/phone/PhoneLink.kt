@@ -11,6 +11,7 @@ import com.google.gson.JsonParser
 import dev.globalphone.client.ui.PhoneScreen
 import dev.globalphone.core.BackendClient
 import dev.globalphone.core.Phone
+import dev.globalphone.core.call.CallManager
 import dev.wyz.clientcore.config.WaypointData
 import dev.wyz.clientcore.net.RiverSocial
 import dev.wyz.clientcore.ui.screen.FriendChatMedia
@@ -19,6 +20,7 @@ import net.minecraft.client.Minecraft
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Global Phone's "server" is River: contacts are River friends, texts are the friend DMs,
@@ -42,6 +44,9 @@ class PhoneLink(private val phone: Phone) : BackendClient {
         val createdAt = System.currentTimeMillis()
         var acceptedAt = 0L
         var lastPing = 0L
+        // Signals handled so far; the server holds each one until "got" passes its number.
+        val seen = HashSet<Long>()
+        var got = 0L
     }
 
     override fun status(): BackendClient.Status = status
@@ -89,7 +94,8 @@ class PhoneLink(private val phone: Phone) : BackendClient {
             if (!loading && now >= nextTry) connect()
             return
         }
-        RiverSocial.keepPhoneSocket()
+        // A new connection: a call may have been placed while there was none.
+        if (RiverSocial.keepPhoneSocket() && call == null) findCall()
         // Who is online only comes with a refresh, which River otherwise does in a world.
         if (Minecraft.getInstance().screen is PhoneScreen) RiverSocial.refresh()
         watchFriends()
@@ -236,6 +242,8 @@ class PhoneLink(private val phone: Phone) : BackendClient {
                 addProperty("uuid", body.string("with"))
                 addProperty("id", body.string("media"))
             }, out) { it }
+            "feed.list", "feed.image", "feed.post", "feed.like", "feed.comments", "feed.comment", "feed.delete", "feed.report" ->
+                social("/feed/" + op.removePrefix("feed."), body, out) { it }
             "report" -> social("/report", JsonObject().apply {
                 addProperty("uuid", body.string("with"))
                 addProperty("reason", body.string("reason"))
@@ -280,11 +288,18 @@ class PhoneLink(private val phone: Phone) : BackendClient {
         if (signalBusy) return
         val (body, out) = signals.removeFirstOrNull() ?: return
         signalBusy = true
-        fun send() = RiverSocial.request("/phone/call/signal", body) { reply ->
-            signalBusy = false
-            if (reply.ok()) out.complete(JsonObject())
-            else out.completeExceptionally(BackendClient.RequestException("signal", "Call signal lost."))
-            pumpSignals()
+        fun send(retries: Int = 3) {
+            RiverSocial.request("/phone/call/signal", body) { reply ->
+                // Still busy while it waits, so nothing overtakes it.
+                if (reply == null && retries > 0 && call?.id == body.string("callId")) {
+                    CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS, Minecraft.getInstance()).execute { send(retries - 1) }
+                    return@request
+                }
+                signalBusy = false
+                if (reply.ok()) out.complete(JsonObject())
+                else out.completeExceptionally(BackendClient.RequestException("signal", "Call signal lost."))
+                pumpSignals()
+            }
         }
         // An offer or answer carries a proof only the two players can make; see RiverE2E.
         val data = body.getAsJsonObject("data")
@@ -374,13 +389,53 @@ class PhoneLink(private val phone: Phone) : BackendClient {
             // Nobody else times a ring out, so each side gives up by itself.
             if (current.outgoing && age > 45_000) {
                 RiverSocial.request("/phone/call/end", callId(current.id).apply { addProperty("reason", "no_answer") }) {}
-                ended(current, "no_answer")
-            } else if (!current.outgoing && age > 50_000) ended(current, "cancelled")
-        } else if (now - current.lastPing > 20_000) {
-            current.lastPing = now
-            RiverSocial.request("/phone/call/ping", callId(current.id)) { reply ->
-                if (reply?.string("code") == "gone" && call === current) ended(current, "gone")
-            }
+                return ended(current, "no_answer")
+            } else if (!current.outgoing && age > 50_000) return ended(current, "cancelled")
+        }
+        // Often while the call is being set up or is reconnecting, rarely once it is running.
+        val settled = current.acceptedAt > 0L && phone.calls.phase() == CallManager.Phase.ACTIVE
+        if (now - current.lastPing < if (settled) 20_000 else 3_000) return
+        current.lastPing = now
+        val body = callId(current.id).apply {
+            addProperty("after", current.got)
+            addProperty("waiting", current.outgoing && current.acceptedAt == 0L)
+        }
+        RiverSocial.request("/phone/call/ping", body) { reply ->
+            if (call !== current) return@request
+            if (reply?.string("code") == "gone") return@request ended(current, "gone")
+            if (reply.ok()) caughtUp(current, reply!!)
+        }
+    }
+
+    /** Whatever the socket did not deliver: the answer to our call, and the signals. */
+    private fun caughtUp(current: Call, reply: JsonObject) {
+        if (current.outgoing && current.acceptedAt == 0L && reply.get("accepted")?.asBoolean == true) {
+            onSocket(JsonObject().apply {
+                addProperty("type", "call.accepted")
+                addProperty("callId", current.id)
+                reply.get("ice")?.let { add("ice", it) }
+            })
+        }
+        reply.objects("signals").forEach { signal ->
+            onSocket(JsonObject().apply {
+                addProperty("type", "call.signal")
+                addProperty("callId", current.id)
+                add("data", signal.get("data"))
+                add("n", signal.get("n"))
+            })
+        }
+    }
+
+    private fun findCall() {
+        RiverSocial.request("/phone/call/ping", JsonObject()) { reply ->
+            if (!reply.ok() || call != null) return@request
+            val incoming = reply!!.getAsJsonObject("incoming") ?: return@request
+            onSocket(JsonObject().apply {
+                addProperty("type", "call.incoming")
+                addProperty("callId", reply.string("callId"))
+                add("from", incoming.get("from"))
+                add("video", incoming.get("video"))
+            })
         }
     }
 
@@ -434,6 +489,7 @@ class PhoneLink(private val phone: Phone) : BackendClient {
             "dm-edit" -> event("msg.update", JsonObject().apply { add("message", message(payload.getAsJsonObject("message") ?: return)) })
             "phone.state" -> event(type, payload)
             "call.incoming" -> {
+                if (call?.id == id) return
                 val from = payload.getAsJsonObject("from") ?: return
                 val peer = from.string("uuid") ?: return
                 if (call != null) {
@@ -456,7 +512,11 @@ class PhoneLink(private val phone: Phone) : BackendClient {
                 event(type, payload)
             }
             "call.ended" -> call?.takeIf { it.id == id }?.let { ended(it, payload.string("reason") ?: "hangup") }
-            "call.signal" -> if (call?.id == id) {
+            "call.signal" -> call?.takeIf { it.id == id }?.let { current ->
+                // The same signal can come down the socket and again with a ping.
+                val n = payload.get("n")?.asLong ?: 0L
+                if (n > 0 && !current.seen.add(n)) return
+                while (current.got + 1 in current.seen) current.got++
                 incoming.addLast(payload)
                 pumpIncoming()
             }

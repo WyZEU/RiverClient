@@ -24,6 +24,8 @@ public final class PhoneScreen extends Screen {
    private static final float PH = 424.0F;
    private static final long OPEN_MS = 260L;
    private static final long CLOSE_MS = 200L;
+   public static final String[] CASE_NAMES = new String[]{"Graphite", "Snow", "River", "Plum", "Moss", "Copper", "Rose"};
+   public static final int[] CASES = new int[]{-12828859, -1513240, -14129946, -9424766, -11637694, -4758468, -1402206};
    private final PhoneOS os;
    private final Gfx g = new Gfx();
    private final long openedAt = System.currentTimeMillis();
@@ -40,7 +42,8 @@ public final class PhoneScreen extends Screen {
    }
 
    public static boolean isOpen() {
-      return Minecraft.getInstance().screen instanceof PhoneScreen;
+      Screen screen = Minecraft.getInstance().screen;
+      return screen instanceof PhoneScreen || screen instanceof TheaterScreen;
    }
 
    @Override
@@ -148,15 +151,20 @@ public final class PhoneScreen extends Screen {
          g.shadow(-b + 4.0F, -b + 8.0F, w - 8.0F, h - 8.0F, 14.0F, 1426063360);
       }
 
-      int metal = -11907758;
+      int chosen = PhoneOS.caseColor;
+      int frame = CASES[chosen];
+      // Graphite is the bare phone; a colour is a case around it, a little thicker.
+      boolean bare = chosen == 0;
+      int metal = bare ? -11907758 : Theme.mix(frame, -16777216, 0.18F);
       g.round(-b - 1.6F, 70.0F, 4.0F, 18.0F, 1.5F, metal);
       g.round(-b - 1.6F, 100.0F, 4.0F, 30.0F, 1.5F, metal);
       g.round(-b - 1.6F, 136.0F, 4.0F, 30.0F, 1.5F, metal);
       g.round(w - b - 2.4F, 110.0F, 4.0F, 44.0F, 1.5F, metal);
-      g.round(-b, -b, w, h, r, -13947599);
-      g.round(-b + 0.8F, -b + 0.8F, w - 1.6F, h - 1.6F, r - 0.8F, -12828859);
-      g.round(-b + 2.0F, -b + 2.0F, w - 4.0F, h - 4.0F, r - 2.0F, -15921648);
-      g.round(-b + 3.5F, -b + 3.5F, w - 7.0F, h - 7.0F, r - 3.5F, -16448250);
+      g.round(-b, -b, w, h, r, bare ? -13947599 : Theme.mix(frame, -16777216, 0.22F));
+      g.round(-b + 0.8F, -b + 0.8F, w - 1.6F, h - 1.6F, r - 0.8F, bare ? -12828859 : frame);
+      float lip = bare ? 2.0F : 4.0F;
+      g.round(-b + lip, -b + lip, w - 2.0F * lip, h - 2.0F * lip, r - lip, -15921648);
+      g.round(-b + lip + 1.0F, -b + lip + 1.0F, w - 2.0F * lip - 2.0F, h - 2.0F * lip - 2.0F, r - lip - 1.0F, -16448250);
       g.round(0.0F, 0.0F, 190.0F, 410.0F, 29.0F, g.t.bg);
    }
 
@@ -178,6 +186,16 @@ public final class PhoneScreen extends Screen {
 
       if (!this.os.phone.config.animations) {
          super.onClose();
+      }
+   }
+
+   @Override
+   public void onFilesDrop(java.util.List<java.nio.file.Path> paths) {
+      for (java.nio.file.Path path : paths) {
+         if (dev.globalphone.client.Wallpapers.isPicture(path)) {
+            dev.globalphone.client.Wallpapers.set(this.os.phone, path);
+            break;
+         }
       }
    }
 

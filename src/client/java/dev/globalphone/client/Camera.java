@@ -21,8 +21,9 @@ import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryUtil;
 
 /**
- * The phone's camera: your view of the world, without the HUD or the phone, or with your
- * character turned towards it. It only reads the screen while the camera app is showing.
+ * The phone's camera: your view of the world, without the HUD or the phone. For a selfie the
+ * game's own camera moves to the phone in your character's hand (SelfieCamera), so what you
+ * see is the real scene. It only reads the screen while the camera app is showing.
  */
 @Environment(EnvType.CLIENT)
 public final class Camera {
@@ -38,6 +39,9 @@ public final class Camera {
    private static long askedAt;
    private static long grabbedAt;
    private static boolean selfie;
+   private static float zoom = 1.0F;
+   private static int filter;
+   public static final String[] FILTERS = {"Normal", "Warm", "Cool", "Mono"};
 
    private Camera() {
    }
@@ -48,27 +52,55 @@ public final class Camera {
       selfie = towardsMe;
    }
 
+   /** The camera app was left: the view goes back at once rather than half a second later. */
+   public static void close() {
+      askedAt = 0L;
+   }
+
    private static boolean open() {
       return System.currentTimeMillis() - askedAt < 500L;
    }
 
-   static boolean selfieWanted() {
+   /** Whether the viewfinder is on screen right now. */
+   public static boolean live() {
+      return open();
+   }
+
+   /** Whether it is turned towards you, so the world is filmed from your own hand. */
+   public static boolean liveSelfie() {
       return selfie && open();
    }
 
-   /** The size of a picture, as {width, height}. A selfie in a video call shares the call's. */
-   static int[] size(Phone phone) {
-      if (phone != null && phone.calls.selfie()) {
-         return GameCapture.size(phone);
-      }
+   public static float zoom() {
+      return zoom;
+   }
 
+   public static void zoom(float to) {
+      zoom = to;
+   }
+
+   public static int filter() {
+      return filter;
+   }
+
+   public static void nextFilter() {
+      filter = (filter + 1) % FILTERS.length;
+   }
+
+   /** How far looking up or down raises or lowers the selfie arm, in radians. */
+   public static float tilt(float pitchDegrees) {
+      return Math.max(-0.45F, Math.min(0.55F, pitchDegrees * ((float)Math.PI / 180.0F)));
+   }
+
+   /** The size the screen is read at, as {width, height}, before it is cut to the phone's shape. */
+   private static int[] size() {
       RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
       if (main.width <= 0 || main.height <= 0) {
          return null;
       }
 
-      int h = Math.min(540, main.height) & -2;
-      int w = Math.min(1280, Math.round((float)h * main.width / main.height)) & -2;
+      int h = Math.min(720, main.height) & -2;
+      int w = Math.min(1600, Math.round((float)h * main.width / main.height)) & -2;
       return w < 16 || h < 16 ? null : new int[]{w, h};
    }
 
@@ -82,7 +114,7 @@ public final class Camera {
       }
 
       long now = System.currentTimeMillis();
-      int[] size = size(phone);
+      int[] size = size();
       if (size == null || grab.pending() || now - grabbedAt < 50L) {
          return;
       }
@@ -92,11 +124,10 @@ public final class Camera {
          frame -> keep(frame, size[0], size[1]));
    }
 
-   private static void keep(ByteBuffer frame, int w, int h) {
-      if (selfie) {
-         Selfie.over(frame, w, h);
-      }
-
+   private static void keep(ByteBuffer frame, int fullWidth, int h) {
+      // A phone picture is upright: the middle of the screen, three wide to four high.
+      int w = Math.min(fullWidth, h * 3 / 4) & -2;
+      int left = (fullWidth - w) / 2;
       if (image == null || w != width || h != height) {
          image = new NativeImage(w, h, false);
          texture = new LinearTexture("globalphone_camera", image);
@@ -106,9 +137,13 @@ public final class Camera {
          height = h;
       }
 
-      MemoryUtil.memIntBuffer(MemoryUtil.memAddress(frame), w * h).get(pixels);
+      java.nio.IntBuffer from = MemoryUtil.memIntBuffer(MemoryUtil.memAddress(frame), fullWidth * h);
+      for (int y = 0; y < h; y++) {
+         from.get(y * fullWidth + left, pixels, y * w, w);
+      }
+
       for (int i = 0; i < pixels.length; i++) {
-         pixels[i] |= 0xFF000000;
+         pixels[i] = filtered(pixels[i]) | 0xFF000000;
       }
 
 //? if >=1.21.5 {
@@ -119,6 +154,29 @@ public final class Camera {
       }
 *///?}
       texture.upload();
+   }
+
+   /* Red is in the lowest byte. */
+   private static int filtered(int pixel) {
+      if (filter == 0) {
+         return pixel;
+      }
+
+      int r = pixel & 0xFF;
+      int g = pixel >> 8 & 0xFF;
+      int b = pixel >> 16 & 0xFF;
+      if (filter == 1) {
+         r = Math.min(255, r * 108 / 100 + 6);
+         g = Math.min(255, g * 102 / 100);
+         b = b * 86 / 100;
+      } else if (filter == 2) {
+         r = r * 88 / 100;
+         b = Math.min(255, b * 110 / 100 + 8);
+      } else {
+         r = g = b = r * 54 + g * 183 + b * 19 >> 8;
+      }
+
+      return b << 16 | g << 8 | r;
    }
 
    /** Draws the viewfinder, whole, in the middle of the box. Nothing until the first frame. */
@@ -162,7 +220,7 @@ public final class Camera {
       return null;
    }
 
-   private static byte[] jpeg(BufferedImage picture, float quality) throws IOException {
+   static byte[] jpeg(BufferedImage picture, float quality) throws IOException {
       Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("jpg");
       ImageWriter writer = writers.next();
       ByteArrayOutputStream out = new ByteArrayOutputStream();

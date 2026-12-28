@@ -30,6 +30,8 @@ public final class Textures {
    public static final int WALLPAPERS = 6;
    public static final String[] WALLPAPER_NAMES = new String[]{"Aurora", "Sunset", "Ocean", "Forest", "Graphite", "Nether"};
    private static final Map<String, Identifier> cache = new HashMap<>();
+   /** 0 rounded, 1 circle, 2 square: set from the phone's settings. */
+   public static int iconShape;
 
    private Textures() {
    }
@@ -39,7 +41,8 @@ public final class Textures {
    }
 
    public static Identifier app(Textures.AppIcon a) {
-      return get("app_" + a.name().toLowerCase(), 128, 128, gr -> drawApp(gr, a), false);
+      int corner = iconShape == 1 ? 128 : iconShape == 2 ? 14 : 58;
+      return get("app_" + a.name().toLowerCase() + "_" + corner, 128, 128, gr -> drawApp(gr, a, corner), false);
    }
 
    /** The phone in another player's hand: a lit screen, never anything of theirs or yours. */
@@ -416,6 +419,66 @@ public final class Textures {
             g.fill(pin);
             break;
          }
+         case PAUSE:
+            g.fill(new java.awt.geom.RoundRectangle2D.Double(16.0, 10.0, 11.0, 44.0, 6.0, 6.0));
+            g.fill(new java.awt.geom.RoundRectangle2D.Double(37.0, 10.0, 11.0, 44.0, 6.0, 6.0));
+            break;
+         case NEXT:
+         case PREVIOUS: {
+            boolean back = glyph == Textures.Glyph.PREVIOUS;
+            Path2D arrow = new java.awt.geom.Path2D.Double();
+            arrow.moveTo(back ? 54.0 : 10.0, 12.0);
+            arrow.lineTo(back ? 20.0 : 44.0, 32.0);
+            arrow.lineTo(back ? 54.0 : 10.0, 52.0);
+            arrow.closePath();
+            g.fill(arrow);
+            g.fill(new java.awt.geom.RoundRectangle2D.Double(back ? 10.0 : 46.0, 12.0, 8.0, 40.0, 4.0, 4.0));
+            break;
+         }
+         case EXPAND:
+         case SHRINK: {
+            g.setStroke(stroke(5.5F));
+            boolean in = glyph == Textures.Glyph.SHRINK;
+            for (int corner = 0; corner < 4; corner++) {
+               double sx = corner % 2 == 0 ? -1 : 1;
+               double sy = corner < 2 ? -1 : 1;
+               double tipX = 32 + sx * (in ? 8 : 23);
+               double tipY = 32 + sy * (in ? 8 : 23);
+               double arm = in ? 13 : -13;
+               Path2D bend = new java.awt.geom.Path2D.Double();
+               bend.moveTo(tipX + sx * arm, tipY);
+               bend.lineTo(tipX, tipY);
+               bend.lineTo(tipX, tipY + sy * arm);
+               g.draw(bend);
+            }
+            break;
+         }
+         case NOTE:
+            g.fill(new Double(10.0, 40.0, 22.0, 17.0));
+            g.fillRect(26, 8, 6, 41);
+            g.fill(new java.awt.geom.RoundRectangle2D.Double(26.0, 8.0, 26.0, 12.0, 6.0, 6.0));
+            break;
+         case HEART:
+         case HEART_LINE: {
+            Path2D heart = new java.awt.geom.Path2D.Double();
+            heart.moveTo(32.0, 55.0);
+            heart.curveTo(10.0, 40.0, 6.0, 30.0, 8.0, 22.0);
+            heart.curveTo(11.0, 8.0, 27.0, 8.0, 32.0, 20.0);
+            heart.curveTo(37.0, 8.0, 53.0, 8.0, 56.0, 22.0);
+            heart.curveTo(58.0, 30.0, 54.0, 40.0, 32.0, 55.0);
+            heart.closePath();
+            if (glyph == Textures.Glyph.HEART) {
+               g.fill(heart);
+            } else {
+               g.setStroke(stroke(5.0F));
+               g.draw(heart);
+            }
+            break;
+         }
+         case FLAG:
+            g.fill(new java.awt.geom.RoundRectangle2D.Double(12.0, 8.0, 6.0, 50.0, 4.0, 4.0));
+            g.fill(new java.awt.geom.RoundRectangle2D.Double(16.0, 10.0, 38.0, 26.0, 6.0, 6.0));
+            break;
          case SIGNAL:
             for (int i = 0; i < 4; i++) {
                g.fill(new java.awt.geom.RoundRectangle2D.Double(6 + i * 14, 46 - i * 12, 10.0, 12 + i * 12, 3.0, 3.0));
@@ -432,8 +495,8 @@ public final class Textures {
       g.draw(new java.awt.geom.Line2D.Double(8.0, 8.0, 56.0, 56.0));
    }
 
-   private static void drawApp(Graphics2D g, Textures.AppIcon a) {
-      RoundRectangle2D shape = new java.awt.geom.RoundRectangle2D.Double(0.0, 0.0, 128.0, 128.0, 58.0, 58.0);
+   private static void drawApp(Graphics2D g, Textures.AppIcon a, int corner) {
+      RoundRectangle2D shape = new java.awt.geom.RoundRectangle2D.Double(0.0, 0.0, 128.0, 128.0, corner, corner);
       Color top;
       Color bottom;
       switch (a) {
@@ -450,6 +513,18 @@ public final class Textures {
          case CONTACTS:
             top = new Color(14474720);
             bottom = new Color(11119537);
+            break;
+         case MUSIC:
+            top = new Color(0x2EC4B6);
+            bottom = new Color(0x0B5E8E);
+            break;
+         case CHUNK:
+            top = new Color(0x464A5A);
+            bottom = new Color(0x232632);
+            break;
+         case GAMES:
+            top = new Color(0xF2A33A);
+            bottom = new Color(0xC4621B);
             break;
          default:
             top = new Color(10396330);
@@ -500,6 +575,19 @@ public final class Textures {
             g.fill(new Double(54.0, 62.0, 20.0, 20.0));
             break;
          }
+         case MUSIC:
+            g.fill(new Double(28.0, 76.0, 32.0, 26.0));
+            g.fill(new Double(72.0, 66.0, 32.0, 26.0));
+            g.fillRect(52, 34, 9, 56);
+            g.fillRect(96, 24, 9, 56);
+            Path2D beam = new java.awt.geom.Path2D.Double();
+            beam.moveTo(52.0, 34.0);
+            beam.lineTo(105.0, 22.0);
+            beam.lineTo(105.0, 40.0);
+            beam.lineTo(52.0, 52.0);
+            beam.closePath();
+            g.fill(beam);
+            break;
          case SETTINGS:
             g.setColor(new Color(3816513));
             g.fill(new Double(14.0, 14.0, 100.0, 100.0));
@@ -572,7 +660,10 @@ public final class Textures {
       CONTACTS,
       PHONE,
       SETTINGS,
-      CAMERA;
+      CAMERA,
+      MUSIC,
+      CHUNK,
+      GAMES;
    }
 
    @Environment(EnvType.CLIENT)
@@ -605,6 +696,15 @@ public final class Textures {
       CAMERA,
       PLAY,
       STOP,
-      PIN;
+      PIN,
+      PAUSE,
+      NEXT,
+      PREVIOUS,
+      EXPAND,
+      SHRINK,
+      NOTE,
+      HEART,
+      HEART_LINE,
+      FLAG;
    }
 }

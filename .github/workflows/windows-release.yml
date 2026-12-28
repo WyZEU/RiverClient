@@ -82,6 +82,10 @@ jobs:
         run: |
           & .\gradlew.bat build --no-daemon '-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64'
           if ($LASTEXITCODE -ne 0) { throw 'Minecraft runtime build failed.' }
+          & .\legacy\gradlew.bat -p legacy build --no-daemon
+          if ($LASTEXITCODE -ne 0) { throw '1.8.9 build failed.' }
+          & .\legacy\gradlew.bat -p legacy/mc116 build --no-daemon
+          if ($LASTEXITCODE -ne 0) { throw '1.16 build failed.' }
           node launcher/scripts/prepare-windows-release.js
           if ($LASTEXITCODE -ne 0) { throw 'Runtime staging failed.' }
 

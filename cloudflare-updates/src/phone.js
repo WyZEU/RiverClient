@@ -9,6 +9,9 @@ export const RING_MS = 45_000;
 /* A call nobody has touched for this long belongs to a game that closed or crashed. */
 export const STALE_MS = 75_000;
 const MAX_SIGNAL_BYTES = 32_000;
+/* Signals are also held until the other game confirms them, within these limits. */
+const MAX_HELD = 64;
+const MAX_HELD_BYTES = 96_000;
 
 const callKey = (id) => `call:${id}`;
 const ofKey = (uuid) => `callof:${uuid}`;
@@ -53,8 +56,9 @@ export class PhoneCalls {
   /** Tells friends this player is holding their phone, or that it is ringing. */
   async state(session, body) {
     const state = ["hold", "ring"].includes(body.state) ? body.state : "";
+    const hand = ["left", "right"].includes(body.hand) ? { hand: body.hand } : {};
     for (const friend of await this.store.friendsOf(session.uuid)) {
-      if (this.hasPhone(friend)) this.push(friend, { type: "phone.state", uuid: session.uuid, state });
+      if (this.hasPhone(friend)) this.push(friend, { type: "phone.state", uuid: session.uuid, state, ...hand });
     }
     return { ok: true };
   }
@@ -89,7 +93,7 @@ export class PhoneCalls {
     if (!this.hasPhone(to)) return { ok: false, code: "offline", message: `${friend.name} is not online.` };
     if (await this.current(to)) return { ok: false, code: "busy", message: `${friend.name} is on another call.` };
 
-    const call = { id: crypto.randomUUID(), caller: session.uuid, callee: to, video: body.video === true, accepted: false, createdAt: this.now(), seenAt: this.now() };
+    const call = { id: crypto.randomUUID(), caller: session.uuid, callerName: session.name, callee: to, video: body.video === true, accepted: false, createdAt: this.now(), seenAt: this.now() };
     await this.store.storage.put(callKey(call.id), call);
     await this.store.storage.put(ofKey(call.caller), call.id);
     await this.store.storage.put(ofKey(call.callee), call.id);
@@ -114,8 +118,9 @@ export class PhoneCalls {
     call.accepted = true;
     call.seenAt = this.now();
     await this.store.storage.put(callKey(call.id), call);
-    this.push(call.caller, { type: "call.accepted", callId: call.id, ice: await this.ice() });
-    return { ok: true, ice: await this.ice() };
+    const ice = await this.ice();
+    this.push(call.caller, { type: "call.accepted", callId: call.id, ice });
+    return { ok: true, ice };
   }
 
   async finish(session, body, reason) {
@@ -134,7 +139,15 @@ export class PhoneCalls {
     if (!body.data || typeof body.data !== "object" || JSON.stringify(body.data).length > MAX_SIGNAL_BYTES) {
       return { ok: false, code: "bad_request", message: "Invalid call signal." };
     }
-    this.push(this.other(call, session.uuid), { type: "call.signal", callId: call.id, data: body.data });
+    const to = this.other(call, session.uuid);
+    call.sent = call.sent || {};
+    const n = (call.sent[to] || 0) + 1;
+    call.sent[to] = n;
+    const held = [...(call.held || []), { to, n, data: body.data }].slice(-MAX_HELD);
+    while (held.length > 1 && JSON.stringify(held).length > MAX_HELD_BYTES) held.shift();
+    call.held = held;
+    await this.store.storage.put(callKey(call.id), call);
+    this.push(to, { type: "call.signal", callId: call.id, data: body.data, n });
     return { ok: true };
   }
 
@@ -150,9 +163,24 @@ export class PhoneCalls {
   async ping(session, body) {
     const call = await this.mine(session, body);
     if (!call) return { ok: false, code: "gone", message: "This call has ended." };
-    call.seenAt = this.now();
+    /*
+      Events only travel down the live socket, so one sent while a game was reconnecting
+      is gone. The ping is where that game picks it up again.
+    */
+    // Only an answered call is kept alive by pings; ringing still ends on its own clock.
+    if (call.accepted) call.seenAt = this.now();
+    const after = Number(body.after) || 0;
+    if (call.held) call.held = call.held.filter((held) => held.to !== session.uuid || held.n > after);
     await this.store.storage.put(callKey(call.id), call);
-    return { ok: true };
+    const reply = {
+      ok: true, callId: call.id, accepted: call.accepted,
+      signals: (call.held || []).filter((held) => held.to === session.uuid).map(({ n, data }) => ({ n, data }))
+    };
+    if (!call.accepted && call.callee === session.uuid) {
+      reply.incoming = { from: { uuid: call.caller, name: call.callerName }, video: call.video };
+    }
+    if (body.waiting === true && call.accepted && call.caller === session.uuid) reply.ice = await this.ice();
+    return reply;
   }
 }
 

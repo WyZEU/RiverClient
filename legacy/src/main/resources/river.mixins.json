@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "dev.wyz.river.legacy.mixin",
   "compatibilityLevel": "JAVA_8",
-  "client": [],
+  "client": ["GameRendererMixin", "InGameHudMixin", "MinecraftClientMixin"],
   "injectors": {
     "defaultRequire": 1
   }

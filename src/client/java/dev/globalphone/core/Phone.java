@@ -165,7 +165,7 @@ public final class Phone implements BackendClient.Handler {
             this.onUpdatedMessage(Model.ChatMessage.from(Json.child(msg, "message")));
             break;
          case "phone.state":
-            this.friendPhones.put(Json.str(msg, "uuid"), new Held(Json.str(msg, "state", ""), System.currentTimeMillis()));
+            this.friendPhones.put(Json.str(msg, "uuid"), new Held(Json.str(msg, "state", ""), Json.str(msg, "hand", ""), System.currentTimeMillis()));
             break;
          case "msg.status":
             String st = Json.str(msg, "status");
@@ -499,10 +499,16 @@ public final class Phone implements BackendClient.Handler {
    }
 
    /** Tells friends this player has their phone out ("hold"), is being rung ("ring") or neither. */
-   public void sendPhoneState(String state) {
+   public void sendPhoneState(String state, String hand) {
       if (this.online()) {
-         this.backend.request("phone.state", "state", state);
+         this.backend.request("phone.state", "state", state, "hand", hand);
       }
+   }
+
+   /** "left", "right" or "" (their main hand) for another player's phone. */
+   public String friendHand(String uuid) {
+      Held held = this.friendPhones.get(uuid);
+      return held == null ? "" : held.hand();
    }
 
    /** "hold", "ring" or "" for another player. */
@@ -832,6 +838,6 @@ public final class Phone implements BackendClient.Handler {
       this.callHistory.add(0, r);
    }
 
-   private record Held(String state, long at) {
+   private record Held(String state, String hand, long at) {
    }
 }

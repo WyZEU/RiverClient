@@ -46,7 +46,7 @@ test("a call rings a friend, is answered, passes signals and ends", async () => 
   assert.equal(pushed.at(-1)[1].type, "call.accepted");
 
   await phone.handle("/phone/call/signal", as(A), { callId: started.callId, data: { type: "offer", sdp: "x" } });
-  assert.deepEqual(pushed.at(-1), [B, { type: "call.signal", callId: started.callId, data: { type: "offer", sdp: "x" } }]);
+  assert.deepEqual(pushed.at(-1), [B, { type: "call.signal", callId: started.callId, data: { type: "offer", sdp: "x" }, n: 1 }]);
 
   await phone.handle("/phone/call/end", as(B), { callId: started.callId });
   assert.deepEqual(pushed.at(-1), [A, { type: "call.ended", callId: started.callId, reason: "hangup" }]);
@@ -113,4 +113,45 @@ test("relay credentials are only asked for when a key is configured", async () =
   assert.equal(relayed[0].urls[0], "turn:x");
   const failed = await iceServers({ TURN_KEY_ID: "k", TURN_KEY_API_TOKEN: "t" }, async () => { throw new Error("down"); });
   assert.match(failed[0].urls[0], /^stun:/);
+});
+
+test("a game that missed events on the socket picks them up with its ping", async () => {
+  const { phone, as, tick } = await setup();
+  const { callId } = await phone.handle("/phone/call/start", as(A), { uuid: B, video: true });
+  const ringing = await phone.handle("/phone/call/ping", as(B), {});
+  assert.deepEqual(ringing.incoming, { from: { uuid: A, name: "Ann" }, video: true });
+  assert.equal(ringing.callId, callId);
+
+  await phone.handle("/phone/call/accept", as(B), { callId });
+  const caller = await phone.handle("/phone/call/ping", as(A), { callId, waiting: true });
+  assert.equal(caller.accepted, true);
+  assert.ok(caller.ice.length, "a caller that missed the answer still gets the relay list");
+
+  await phone.handle("/phone/call/signal", as(A), { callId, data: { type: "offer", sdp: "x" } });
+  await phone.handle("/phone/call/signal", as(A), { callId, data: { candidate: "c" } });
+  const first = await phone.handle("/phone/call/ping", as(B), { callId });
+  assert.deepEqual(first.signals.map((s) => s.n), [1, 2]);
+  const second = await phone.handle("/phone/call/ping", as(B), { callId, after: 2 });
+  assert.deepEqual(second.signals, [], "confirmed signals are dropped");
+  assert.deepEqual((await phone.handle("/phone/call/ping", as(A), { callId })).signals, []);
+
+  await phone.handle("/phone/call/end", as(A), { callId });
+  assert.equal((await phone.handle("/phone/call/ping", as(B), { callId })).code, "gone");
+  });
+
+test("polling while ringing does not keep an unanswered call alive", async () => {
+  const { phone, as, tick } = await setup();
+  const { callId } = await phone.handle("/phone/call/start", as(A), { uuid: B });
+  tick(RING_MS);
+  await phone.handle("/phone/call/ping", as(B), { callId });
+  tick(10_000);
+  assert.equal((await phone.handle("/phone/call/ping", as(B), { callId })).code, "gone");
+});
+
+test("friends are told which hand holds the phone", async () => {
+  const { phone, as, pushed } = await setup();
+  await phone.handle("/phone/state", as(A), { state: "hold", hand: "left" });
+  assert.deepEqual(pushed.at(-1), [B, { type: "phone.state", uuid: A, state: "hold", hand: "left" }]);
+  await phone.handle("/phone/state", as(A), { state: "hold", hand: "nose" });
+  assert.deepEqual(pushed.at(-1), [B, { type: "phone.state", uuid: A, state: "hold" }]);
 });

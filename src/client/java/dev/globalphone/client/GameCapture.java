@@ -26,7 +26,8 @@ public final class GameCapture {
          return null;
       }
 
-      int h = Math.min(phone.config.videoHeight, main.height) & -2;
+      int wanted = phone.calls.peerFullScreen() ? Math.max(720, phone.config.videoHeight) : phone.config.videoHeight;
+      int h = Math.min(wanted, main.height) & -2;
       int w = Math.min(1280, Math.round((float)h * main.width / main.height)) & -2;
       return w < 16 || h < 16 ? null : new int[]{w, h};
    }

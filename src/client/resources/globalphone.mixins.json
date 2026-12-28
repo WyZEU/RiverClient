@@ -6,7 +6,8 @@
     "GameRendererMixin",
     "GuiRendererMixin",
     "HumanoidModelMixin",
-    "ItemInHandRendererMixin"
+    "ItemInHandRendererMixin",
+    "SelfieHandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

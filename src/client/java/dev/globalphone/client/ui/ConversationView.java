@@ -452,10 +452,10 @@ final class ConversationView extends View {
       if (replyH > 0.0F) {
          float ry = composerY - replyH - 2.0F;
          g.rect(0.0F, ry, w, replyH + 2.0F, t.bg);
-         g.rect(12.0F, ry + 4.0F, 2.0F, replyH - 6.0F, -16087809);
+         g.rect(12.0F, ry + 4.0F, 2.0F, replyH - 6.0F, Theme.ACCENT);
          Model.ChatMessage about = this.editing != null ? this.editing : this.replyTo;
          String title = this.editing != null ? "Editing message" : "Replying to " + (this.mine(about) ? "You" : p.username);
-         g.bold(title, 18.0F, ry + 4.0F, -16087809, 0.65F);
+         g.bold(title, 18.0F, ry + 4.0F, Theme.ACCENT, 0.65F);
          g.text(g.ellipsize(oneLine(about.body), w - 24.0F - 30.0F, 0.7F), 18.0F, ry + 13.0F, t.text2, 0.7F);
          W.iconButton(g, Textures.Glyph.CLOSE, w - 12.0F - 10.0F, ry + 7.0F, 9.0F, t.text2, () -> {
             if (this.editing != null) {
@@ -469,7 +469,7 @@ final class ConversationView extends View {
       g.rect(0.0F, composerY - 4.0F, w, h - composerY + 4.0F, t.bg);
       if (this.blocked()) {
          g.textCentered("You blocked this person.", w / 2.0F, composerY + 2.0F, t.text2, 0.75F);
-         W.pill(g, "Unblock", w / 2.0F - 34.0F, composerY + 13.0F, 68.0F, 18.0F, t.card, -16087809, () -> this.phone.unblock(this.partner));
+         W.pill(g, "Unblock", w / 2.0F - 34.0F, composerY + 13.0F, 68.0F, 18.0F, t.card, Theme.ACCENT, () -> this.phone.unblock(this.partner));
       } else if (this.recorder != null) {
          this.drawRecording(g, w, composerY, composerH);
       } else {
@@ -479,7 +479,7 @@ final class ConversationView extends View {
             new Choice("Voice message", this::record),
             new Choice("Location", this::askLocation)
          )));
-         W.iconButton(g, Textures.Glyph.SMILE, 28.0F, by, 14.0F, this.emojiOpen ? -16087809 : t.text2, () -> this.emojiOpen = !this.emojiOpen);
+         W.iconButton(g, Textures.Glyph.SMILE, 28.0F, by, 14.0F, this.emojiOpen ? Theme.ACCENT : t.text2, () -> this.emojiOpen = !this.emojiOpen);
          float fx = 46.0F;
          float fw = w - fx - 12.0F;
          g.round(fx, composerY, fw, composerH, Math.min(12.0F, composerH / 2.0F), t.field);
@@ -489,7 +489,7 @@ final class ConversationView extends View {
          float sx = fx + fw - 21.0F;
          float sy = composerY + composerH - 21.0F;
          boolean talk = !canSend && this.editing == null;
-         g.circle(sx + 9.0F, sy + 9.0F, 9.0F, canSend ? -16087809 : Theme.alpha(t.text3, 0.5F));
+         g.circle(sx + 9.0F, sy + 9.0F, 9.0F, canSend ? Theme.ACCENT : Theme.alpha(t.text3, 0.5F));
          g.glyph(this.editing != null ? Textures.Glyph.CHECK : talk ? Textures.Glyph.MIC : Textures.Glyph.SEND, sx + 3.5F, sy + 3.5F, 11.0F, -1);
          if (canSend) {
             g.hit(sx, sy, 18.0F, 18.0F, this::send);
@@ -537,8 +537,8 @@ final class ConversationView extends View {
       g.text(TimeFmt.duration(this.recorder.millis()), 72.0F, cy - 3.0F, t.text, 0.75F);
       float bar = (w - 56.0F - 98.0F) * Math.min(1.0F, this.recorder.level() * 2.0F);
       g.round(96.0F, cy - 2.0F, w - 56.0F - 98.0F, 4.0F, 2.0F, Theme.alpha(t.text3, 0.3F));
-      g.round(96.0F, cy - 2.0F, Math.max(4.0F, bar), 4.0F, 2.0F, -16087809);
-      W.pill(g, "Send", w - 50.0F, cy - 10.0F, 42.0F, 20.0F, -16087809, -1, this::sendRecording);
+      g.round(96.0F, cy - 2.0F, Math.max(4.0F, bar), 4.0F, 2.0F, Theme.ACCENT);
+      W.pill(g, "Send", w - 50.0F, cy - 10.0F, 42.0F, 20.0F, Theme.ACCENT, -1, this::sendRecording);
    }
 
    private void openMenu(float x, float bottom, List<Choice> choices) {
@@ -586,7 +586,7 @@ final class ConversationView extends View {
       g.rect(0.0F, y + hh - 0.5F, w, 0.5F, t.separator);
       boolean hb = g.hover(0.0F, y, 36.0F, hh);
       int tot = this.phone.totalUnread() - this.phone.conversation(this.partner).unread;
-      g.glyph(Textures.Glyph.BACK, 5.0F, y + 13.0F, 14.0F, hb ? Theme.alpha(-16087809, 0.6F) : -16087809);
+      g.glyph(Textures.Glyph.BACK, 5.0F, y + 13.0F, 14.0F, hb ? Theme.alpha(Theme.ACCENT, 0.6F) : Theme.ACCENT);
       if (tot > 0) {
          W.badge(g, 24.0F, y + 20.0F, tot);
       }
@@ -600,8 +600,8 @@ final class ConversationView extends View {
       g.textCentered(g.ellipsize(status, w - 100.0F, 0.55F), w / 2.0F, y + 38.5F, t.text2, 0.55F);
       g.hit(w / 2.0F - 50.0F, y, 100.0F, hh, () -> this.os.push(new ContactView(this.os, this.partner)));
       if (!this.blocked()) {
-         W.iconButton(g, Textures.Glyph.VIDEO, w - 24.0F, y + 15.0F, 14.0F, -16087809, () -> this.os.call(this.partner, true));
-         W.iconButton(g, Textures.Glyph.PHONE, w - 46.0F, y + 15.0F, 13.0F, -16087809, () -> this.os.call(this.partner, false));
+         W.iconButton(g, Textures.Glyph.VIDEO, w - 24.0F, y + 15.0F, 14.0F, Theme.ACCENT, () -> this.os.call(this.partner, true));
+         W.iconButton(g, Textures.Glyph.PHONE, w - 46.0F, y + 15.0F, 13.0F, Theme.ACCENT, () -> this.os.call(this.partner, false));
       }
    }
 
@@ -782,7 +782,7 @@ final class ConversationView extends View {
       float tr = me && it.above ? JOIN : ROUND;
       float bl = !me && it.below ? JOIN : ROUND;
       float br = me && it.below ? JOIN : ROUND;
-      int bg = me ? (m.failed ? Theme.alpha(-16087809, 0.5F) : (m.pending ? Theme.mix(-16087809, t.bg, 0.25F) : -16087809)) : t.bubbleThem;
+      int bg = me ? (m.failed ? Theme.alpha(Theme.ACCENT, 0.5F) : (m.pending ? Theme.mix(Theme.ACCENT, t.bg, 0.25F) : Theme.ACCENT)) : t.bubbleThem;
       int fg = me ? -1 : t.bubbleThemText;
       if (m.deleted) {
          bg = Theme.alpha(t.bubbleThem, 0.5F);

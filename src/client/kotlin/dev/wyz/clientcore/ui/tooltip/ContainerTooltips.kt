@@ -39,8 +39,12 @@ object ContainerTooltips {
         if (module.needsShift && !shiftHeld()) return null
 
         val items = contentsOf(stack, module) ?: return null
+        // A box someone named says what is in it better than "Shulker Box" does.
+        val title = if (isShulker(stack)) stack.hoverName else Component.translatable("container.enderchest")
         return ShulkerTooltipData(
-            items,
+            items.first,
+            title,
+            items.second,
             if (isShulker(stack)) tintFor(stack) else ENDER_TINT,
             tinted = module.drawsTint,
             counts = module.drawsCounts,
@@ -73,13 +77,12 @@ object ContainerTooltips {
       From 26.1 the component hands back templates rather than stacks - the same item and
       count, not yet materialised - so they have to be created before anything can draw them.
     */
+    /** All 27 slots, empty ones included, so the grid can show the box as it is packed. */
     private fun shulkerContents(stack: ItemStack): List<ItemStack> {
         val contents = stack.get(DataComponents.CONTAINER) ?: return emptyList()
-//? if >=26.1 {
-/*        return contents.nonEmptyItems().map { it.create() }.toList()
-*///?} else {
-        return contents.nonEmptyItems().toList()
-//?}
+        val slots = net.minecraft.core.NonNullList.withSize(SLOTS, ItemStack.EMPTY)
+        contents.copyInto(slots)
+        return slots
     }
 
     /*
@@ -96,18 +99,22 @@ object ContainerTooltips {
     @Volatile private var enderChestSnapshot: List<ItemStack>? = null
 
     /**
-     * The contents an item would preview, or null if it would not preview at all.
+     * The cells to draw and how many slots are filled, or null if the item would not preview
+     * at all.
      *
      * Shared by the preview, the hint line and the vanilla-text suppression, so those
      * three can never disagree about whether an item is previewable.
      */
-    private fun contentsOf(stack: ItemStack, module: ContainerPreviewModule): List<ItemStack>? {
+    private fun contentsOf(stack: ItemStack, module: ContainerPreviewModule): Pair<List<ItemStack>, Int>? {
         val raw = when {
             isShulker(stack) -> shulkerContents(stack)
             stack.`is`(Items.ENDER_CHEST) && module.previewsEnderChests -> enderChestSnapshot
             else -> null
         } ?: return null
-        return if (module.mergesDuplicates) merge(raw) else raw
+        val filled = raw.filter { !it.isEmpty }
+        // Merged: what there is most of first. Not merged: every slot where it really is.
+        val cells = if (module.mergesDuplicates) merge(filled).sortedByDescending { it.count } else raw
+        return cells to filled.size
     }
 
     /**
@@ -134,6 +141,7 @@ object ContainerTooltips {
     }
 
     private const val ENDER_TINT = 0x2A6B62
+    private const val SLOTS = 27
 
     /**
      * The line that stands in for vanilla's contents list while the grid is not showing.
@@ -176,8 +184,7 @@ object ContainerTooltips {
         if (!isEnderChest(screen)) return
         val slots = screen.menu.slots
         // The player inventory is part of the same menu, so only the chest's own rows count.
-        val chest = slots.take(27).map { it.item }.filter { !it.isEmpty }
-        enderChestSnapshot = chest
+        enderChestSnapshot = slots.take(SLOTS).map { it.item.copy() }
     }
 
     private fun isEnderChest(screen: AbstractContainerScreen<*>): Boolean = runCatching {

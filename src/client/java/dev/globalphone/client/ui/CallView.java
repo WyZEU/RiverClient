@@ -45,7 +45,7 @@ final class CallView extends View {
             this.local.drawCover(g, 0.0F, 0.0F, w, h, false);
             g.rect(0.0F, 0.0F, w, h, 1493172224);
          } else {
-            g.tex(Textures.wallpaper(this.phone.config.wallpaper, true), 0.0F, 0.0F, w, h, 270, 540, -1);
+            dev.globalphone.client.Wallpapers.draw(g, this.phone, true, 0.0F, 0.0F, w, h);
             g.rect(0.0F, 0.0F, w, h, -1946157056);
          }
       } else {
@@ -56,6 +56,11 @@ final class CallView extends View {
          }
 
          this.remote.drawCover(g, 0.0F, 0.0F, w, h, false);
+         if (!this.docked) {
+            // The phone cuts the sides off; a tap shows all of it on the whole window.
+            g.hit(0.0F, 90.0F, w, h - 230.0F, this::theater);
+         }
+
          g.gradient(0.0F, 0.0F, w, 90.0F, -1728053248, 0);
          g.gradient(0.0F, h - 140.0F, w, 140.0F, 0, -1291845632);
       }
@@ -165,7 +170,14 @@ final class CallView extends View {
 
       if (!this.docked && phase != CallManager.Phase.INCOMING && phase != CallManager.Phase.ENDED) {
          W.iconButton(g, Textures.Glyph.DOWN, 10.0F, 24.0F + (videoUp ? 34 : 6), 12.0F, -1, this.os::home);
+         if (videoUp) {
+            W.iconButton(g, Textures.Glyph.EXPAND, 36.0F, 58.0F, 12.0F, -1, this::theater);
+         }
       }
+   }
+
+   private void theater() {
+      net.minecraft.client.Minecraft.getInstance().setScreen(new TheaterScreen(this.phone));
    }
 
    private void dockedHint(Gfx g, CallManager c, float w, float h) {

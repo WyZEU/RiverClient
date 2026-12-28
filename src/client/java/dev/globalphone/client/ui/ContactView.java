@@ -135,7 +135,7 @@ final class ContactView extends View {
       Theme t = g.t;
       boolean hov = enabled && g.hover(x, y, bw, 36.0F);
       g.round(x, y, bw, 36.0F, 9.0F, hov ? t.cardPressed : t.card);
-      int c = enabled ? -16087809 : t.text3;
+      int c = enabled ? Theme.ACCENT : t.text3;
       g.glyph(glyph, x + bw / 2.0F - 6.5F, y + 6.0F, 13.0F, c);
       g.textCentered(label, x + bw / 2.0F, y + 23.0F, c, 0.62F);
       if (enabled) {
@@ -151,7 +151,7 @@ final class ContactView extends View {
       for (int i = 0; i < rows.length; i++) {
          float ry = y + i * rh;
          g.text(rows[i][0], 22.0F, ry + 6.0F, t.text2, 0.62F);
-         g.text(g.ellipsize(rows[i][1], w - 24.0F - 20.0F, 0.75F), 22.0F, ry + 16.0F, rows[i][0].equals("phone number") ? -16087809 : t.text, 0.75F);
+         g.text(g.ellipsize(rows[i][1], w - 24.0F - 20.0F, 0.75F), 22.0F, ry + 16.0F, rows[i][0].equals("phone number") ? Theme.ACCENT : t.text, 0.75F);
          if (i < rows.length - 1) {
             W.separator(g, 22.0F, ry + rh, w - 24.0F - 10.0F);
          }

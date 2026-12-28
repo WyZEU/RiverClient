@@ -54,6 +54,13 @@ object RiverRuntime {
         runCatching { SkyEffectsRenderer.initialize() }
         // The Texture picker button on the vanilla resource pack screen.
         runCatching { dev.wyz.clientcore.resources.TextureMixer.install() }
+//? if >=26.3 {
+/*        // 26.3 only sends typed characters to a screen that asks for them, and switches that off
+        // on every screen change. Ask for every River screen, so no text box is left dead.
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
+            if (screen is RiverScreen) client.onTextInputFocusChange(screen, true)
+        }
+*///?}
         /*
           Turns the preview data an item hands over into something that can draw itself.
           Registered once - the event is not built to be added to every frame.

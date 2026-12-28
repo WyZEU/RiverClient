@@ -320,14 +320,15 @@ object RiverSocial {
     }
 
     /** Keeps the socket up outside a world too, and tells River once per connection that this game can ring. */
-    fun keepPhoneSocket() {
+    fun keepPhoneSocket(): Boolean {
         openSocket()
         pingSocket()
-        val current = socket ?: return
-        if (current === phoneSocket) return
+        val current = socket ?: return false
+        if (current === phoneSocket) return false
         phoneSocket = current
         runCatching { current.sendText("phone", true).whenComplete { _, error -> if (error != null) phoneSocket = null } }
             .onFailure { phoneSocket = null }
+        return true
     }
 
     fun closeSocket() {

@@ -217,11 +217,12 @@ final class FrameGrab {
                int fromX = x * image.getWidth() / width;
 //? if >=1.21.2 {
                int argb = image.getPixel(fromX, fromY);
-               int rgba = argb << 8 | argb >>> 24;
-               this.out.putInt((y * width + x) * 4, rgba);
+               // The bytes must read R, G, B, A, and an int is written lowest byte first.
+               int abgr = argb & 0xFF00FF00 | argb >> 16 & 0xFF | (argb & 0xFF) << 16;
+               this.out.putInt((y * width + x) * 4, abgr);
 //?} else {
 /^               int abgr = image.getPixelRGBA(fromX, fromY);
-               this.out.putInt((y * width + x) * 4, Integer.reverseBytes(abgr));
+               this.out.putInt((y * width + x) * 4, abgr);
 ^///?}
             }
          }

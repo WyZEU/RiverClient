@@ -101,7 +101,7 @@ final class SettingsView extends Form {
       this.header(null);
       this.link(
          Textures.Glyph.SMILE,
-         -16087809,
+         Theme.ACCENT,
          "Appearance",
          this.phone.config.darkMode ? "Dark" : "Light",
          () -> this.os.push(new SettingsView.AppearancePage(this.os))
@@ -120,6 +120,7 @@ final class SettingsView extends Form {
       e.apply(this.phone.config);
       this.phone.config.clamp();
       this.phone.config.save();
+      PhoneOS.applyLook(this.phone.config);
    }
 
    static int indexOf(String[] arr, String v) {
@@ -147,13 +148,55 @@ final class SettingsView extends Form {
       void rows() {
          PhoneConfig c = this.phone.config;
          this.lookRows();
+         this.link(Textures.Glyph.CAMERA, Theme.ACCENT, "My Pictures", c.ownWallpaper ? "On" : null,
+            () -> this.os.push(new PickView(this.os, "My Pictures", "Or drag a picture onto the game window", path -> {
+               dev.globalphone.client.Wallpapers.set(this.phone, path);
+               this.os.back();
+            }, false)));
+         if (c.ownWallpaper) {
+            this.slider("Dim", c.wallpaperDim / 0.7F, v -> this.set(cc -> cc.wallpaperDim = (float)(v * 0.7)),
+               Math.round(c.wallpaperDim * 100.0F) + "%");
+            this.slider("Position", c.wallpaperShift, v -> this.set(cc -> cc.wallpaperShift = (float)v),
+               c.wallpaperShift < 0.35F ? "Left" : (c.wallpaperShift > 0.65F ? "Right" : "Middle"));
+         }
+
+         this.header("Case");
+         this.swatches(PhoneScreen.CASES, PhoneScreen.CASE_NAMES, c.caseColor, i -> this.set(cc -> cc.caseColor = i));
+         this.header("Color");
+         this.swatches(Theme.ACCENTS, Theme.ACCENT_NAMES, c.accent, i -> this.set(cc -> cc.accent = i));
+         this.header("Home Screen");
+         this.choice("Widget", new String[]{"Music", "World", "Off"}, c.homeWidget, i -> this.set(cc -> cc.homeWidget = i));
+         this.choice("Clock", new String[]{"Large", "Small", "Off"}, c.clockStyle, i -> this.set(cc -> cc.clockStyle = i));
+         this.choice("Icons", new String[]{"Rounded", "Circle", "Square"}, c.iconShape, i -> this.set(cc -> cc.iconShape = i));
+         this.toggle("App Names", c.appNames, v -> this.set(cc -> cc.appNames = v));
+         this.toggle("12-Hour Clock", c.clock12, v -> this.set(cc -> cc.clock12 = v));
          this.header("Display");
          this.slider("Phone Size", (c.uiScale - 0.7F) / 0.6F, v -> this.set(cc -> cc.uiScale = (float)(0.7 + v * 0.6)), Math.round(c.uiScale * 100.0F) + "%");
          this.toggle("Animations", c.animations, v -> this.set(cc -> cc.animations = v));
          this.toggle("Phone During Calls", c.showCallPip, v -> this.set(cc -> cc.showCallPip = v));
          this.toggle("Hold It In Your Hand", c.phoneInHand, v -> this.set(cc -> cc.phoneInHand = v));
+         this.choice("Hand", new String[]{"Right", "Left"}, dev.globalphone.client.PhoneHand.shownHand(), i -> this.set(cc -> cc.phoneHand = i + 1));
          this.toggle("Show Friends My Phone", c.showFriends, v -> this.set(cc -> cc.showFriends = v));
          this.footer("During a call your phone stays out while you move. Off, or in third person, it sits on the right of the screen.");
+      }
+
+      private void swatches(int[] colors, String[] names, int index, java.util.function.IntConsumer pick) {
+         this.custom(44.0F, y -> {
+            Gfx g = this.g();
+            float cell = (this.width() - 32.0F) / colors.length;
+            for (int i = 0; i < colors.length; i++) {
+               float cx = 16.0F + cell * i + cell / 2.0F;
+               int chosen = i;
+               if (i == index) {
+                  g.circle(cx, y + 17.0F, 10.0F, g.t.text);
+                  g.circle(cx, y + 17.0F, 9.0F, g.t.card);
+               }
+
+               g.circle(cx, y + 17.0F, 7.5F, colors[i]);
+               g.textCentered(g.ellipsize(names[i], cell, 0.48F), cx, y + 32.0F, g.t.text2, 0.48F);
+               g.hit(cx - cell / 2.0F, y, cell, 44.0F, () -> pick.accept(chosen));
+            }
+         });
       }
    }
 
@@ -195,7 +238,7 @@ final class SettingsView extends Form {
             this.phone.sounds.preview(Sounds.Sound.RINGTONE, i);
          });
          this.slider("Ringtone Volume", c.ringtoneVolume, v -> this.set(cc -> cc.ringtoneVolume = (float)v), Math.round(c.ringtoneVolume * 100.0F) + "%");
-         this.button("Preview Ringtone", -16087809, () -> this.phone.sounds.preview(Sounds.Sound.RINGTONE, c.ringtone));
+         this.button("Preview Ringtone", Theme.ACCENT, () -> this.phone.sounds.preview(Sounds.Sound.RINGTONE, c.ringtone));
          this.header("Calls");
          this.slider("Call Volume", c.callVolume / 2.0F, v -> {
             this.set(cc -> cc.callVolume = (float)(v * 2.0));
@@ -315,7 +358,7 @@ final class SettingsView extends Form {
          }
 
          this.header(null);
-         this.button("Reconnect Now", -16087809, () -> this.phone.backend.reconnectNow());
+         this.button("Reconnect Now", Theme.ACCENT, () -> this.phone.backend.reconnectNow());
       }
    }
 
@@ -346,7 +389,7 @@ final class SettingsView extends Form {
             this.phone.sounds.preview(Sounds.Sound.MESSAGE, i);
          });
          this.slider("Volume", c.notificationVolume, v -> this.set(cc -> cc.notificationVolume = (float)v), Math.round(c.notificationVolume * 100.0F) + "%");
-         this.button("Play Test Sound", -16087809, () -> this.phone.sounds.preview(Sounds.Sound.MESSAGE, c.notificationSound));
+         this.button("Play Test Sound", Theme.ACCENT, () -> this.phone.sounds.preview(Sounds.Sound.MESSAGE, c.notificationSound));
       }
    }
 
@@ -372,7 +415,7 @@ final class SettingsView extends Form {
                g.round(cx - 11.0F, y + 37.0F, 16.0F, 4.0F, 2.0F, dark ? -13882322 : -1);
                g.textCentered(dark ? "Dark" : "Light", cx, y + 58.0F, g.t.text, 0.7F);
                boolean sel = c.darkMode == dark;
-               g.circle(cx, y + 70.0F, 4.5F, sel ? -16087809 : g.t.text3);
+               g.circle(cx, y + 70.0F, 4.5F, sel ? Theme.ACCENT : g.t.text3);
                if (sel) {
                   g.glyph(Textures.Glyph.CHECK, cx - 3.0F, y + 67.0F, 6.0F, -1);
                } else {
@@ -392,15 +435,18 @@ final class SettingsView extends Form {
                float x = 20.0F + i * cw;
                int idx = i;
                g.tex(Textures.wallpaper(i, c.darkMode), x + 2.0F, y + 6.0F, cw - 4.0F, 40.0F, 270, 540, -1);
-               if (i == c.wallpaper) {
-                  g.rect(x + 1.0F, y + 5.0F, cw - 2.0F, 1.0F, -16087809);
-                  g.rect(x + 1.0F, y + 46.0F, cw - 2.0F, 1.0F, -16087809);
-                  g.rect(x + 1.0F, y + 5.0F, 1.0F, 42.0F, -16087809);
-                  g.rect(x + cw - 2.0F, y + 5.0F, 1.0F, 42.0F, -16087809);
+               if (i == c.wallpaper && !c.ownWallpaper) {
+                  g.rect(x + 1.0F, y + 5.0F, cw - 2.0F, 1.0F, Theme.ACCENT);
+                  g.rect(x + 1.0F, y + 46.0F, cw - 2.0F, 1.0F, Theme.ACCENT);
+                  g.rect(x + 1.0F, y + 5.0F, 1.0F, 42.0F, Theme.ACCENT);
+                  g.rect(x + cw - 2.0F, y + 5.0F, 1.0F, 42.0F, Theme.ACCENT);
                }
 
                g.textCentered(g.ellipsize(Textures.WALLPAPER_NAMES[i], cw, 0.5F), x + cw / 2.0F, y + 51.0F, g.t.text2, 0.5F);
-               g.hit(x, y, cw, 64.0F, () -> this.set(cc -> cc.wallpaper = idx));
+               g.hit(x, y, cw, 64.0F, () -> this.set(cc -> {
+                  cc.wallpaper = idx;
+                  cc.ownWallpaper = false;
+               }));
             }
          });
       }
@@ -425,6 +471,7 @@ final class SettingsView extends Form {
          e.apply(this.phone.config);
          this.phone.config.clamp();
          this.phone.config.save();
+         PhoneOS.applyLook(this.phone.config);
       }
    }
 

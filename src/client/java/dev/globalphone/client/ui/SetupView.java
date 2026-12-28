@@ -1,5 +1,6 @@
 package dev.globalphone.client.ui;
 
+import dev.globalphone.client.Theme;
 import dev.globalphone.client.Gfx;
 import dev.globalphone.client.Textures;
 import dev.globalphone.core.PhoneConfig;
@@ -22,7 +23,6 @@ final class SetupView extends SettingsView.Page {
       "What your friend sees in a video call."
    };
    private static final int STEPS = TITLES.length - 1;
-   private static final int BLUE = -16087809;
    /** 0 is the welcome page; the steps count from 1. */
    private final int step;
    private List<String> mics = List.of();
@@ -91,8 +91,8 @@ final class SetupView extends SettingsView.Page {
          return;
       }
 
-      g.glyph(Textures.Glyph.BACK, 12.0F, 28.0F, 9.0F, BLUE);
-      g.text("Back", 22.0F, 29.0F, BLUE, 0.8F);
+      g.glyph(Textures.Glyph.BACK, 12.0F, 28.0F, 9.0F, Theme.ACCENT);
+      g.text("Back", 22.0F, 29.0F, Theme.ACCENT, 0.8F);
       g.hit(8.0F, 24.0F, 44.0F, 18.0F, this.os::back);
       g.textRight("Step " + this.step + " of " + STEPS, w - 14.0F, 29.0F, g.t.text2, 0.75F);
       g.boldCentered(TITLES[this.step], w / 2.0F, 48.0F, g.t.text, 1.35F);
@@ -101,7 +101,7 @@ final class SetupView extends SettingsView.Page {
       float bar = (w - 32.0F - gap * (STEPS - 1)) / STEPS;
 
       for (int i = 0; i < STEPS; i++) {
-         g.round(16.0F + i * (bar + gap), 68.0F, bar, 4.0F, 2.0F, i < this.step ? BLUE : (g.t.dark ? -13027011 : -2894893));
+         g.round(16.0F + i * (bar + gap), 68.0F, bar, 4.0F, 2.0F, i < this.step ? Theme.ACCENT : (g.t.dark ? -13027011 : -2894893));
       }
 
       g.textCentered(g.ellipsize(ABOUT[this.step], w - 20.0F, 0.68F), w / 2.0F, 82.0F, g.t.text2, 0.68F);
@@ -118,7 +118,7 @@ final class SetupView extends SettingsView.Page {
    private void bigButton(Gfx g, float w, float y, String label, Runnable action) {
       float x = 16.0F;
       float width = w - 32.0F;
-      g.round(x, y, width, 34.0F, 11.0F, g.hover(x, y, width, 34.0F) ? -14438401 : BLUE);
+      g.round(x, y, width, 34.0F, 11.0F, g.hover(x, y, width, 34.0F) ? Theme.mix(Theme.ACCENT, -16777216, 0.2F) : Theme.ACCENT);
       g.boldCentered(label, w / 2.0F, y + 13.0F, -1, 0.95F);
       g.hit(x, y, width, 34.0F, action);
    }
@@ -138,7 +138,7 @@ final class SetupView extends SettingsView.Page {
       this.plain(260.0F, y -> {
          Gfx g = this.g();
          float middle = this.width() / 2.0F;
-         g.circle(middle, y + 46.0F, 30.0F, BLUE);
+         g.circle(middle, y + 46.0F, 30.0F, Theme.ACCENT);
          g.glyph(Textures.Glyph.PHONE, middle - 15.0F, y + 31.0F, 30.0F, -1);
          g.boldCentered("Set up your phone", middle, y + 92.0F, g.t.text, 1.35F);
          g.textCentered(STEPS + " quick steps", middle, y + 114.0F, g.t.text2, 0.75F);
@@ -146,7 +146,7 @@ final class SetupView extends SettingsView.Page {
          for (int i = 1; i <= STEPS; i++) {
             float row = y + 128.0F + (i - 1) * 26.0F;
             g.round(28.0F, row, this.width() - 56.0F, 22.0F, 7.0F, g.t.card);
-            g.circle(42.0F, row + 11.0F, 7.0F, BLUE);
+            g.circle(42.0F, row + 11.0F, 7.0F, Theme.ACCENT);
             g.boldCentered(String.valueOf(i), 42.0F, row + 8.0F, -1, 0.7F);
             g.text(TITLES[i], 56.0F, row + 7.5F, g.t.text, 0.78F);
          }
@@ -184,7 +184,7 @@ final class SetupView extends SettingsView.Page {
       PhoneConfig c = this.phone.config;
       this.header("Speaker");
       this.device("Speaker", this.speakers, c.speaker, v -> this.set(cc -> cc.speaker = v));
-      this.button("Play a Test Sound", BLUE, () -> DeviceTest.chime(c.speaker, c.callVolume));
+      this.button("Play a Test Sound", Theme.ACCENT, () -> DeviceTest.chime(c.speaker, c.callVolume));
       this.footer("If you do not hear it, pick another speaker.");
    }
 

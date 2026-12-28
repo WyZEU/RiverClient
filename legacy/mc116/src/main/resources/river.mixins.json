@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.wyz.river.v116.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": ["GameRendererMixin", "GuiMixin", "MinecraftMixin", "WindowMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

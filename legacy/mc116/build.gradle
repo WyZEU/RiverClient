@@ -1,0 +1,68 @@
+plugins {
+	id "net.fabricmc.fabric-loom-remap" version "${loom_version}"
+	id "org.jetbrains.kotlin.jvm" version "${kotlin_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+// The menu, modules and HUD editor are shared with the 1.8.9 build.
+sourceSets.main.kotlin.srcDir "../common/src/main/kotlin"
+sourceSets.main.resources.srcDir "../common/src/main/resources"
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	// No fabric-language-kotlin and no Fabric API: the Kotlin stdlib ships inside the jar.
+	include(implementation("org.jetbrains.kotlin:kotlin-stdlib:${project.kotlin_version}"))
+}
+
+processResources {
+	inputs.property "version", project.version
+	filesMatching("fabric.mod.json") {
+		expand "version": inputs.properties.version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = "UTF-8"
+	it.options.release = 8
+}
+
+kotlin {
+	compilerOptions {
+		jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
+	}
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_1_8
+	targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+tasks.named("runClient") {
+	javaLauncher = javaToolchains.launcherFor {
+		languageVersion = JavaLanguageVersion.of(8)
+	}
+}
+
+// The launcher picks River jars up by name: clientcore-<River version>+<Minecraft version>.jar.
+// One jar runs on every 1.16 release, so it is published once under each name.
+def riverVersion = new groovy.json.JsonSlurper().parse(file("../../launcher/package.json")).riverVersion
+tasks.register("releaseJars", Sync) {
+	// The name carries the version, which Gradle would not otherwise notice had changed.
+	inputs.property "riverVersion", riverVersion
+	["1.16", "1.16.1", "1.16.2", "1.16.3", "1.16.4", "1.16.5"].each { mc ->
+		from(tasks.named("remapJar")) {
+			rename { "clientcore-${riverVersion}+${mc}.jar" }
+		}
+	}
+	into layout.buildDirectory.dir("release")
+}
+tasks.named("build") { dependsOn "releaseJars" }

@@ -1,5 +1,6 @@
 package dev.globalphone.client.ui;
 
+import dev.globalphone.client.Theme;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.globalphone.client.Gfx;
 import java.util.List;
@@ -203,7 +204,7 @@ public final class TextInput {
       if (this.text.isEmpty()) {
          g.text(this.placeholder, x, y, placeholderColor, size);
          if (blink) {
-            g.rect(x, y - 1.0F, 0.8F, 9.0F * size + 1.0F, -16087809);
+            g.rect(x, y - 1.0F, 0.8F, 9.0F * size + 1.0F, Theme.ACCENT);
          }
 
          return lh;
@@ -215,7 +216,7 @@ public final class TextInput {
          g.pushClip(x, y - 2.0F, w, lh + 2.0F);
          g.text(s, x - shift, y, color, size);
          if (blink) {
-            g.rect(x - shift + cx, y - 1.0F, 0.8F, 9.0F * size + 1.0F, -16087809);
+            g.rect(x - shift + cx, y - 1.0F, 0.8F, 9.0F * size + 1.0F, Theme.ACCENT);
          }
 
          g.popClip();
@@ -235,7 +236,7 @@ public final class TextInput {
             int line = pre.size() - 1 - first;
             if (line >= 0 && line < shown) {
                float cx = g.width(pre.get(pre.size() - 1), size);
-               g.rect(x + Math.min(w, cx), y + line * lh - 1.0F, 0.8F, 9.0F * size + 1.0F, -16087809);
+               g.rect(x + Math.min(w, cx), y + line * lh - 1.0F, 0.8F, 9.0F * size + 1.0F, Theme.ACCENT);
             }
          }
 

@@ -138,6 +138,7 @@ import { MAX_SCREENSHOT_BYTES, imageKind, isScreenshotId, screenshotId, screensh
 import { Cosmetics, compactUuid, gatedCosmetics, normalizeUuid } from "./cosmetics.js";
 import { Broadcast, PUSH_PROTOCOL } from "./broadcast.js";
 import { blockedUuids } from "./blocklist.js";
+import { feedPage } from "./feed-page.js";
 import { tebexAction, tebexCheckout, tebexSignatureValid } from "./tebex.js";
 import { isOrderId, PLUS_WING, startWingCheckout, storeCorsOrigin, WING_COSMETICS, wingPayment } from "./store.js";
 import { CURSEFORGE_PREFIX, curseForgeProxy } from "./curseforge-proxy.js";
@@ -1176,6 +1177,32 @@ export default {
       if (!env.SOCIAL_DO) return Response.json({ ok: false }, { status: 503, headers: adminHeaders });
       const stub = env.SOCIAL_DO.get(env.SOCIAL_DO.idFromName("global"));
       const result = await stub.fetch(new Request(`https://river.internal/social/mod/reports${url.pathname.slice("/admin/reports".length)}`));
+      return new Response(result.body, { status: result.status, headers: { ...adminHeaders, "Content-Type": "application/json" } });
+    }
+
+    // Staff review of Chunk. The page is empty on its own; every call behind it needs the moderator key.
+    if (url.pathname === "/admin/feed") {
+      const nonce = crypto.randomUUID().replace(/-/g, "");
+      return new Response(feedPage(nonce), {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "X-Frame-Options": "DENY",
+          "Referrer-Policy": "no-referrer",
+          "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`
+        }
+      });
+    }
+    if (url.pathname.startsWith("/admin/feed/")) {
+      const { ok: authorised, lockedOut, headers: adminHeaders } = await adminGate(request, env, env.MODERATION_KEY || "");
+      if (!authorised) return new Response(lockedOut ? "Too many attempts." : "Unauthorized.", { status: lockedOut ? 429 : 401, headers: adminHeaders });
+      if (!env.SOCIAL_DO) return Response.json({ ok: false }, { status: 503, headers: adminHeaders });
+      const stub = env.SOCIAL_DO.get(env.SOCIAL_DO.idFromName("global"));
+      const result = await stub.fetch(new Request(`https://river.internal/social/mod/feed/${url.pathname.slice("/admin/feed/".length)}`, {
+        method: request.method,
+        body: request.method === "POST" ? await request.text() : undefined
+      }));
       return new Response(result.body, { status: result.status, headers: { ...adminHeaders, "Content-Type": "application/json" } });
     }
 

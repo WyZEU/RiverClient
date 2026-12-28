@@ -37,6 +37,8 @@ public final class PhoneOS {
    private String lastCallId;
    private PhoneOS.Sheet sheet;
    private Dropdown dropdown;
+   /** The case the phone is drawn with: an index into PhoneScreen.CASES. */
+   static int caseColor;
 
    public static PhoneOS get(Phone phone) {
       if (instance == null || instance.phone != phone) {
@@ -49,6 +51,15 @@ public final class PhoneOS {
    private PhoneOS(Phone phone) {
       this.phone = phone;
       this.home = new HomeView(this);
+      applyLook(phone.config);
+   }
+
+   /** Puts the chosen colours, shapes and clock into use. */
+   public static void applyLook(PhoneConfig cfg) {
+      caseColor = cfg.caseColor;
+      Theme.use(cfg.accent);
+      Textures.iconShape = cfg.iconShape;
+      TimeFmt.twelveHour = cfg.clock12;
    }
 
    public Theme theme() {
@@ -98,6 +109,25 @@ public final class PhoneOS {
       }
    }
 
+   /** The camera already turned one way, for the hidden screenshot runs. */
+   public void showCamera(boolean selfie) {
+      CameraView camera = new CameraView(this, null);
+      camera.selfie(selfie);
+      this.push(camera);
+   }
+
+   /** The game list, or one game already started, for the hidden screenshot runs. */
+   public void showGame(String name) {
+      View game = switch (name) {
+         case "silverfish" -> new SilverfishView(this);
+         case "tnt" -> new SweeperView(this);
+         case "forge" -> new ForgeView(this);
+         default -> new GamesView(this);
+      };
+      this.push(game);
+      game.key(com.mojang.blaze3d.platform.InputConstants.KEY_SPACE, 0, 0);
+   }
+
    public void openApp(Textures.AppIcon app) {
       this.dropdown = null;
       this.stack.clear();
@@ -109,6 +139,9 @@ public final class PhoneOS {
          case PHONE -> new RecentsView(this);
          case SETTINGS -> new SettingsView(this);
          case CAMERA -> new CameraView(this, null);
+         case MUSIC -> new MusicView(this);
+         case CHUNK -> new FeedView(this);
+         case GAMES -> new GamesView(this);
       });
       this.push(v);
    }
@@ -416,7 +449,7 @@ public final class PhoneOS {
             }
 
             if (i == this.index) {
-               g.glyph(Textures.Glyph.CHECK, x + 8.0F, ry + 7.0F, 8.0F, -16087809);
+               g.glyph(Textures.Glyph.CHECK, x + 8.0F, ry + 7.0F, 8.0F, Theme.ACCENT);
             }
 
             g.text(g.ellipsize(this.options[i], width - 30.0F, 0.72F), x + 22.0F, ry + 7.5F, t.text, 0.72F);
@@ -468,7 +501,7 @@ public final class PhoneOS {
          g.round(x, y, bw, bh, 12.0F, t.dark ? -232446681 : -135073033);
          float cy = y + 12.0F;
          if (this.icon != null) {
-            g.glyph(this.icon, w / 2.0F - 9.0F, cy, 18.0F, -16087809);
+            g.glyph(this.icon, w / 2.0F - 9.0F, cy, 18.0F, Theme.ACCENT);
             cy += 26.0F;
          }
 
@@ -493,7 +526,7 @@ public final class PhoneOS {
                g.rect(x, by + 0.5F, bw, 31.5F, Theme.alpha(t.text, 0.06F));
             }
 
-            g.boldCentered(this.yes, x + bw / 2.0F, by + 12.0F, -16087809, 0.85F);
+            g.boldCentered(this.yes, x + bw / 2.0F, by + 12.0F, Theme.ACCENT, 0.85F);
             g.hit(x, by, bw, 32.0F, () -> {
                os.sheet = null;
                if (this.onYes != null) {
@@ -514,8 +547,8 @@ public final class PhoneOS {
             g.rect(x + bw / 2.0F, by + 0.5F, bw / 2.0F, 31.5F, Theme.alpha(t.text, 0.06F));
          }
 
-         g.textCentered(this.no, x + bw / 4.0F, by + 12.0F, -16087809, 0.85F);
-         g.boldCentered(this.yes, x + bw * 3.0F / 4.0F, by + 12.0F, -16087809, 0.85F);
+         g.textCentered(this.no, x + bw / 4.0F, by + 12.0F, Theme.ACCENT, 0.85F);
+         g.boldCentered(this.yes, x + bw * 3.0F / 4.0F, by + 12.0F, Theme.ACCENT, 0.85F);
          g.hit(x, by, bw / 2.0F, 32.0F, () -> {
             os.sheet = null;
             if (this.onNo != null) {

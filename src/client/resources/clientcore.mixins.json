@@ -58,6 +58,7 @@
     "PauseScreenMixin",
     "PlayerDisplayNameMixin",
     "PlayerTabOverlayMixin",
+    "StringDecomposerMixin",
     "ScreenEffectRendererMixin",
     "ScreenMixin",
     "TextOrderCacheMixin",

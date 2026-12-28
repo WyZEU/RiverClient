@@ -52,6 +52,10 @@ public abstract class CameraMixin {
             clientcore$refreshCulling();
             return;
         }
+        if (dev.wyz.clientcore.phone.SelfieCamera.place((CameraInvoker) this, entity, partialTick)) {
+            clientcore$refreshCulling();
+            return;
+        }
         if (!FreelookController.getActive() || entity == null) {
             dev.wyz.clientcore.perf.OrbitCulling.reset();
             return;

@@ -25,14 +25,14 @@ class ShulkerTooltipComponent(private val data: ShulkerTooltipData) : ClientTool
         const val CELL = 18
         const val COLUMNS = 9
         const val PADDING = 1
+        const val HEADER = 14
     }
 
     /** Cell to cell, so spacing pushes the next one along rather than shrinking this one. */
     private val pitch: Int get() = CELL + data.spacing.coerceIn(0, 4)
 
-    private val shown: Int get() = minOf(data.items.size, COLUMNS * data.maxRows)
-    private val columns: Int get() = if (shown <= 0) 1 else minOf(COLUMNS, shown)
-    private val rows: Int get() = if (shown <= 0) 1 else (shown + COLUMNS - 1) / COLUMNS
+    // Always nine across, so every box reads the same shape; empty slots are part of it.
+    private val rows: Int get() = ((data.items.size + COLUMNS - 1) / COLUMNS).coerceIn(1, data.maxRows)
 
     private val scale: Float get() = data.scale.coerceIn(0.5f, 1f)
 
@@ -42,8 +42,8 @@ class ShulkerTooltipComponent(private val data: ShulkerTooltipData) : ClientTool
       tooltip under a shrunken grid.
     */
     // The last cell contributes no trailing gap, so the panel still ends on the grid.
-    private val rawWidth: Int get() = columns * pitch - data.spacing.coerceIn(0, 4) + PADDING * 2
-    private val rawHeight: Int get() = rows * pitch - data.spacing.coerceIn(0, 4) + PADDING * 2
+    private val rawWidth: Int get() = COLUMNS * pitch - data.spacing.coerceIn(0, 4) + PADDING * 2
+    private val rawHeight: Int get() = HEADER + rows * pitch - data.spacing.coerceIn(0, 4) + PADDING * 2
 
     override fun getWidth(font: Font): Int = Math.round(rawWidth * scale)
 
@@ -100,20 +100,36 @@ class ShulkerTooltipComponent(private val data: ShulkerTooltipData) : ClientTool
     private fun drawGrid(font: Font, x: Int, y: Int, graphics: GuiGraphics) {
         val w = rawWidth
         val h = rawHeight
-
         // Tinted to the dye the shulker was made with, so the box you are after is
         // recognisable before you have read a single item in it.
-        if (data.tinted) {
-            ClientUi.fillRounded(graphics, x, y, w, h, 3, (0x66 shl 24) or (data.tint and 0xFFFFFF))
-        }
+        val tint = if (data.tinted) data.tint and 0xFFFFFF else 0x8A8F98
 
-        for ((index, item) in data.items.take(shown).withIndex()) {
+        ClientUi.fillRounded(graphics, x, y, w, h, 3, 0xF0101216.toInt())
+        ClientUi.fillRounded(graphics, x, y, w, HEADER, 3, (0x55 shl 24) or tint)
+        graphics.fill(x, y + HEADER - 1, x + w, y + HEADER, (0xFF shl 24) or tint)
+
+        val count = "${data.used}/27"
+        val countWidth = font.width(count)
+        val name = font.plainSubstrByWidth(data.title.string, w - countWidth - 14)
+        graphics.drawString(font, name, x + 4, y + 3, 0xFFF3F4F6.toInt(), true)
+        graphics.drawString(font, count, x + w - 4 - countWidth, y + 3, if (data.used >= 27) 0xFFFFB454.toInt() else 0xFFB6BBC6.toInt(), true)
+
+        for (index in 0 until rows * COLUMNS) {
             val cellX = x + PADDING + (index % COLUMNS) * pitch
-            val cellY = y + PADDING + (index / COLUMNS) * pitch
-            ClientUi.fillRounded(graphics, cellX, cellY, CELL, CELL, 2, 0x55000000)
+            val cellY = y + HEADER + PADDING + (index / COLUMNS) * pitch
+            // A slot is a shade darker than the panel with a light lower edge, as in an inventory.
+            graphics.fill(cellX, cellY, cellX + CELL, cellY + CELL, 0xFF23262D.toInt())
+            graphics.fill(cellX, cellY, cellX + CELL - 1, cellY + CELL - 1, 0xFF15171C.toInt())
+            val item = data.items.getOrNull(index) ?: continue
+            if (item.isEmpty) continue
             // The item is 16 wide in an 18 cell, so one pixel of air on every side.
             graphics.renderItem(item, cellX + 1, cellY + 1)
-            if (data.counts) graphics.renderItemDecorations(font, item, cellX + 1, cellY + 1)
+            // Merged stacks run into the thousands, which would spill over the next slot.
+            if (data.counts) graphics.renderItemDecorations(font, item, cellX + 1, cellY + 1, shortCount(item.count))
         }
     }
+
+    /** "1.7k" from a thousand up; null leaves vanilla's own number. */
+    private fun shortCount(count: Int): String? =
+        if (count < 1000) null else "${count / 1000}.${count % 1000 / 100}k"
 }

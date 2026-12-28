@@ -20,8 +20,12 @@ public final class TimeFmt {
       return Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault());
    }
 
+   private static final DateTimeFormatter CLOCK_12 = DateTimeFormatter.ofPattern("h:mm", Locale.ROOT);
+   /** Set from the phone's settings. */
+   public static boolean twelveHour;
+
    public static String clock(long ms) {
-      return CLOCK.format(at(ms));
+      return (twelveHour ? CLOCK_12 : CLOCK).format(at(ms));
    }
 
    public static String longDate(long ms) {

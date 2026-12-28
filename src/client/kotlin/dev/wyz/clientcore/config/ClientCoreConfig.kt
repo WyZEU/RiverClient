@@ -23,6 +23,8 @@ data class ClientCoreConfig(
     var chatWords: MutableList<String>? = null,
     /** The Custom Text module's lines. */
     var customText: MutableList<String>? = null,
+    /** The name Nick Hider shows instead of yours: a list of at most one, for its editor. */
+    var nick: MutableList<String>? = null,
     /** Minecraft's exclusive full screen instead of River's borderless one, for recorders that need it. */
     var trueFullscreen: Boolean = false,
     /** River's main menu in place of vanilla's. */
@@ -94,6 +96,11 @@ data class ClientCoreConfig(
     fun customTextList(): MutableList<String> {
         if (customText == null) customText = mutableListOf("FPS: {fps}", "Ping: {ping} ms")
         return customText!!
+    }
+
+    fun nickList(): MutableList<String> {
+        if (nick == null) nick = mutableListOf()
+        return nick!!
     }
 
     fun chatWordList(): MutableList<String> {

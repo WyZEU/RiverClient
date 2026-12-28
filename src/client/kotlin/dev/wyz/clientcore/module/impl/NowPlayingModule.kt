@@ -333,6 +333,9 @@ class NowPlayingModule : Module("now_playing", "Spotify", "Now playing and lyric
     }
 
     /** What is playing, as other modules (lyrics) need it. [positionMs] runs on between the player's pushes. */
+    /** Whether covers may be looked up for songs whose player sends none. */
+    fun artAllowed(): Boolean = flag("np_art", true)
+
     class Playback(
         val title: String,
         val artist: String,

@@ -112,6 +112,9 @@ abstract class Module(
 
     open fun acceptsDraggablePosition(): Boolean = true
 
+    /** Whether the settings offer a key to bind. */
+    open val hasKeybind: Boolean = true
+
     open fun showPositionControlsInEditor(): Boolean = true
 
     /**
@@ -251,7 +254,7 @@ abstract class Module(
     fun settings(): List<Setting> = buildList {
         addModuleSettings(this)
         addAppearanceSettings(this)
-        addKeybind(this)
+        if (hasKeybind) addKeybind(this)
     }
 
     internal fun generalSettings(includeKeybind: Boolean): List<Setting> = buildList {

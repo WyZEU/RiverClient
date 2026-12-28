@@ -457,6 +457,23 @@ export function SettingsView({ status, refresh, notify, startTour }) {
             />
           </div>
 
+          <Field label={t("Game priority")} hint={t("CPU time Minecraft gets over other apps")}>
+            <Select value={settings.gamePriority || "normal"} onValueChange={(v) => patch({ gamePriority: v })}>
+              <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="normal">{t("Normal")}</SelectItem>
+                <SelectItem value="above">{t("Above normal")}</SelectItem>
+                <SelectItem value="high">{t("High")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+
+          {window.navigator.platform.startsWith("Win") ? (
+            <Field label={t("High performance GPU")} hint={t("For PCs with two graphics cards")}>
+              <Switch checked={Boolean(settings.highPerformanceGpu)} onCheckedChange={(v) => patch({ highPerformanceGpu: v })} />
+            </Field>
+          ) : null}
+
           <Field label={t("Game folder")} hint={settings.instancePath || ""}>
             <Button variant="outline" size="sm" onClick={pickFolder} disabled={busy}>
               <FolderOpen className="size-3.5" />

@@ -13,7 +13,12 @@ function releasePlan(root) {
   const declaration = settings.match(/^\s*versions\(([^)]+)\)/m);
   if (!declaration) throw new Error("No active Stonecutter versions declaration found.");
   const targets = [...declaration[1].matchAll(/"([0-9]+(?:\.[0-9]+)+)"/g)].map((m) => m[1]);
-  if (!targets.length || new Set(targets).size !== targets.length) {
+  // The old versions are built by legacy/, outside Stonecutter. The launcher lists them.
+  const main = fs.readFileSync(path.join(root, "launcher/src/main.js"), "utf8");
+  const lite = [...(main.match(/^const LITE_MC_VERSIONS = \[([^\]]*)\];/m)?.[1] || "").matchAll(/"([0-9.]+)"/g)].map((m) => m[1]);
+  const stonecutter = targets.length;
+  targets.push(...lite);
+  if (!stonecutter || new Set(targets).size !== targets.length) {
     throw new Error("Empty or duplicate Minecraft targets.");
   }
   const bootstrap = fs.readFileSync(path.join(root, "river-bootstrap/build.gradle.kts"), "utf8")
@@ -22,14 +27,16 @@ function releasePlan(root) {
   // Only the launcher's default version ships inside the app. The others are published
   // next to it and downloaded the first time an instance needs them (prefetchRiverModJar),
   // which keeps the installer near 230 MB instead of 1 GB.
-  const bundledMinecraft = fs.readFileSync(path.join(root, "launcher/src/main.js"), "utf8")
+  const bundledMinecraft = main
     .match(/^const DEFAULT_MC_VERSION = "([0-9.]+)";/m)?.[1];
   if (!bundledMinecraft || !targets.includes(bundledMinecraft)) {
     throw new Error("The launcher's DEFAULT_MC_VERSION must be one of the Minecraft targets.");
   }
   const files = targets.map((target) => ({
     name: `clientcore-${version}+${target}.jar`,
-    source: path.join(root, "versions", target, "build/libs", `clientcore-${version}+${target}.jar`),
+    source: lite.includes(target)
+      ? path.join(root, target === "1.8.9" ? "legacy/build/release" : "legacy/mc116/build/release", `clientcore-${version}+${target}.jar`)
+      : path.join(root, "versions", target, "build/libs", `clientcore-${version}+${target}.jar`),
     bundled: target === bundledMinecraft
   }));
   files.push({ name: `river-bootstrap-${bootstrap}.jar`,

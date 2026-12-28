@@ -15,12 +15,37 @@ public final class PhoneConfig {
    public boolean betaNoticeShown = false;
    public boolean betaNoticeAccepted = false;
    public boolean setupDone = false;
+   /** The Chunk rules have been agreed to. */
+   public boolean chunkRules = false;
+   /** Ping pong games won. */
+   public int pongWins = 0;
+   /** Longest silverfish, fastest TNT field in seconds (0: none yet) and highest Ore Forge score. */
+   public int silverfishBest = 0;
+   public int sweeperBest = 0;
+   public int forgeBest = 0;
    public boolean darkMode = true;
    public int wallpaper = 0;
+   /** A picture of the player's own instead of the built-in wallpaper. */
+   public boolean ownWallpaper = false;
+   /** Which part of a wide picture shows: 0 the left, 1 the right. */
+   public float wallpaperShift = 0.5F;
+   public float wallpaperDim = 0.15F;
+   public int accent = 0;
+   public int caseColor = 0;
+   /** 0 large, 1 small, 2 none. */
+   public int clockStyle = 0;
+   public boolean clock12 = false;
+   public boolean appNames = true;
+   /** 0 rounded, 1 circle, 2 square. */
+   public int iconShape = 0;
+   /** 0 music, 1 world, 2 none. */
+   public int homeWidget = 0;
    public float uiScale = 1.0F;
    public boolean animations = true;
    public boolean showCallPip = true;
    public boolean phoneInHand = true;
+   /** 0 the game's main hand, 1 right, 2 left. */
+   public int phoneHand = 0;
    /** Friends see your character with its phone out, and hear it ring. */
    public boolean showFriends = true;
    public boolean notifications = true;
@@ -66,6 +91,14 @@ public final class PhoneConfig {
 
    public void clamp() {
       this.uiScale = Math.max(0.7F, Math.min(1.3F, this.uiScale));
+      this.wallpaperShift = Math.max(0.0F, Math.min(1.0F, this.wallpaperShift));
+      this.wallpaperDim = Math.max(0.0F, Math.min(0.7F, this.wallpaperDim));
+      this.accent = Math.max(0, Math.min(5, this.accent));
+      this.caseColor = Math.max(0, Math.min(6, this.caseColor));
+      this.clockStyle = Math.max(0, Math.min(2, this.clockStyle));
+      this.iconShape = Math.max(0, Math.min(2, this.iconShape));
+      this.homeWidget = Math.max(0, Math.min(2, this.homeWidget));
+      this.phoneHand = Math.max(0, Math.min(2, this.phoneHand));
       this.notificationVolume = Math.max(0.0F, Math.min(1.0F, this.notificationVolume));
       this.ringtoneVolume = Math.max(0.0F, Math.min(1.0F, this.ringtoneVolume));
       this.callVolume = Math.max(0.0F, Math.min(2.0F, this.callVolume));

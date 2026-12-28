@@ -28,6 +28,7 @@ import { EVENTS, advanceEventPlay, currentEvent, eventStatus } from "./events.js
 import { grantCosmetic, plusOf } from "./cosmetics.js";
 import { MusicJams } from "./music-jam.js";
 import { PhoneCalls, iceServers } from "./phone.js";
+import { Feed } from "./feed.js";
 import {
   claimMedia, dropMedia, fileReport, getMedia, listReports, pairOf, putMedia, readReport, reportKeys, reportMedia, shown
 } from "./chat.js";
@@ -60,6 +61,7 @@ const ACTION_LIMITS = {
   "/phone/call/start": [[6, 60_000], [40, 60 * 60_000]],
   "/phone/call/signal": [[120, 10_000]],
   "/phone/call/media": [[20, 10_000]],
+  "/phone/call/ping": [[20, 10_000]],
   "/jam/create": [[3, 60_000]],
   "/jam/invite": [[8, 60_000]],
   "/jam/join": [[8, 60_000]],
@@ -71,6 +73,14 @@ const ACTION_LIMITS = {
   "/dm/delete": [[10, 10_000], [100, 10 * 60_000]],
   "/dm/media/put": [[5, 10_000], [60, 60 * 60_000]],
   "/dm/media/get": [[30, 10_000], [300, 10 * 60_000]],
+  "/feed/list": [[30, 60_000]],
+  "/feed/image": [[40, 10_000], [400, 10 * 60_000]],
+  "/feed/post": [[3, 10 * 60_000], [12, 24 * 60 * 60_000]],
+  "/feed/like": [[30, 60_000]],
+  "/feed/comments": [[30, 60_000]],
+  "/feed/comment": [[6, 60_000], [60, 60 * 60_000]],
+  "/feed/delete": [[10, 60_000]],
+  "/feed/report": [[5, 10 * 60_000], [20, 24 * 60 * 60_000]],
   "/phone/state": [[12, 10_000], [500, 60 * 60_000]],
   "/report/keys": [[3, 10 * 60_000], [10, 24 * 60 * 60_000]],
   "/keys/publish": [[6, 60_000]],
@@ -750,6 +760,22 @@ export class Social {
     this.now = () => Date.now();
     this.jamQueue = Promise.resolve();
     this.phoneQueue = Promise.resolve();
+    this.feedQueue = Promise.resolve();
+  }
+
+  feed() {
+    return new Feed(this.store, {
+      isProfane: containsProfanity,
+      now: () => this.now(),
+      // Optional: a Discord webhook that tells staff something is waiting. No names, no pictures.
+      notify: (content) => {
+        const hook = this.env?.MODERATION_WEBHOOK;
+        if (!hook) return;
+        const sent = fetch(hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content }) })
+          .catch(() => {});
+        this.state?.waitUntil?.(sent);
+      }
+    });
   }
 
   actionRetryAfter(uuid, route) {
@@ -859,6 +885,18 @@ export class Social {
     if (route.startsWith("/mod/")) {
       if (url.hostname !== "river.internal") return fail("Unknown social route.", 404);
       const [, , what, id, media] = route.split("/");
+      if (what === "feed") {
+        const feed = this.feed();
+        if (id === "queue") return json(await feed.queue());
+        if (id === "image") return json(await feed.staffImage(media));
+        if (id === "act" && request.method === "POST") {
+          const action = await request.json().catch(() => ({}));
+          const operation = this.feedQueue.then(() => feed.act(action));
+          this.feedQueue = operation.catch(() => {});
+          return json(await operation);
+        }
+        return fail("Unknown social route.", 404);
+      }
       if (what !== "reports") return fail("Unknown social route.", 404);
       if (!id) return json(await listReports(this.store));
       return json(media ? await reportMedia(this.store, id, media) : await readReport(this.store, id));
@@ -936,6 +974,15 @@ export class Social {
         return result;
       });
       this.jamQueue = operation.catch(() => {});
+      try { return json(await operation); }
+      catch (error) { return fail(error.message); }
+    }
+
+    if (route.startsWith("/feed/")) {
+      if (request.method !== "POST") return fail("Expected POST.", 405);
+      // One at a time, so two likes or comments arriving together cannot overwrite each other.
+      const operation = this.feedQueue.then(() => this.feed().handle(route, session, body));
+      this.feedQueue = operation.catch(() => {});
       try { return json(await operation); }
       catch (error) { return fail(error.message); }
     }

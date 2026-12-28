@@ -174,7 +174,7 @@ abstract class Form extends View {
       String v = index >= 0 && index < options.length ? options[index] : "—";
       float right = this.w - 12.0F - 10.0F;
       this.g.glyph(Textures.Glyph.DOWN, right - 7.0F, this.y + 11.5F, 7.0F, t.text3);
-      this.g.textRight(this.g.ellipsize(v, this.w * 0.45F, 0.75F), right - 10.0F, this.y + 11.5F, -16087809, 0.75F);
+      this.g.textRight(this.g.ellipsize(v, this.w * 0.45F, 0.75F), right - 10.0F, this.y + 11.5F, Theme.ACCENT, 0.75F);
       if (options.length > 0) {
          float rowTop = this.y;
          this.g.hit(12.0F, this.y, this.w - 24.0F, 30.0F, () -> this.os.showDropdown(rowTop, options, index, set::accept));
@@ -194,7 +194,7 @@ abstract class Form extends View {
       float sy = this.y + 26.0F;
       this.g.round(sx, sy - 1.5F, sw, 3.0F, 1.5F, t.dark ? -13027011 : -1842200);
       float k = (float)Math.max(0.0, Math.min(1.0, value));
-      this.g.round(sx, sy - 1.5F, sw * k, 3.0F, 1.5F, -16087809);
+      this.g.round(sx, sy - 1.5F, sw * k, 3.0F, 1.5F, Theme.ACCENT);
       this.g.circle(sx + sw * k, sy, 6.0F, -1);
       this.g.circle(sx + sw * k, sy, 6.0F, 268435456);
       float mx = this.g.lmx();

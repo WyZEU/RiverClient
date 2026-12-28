@@ -30,7 +30,7 @@ final class W {
 
       if (backLabel != null) {
          boolean hov = g.hover(0.0F, y, 70.0F, h);
-         int c = hov ? Theme.alpha(-16087809, 0.7F) : -16087809;
+         int c = hov ? Theme.alpha(Theme.ACCENT, 0.7F) : Theme.ACCENT;
          g.glyph(Textures.Glyph.BACK, 6.0F, y + 8.0F, 14.0F, c);
          g.text(g.ellipsize(backLabel, 50.0F, 0.85F), 19.0F, y + 11.0F, c, 0.85F);
          g.hit(0.0F, y, 70.0F, h, os::back);

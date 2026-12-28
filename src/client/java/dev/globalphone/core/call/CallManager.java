@@ -31,6 +31,8 @@ public final class CallManager {
    private boolean remoteMic = true;
    private boolean remoteCam = true;
    private String remoteSource = "";
+   private boolean peerFull;
+   private boolean watchingFull;
    private boolean peerAway;
    private boolean backendAway;
    private String error;
@@ -38,6 +40,9 @@ public final class CallManager {
    private long iceRestartAt;
    private int dialAttempt;
    private boolean videoChosen;
+   private long offerAt;
+   /* Signals that arrived before the media session was ready for them. */
+   private final java.util.List<JsonObject> early = new java.util.ArrayList<>();
 
    public CallManager(Phone phone, MediaEngine media) {
       this.phone = phone;
@@ -251,6 +256,24 @@ public final class CallManager {
       }
    }
 
+   /** Says whether you are watching them on your whole window, so they can send a sharper picture. */
+   public void setFullScreen(boolean full) {
+      if (full != this.watchingFull) {
+         this.watchingFull = full;
+         this.sendView();
+      }
+   }
+
+   public boolean peerFullScreen() {
+      return this.peerFull;
+   }
+
+   private void sendView() {
+      if (this.callId != null && this.live()) {
+         this.phone.backend.request("call.signal", "callId", this.callId, "data", Json.obj("view", this.watchingFull ? "full" : "small"));
+      }
+   }
+
    public void applyCallVolume() {
       if (this.session != null) {
          this.session.setRemoteVolume(this.phone.config.callVolume);
@@ -298,6 +321,7 @@ public final class CallManager {
             JsonArray fresh = Json.arr(msg, "ice");
             this.openSession(fresh.isEmpty() ? this.phone.iceServers : fresh);
             this.session.createOffer(false);
+            this.offerAt = System.currentTimeMillis();
             break;
          case "call.ended":
             if (id == null || !id.equals(this.callId)) {
@@ -319,8 +343,18 @@ public final class CallManager {
             this.end(reason, false);
             break;
          case "call.signal":
-            if (this.session != null && id != null && id.equals(this.callId)) {
-               this.session.onSignal(Json.child(msg, "data"));
+            if (id != null && id.equals(this.callId) && this.inCall()) {
+               JsonObject data = Json.child(msg, "data");
+               // Older games ignore a signal that is neither an offer, an answer nor a route.
+               String view = Json.str(data, "view");
+               if (view != null) {
+                  this.peerFull = "full".equals(view);
+               } else if (this.session != null) {
+                  this.session.onSignal(data);
+               } else {
+                  // The caller's offer can overtake the reply to our "accept".
+                  this.early.add(data);
+               }
             }
             break;
          case "call.media":
@@ -347,6 +381,10 @@ public final class CallManager {
 
             this.peerAway = false;
             this.sendMediaState();
+            if (this.watchingFull) {
+               this.sendView();
+            }
+
             if (this.caller && this.session != null) {
                this.session.createOffer(true);
                this.iceRestartAt = System.currentTimeMillis();
@@ -398,6 +436,8 @@ public final class CallManager {
          }
       });
       this.session = s;
+      this.early.forEach(s::onSignal);
+      this.early.clear();
       s.setMicEnabled(this.micOn);
       s.setRemoteVolume(this.phone.config.callVolume);
       if (this.video) {
@@ -478,9 +518,18 @@ public final class CallManager {
             }
          }
 
-         if (this.phase == CallManager.Phase.CONNECTING && this.phaseAgeMs() > 30000L) {
-            this.error = "Could not connect. A TURN server may be needed for this network.";
-            this.hangup();
+         if (this.phase == CallManager.Phase.CONNECTING) {
+            // No answer means the offer or the answer was lost. With one, give the routes longer.
+            long wait = this.session.answered() ? 20000L : 8000L;
+            if (this.caller && !this.backendAway && this.phone.online() && now - this.offerAt > wait) {
+               this.session.createOffer(true);
+               this.offerAt = now;
+            }
+
+            if (this.phaseAgeMs() > 45000L) {
+               this.error = "Could not connect the call. Try again.";
+               this.hangup();
+            }
          }
       }
    }
@@ -502,10 +551,13 @@ public final class CallManager {
       this.videoMode = withVideo && asCaller ? this.defaultVideoMode() : RtcSession.VideoMode.OFF;
       this.selfie = false;
       this.videoChosen = false;
+      this.early.clear();
       this.remoteMic = true;
       this.remoteCam = withVideo;
       this.remoteSource = "";
       this.peerAway = false;
+      this.peerFull = false;
+      this.watchingFull = false;
       this.endReason = null;
       this.iceRestartAt = 0L;
    }

@@ -30,9 +30,9 @@ public abstract class GameRendererMixin {
 *///?}
         // Runs every frame even when not zooming, so the zoom can ease back out.
 //? if >=1.21.2 {
-        cir.setReturnValue((float) ZoomController.apply(cir.getReturnValue()));
+        cir.setReturnValue((float) dev.wyz.clientcore.phone.SelfieCamera.fov(ZoomController.apply(cir.getReturnValue())));
 //?} else {
-/*        cir.setReturnValue(ZoomController.apply(cir.getReturnValue()));
+/*        cir.setReturnValue(dev.wyz.clientcore.phone.SelfieCamera.fov(ZoomController.apply(cir.getReturnValue())));
 *///?}
     }
 }

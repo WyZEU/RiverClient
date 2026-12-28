@@ -78,6 +78,15 @@ public final class VideoTexture {
       }
    }
 
+   /** The whole picture inside the area, with bars where the shapes differ. */
+   public void drawFit(Gfx g, float x, float y, float rw, float rh) {
+      if (this.img != null) {
+         float k = Math.min(rw / this.w, rh / this.h);
+         g.tex(this.id, x + (rw - this.w * k) / 2.0F, y + (rh - this.h * k) / 2.0F, this.w * k, this.h * k, 0.0F, 0.0F, this.w, this.h,
+            this.w, this.h, -1);
+      }
+   }
+
    public int width() {
       return this.w;
    }

@@ -21,7 +21,7 @@ import kotlin.random.Random
  * every game version. They fade in as it gets dark and out again at dawn, stay away in rain
  * unless asked, and only ever appear in the overworld. Client-side and purely visual.
  */
-class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooting stars at night", ModuleCategory.VISUAL, "item:minecraft:nether_star", 8, 0, false) {
+class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora, stars and meteors at night", ModuleCategory.VISUAL, "item:minecraft:nether_star", 8, 0, false) {
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false
@@ -30,7 +30,9 @@ class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooti
     class Star(
         val startX: Float, val startY: Float, val startZ: Float,
         val dirX: Float, val dirY: Float, val dirZ: Float,
-        val bornMs: Long, val lifeMs: Long
+        val bornMs: Long, val lifeMs: Long,
+        /** 1 for most; a fireball is bigger. */
+        val size: Float = 1f
     )
 
     companion object {
@@ -59,6 +61,13 @@ class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooti
     private fun brightness(): Int = scalar("sky_bright", 70).coerceIn(20, 100)
     private fun rate(): Int = scalar("sky_rate", 4).coerceIn(1, 10)
 
+    private fun starBand(): Boolean = flag("sky_field", true)
+
+    /** How strongly the extra stars should draw right now. */
+    fun fieldStrength(): Float = if (active && starBand()) smoothed else 0f
+
+    fun anythingToDraw(): Boolean = auroraStrength() > 0.01f || fieldStrength() > 0.01f || stars().isNotEmpty()
+
     /** Index into [PALETTES]. */
     fun palette(): Int = scalar("sky_palette", 0).coerceIn(0, PALETTES.size - 1)
     fun customBottom(): Int = scalar("sky_c_bottom", 0x2EF08A) and 0xFFFFFF
@@ -86,6 +95,8 @@ class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooti
             list.add(ChoiceSetting("Movement", MOVEMENT, { MOVEMENT[scalar("sky_speed", 1).coerceIn(0, 2)] }, { setScalar("sky_speed", MOVEMENT.indexOf(it).coerceAtLeast(0)) }))
             list.add(BoolSetting("Light rays", { rays() }, { setFlag("sky_rays", it) }))
         }
+        list.add(SectionSetting("Stars"))
+        list.add(BoolSetting("Star band", { starBand() }, { setFlag("sky_field", it) }))
         list.add(SectionSetting("Shooting stars"))
         list.add(BoolSetting("Shooting stars", { shootingStars() }, { setFlag("sky_stars", it) }))
         if (shootingStars()) {
@@ -93,7 +104,7 @@ class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooti
             list.add(ChoiceSetting("Trail", TRAILS, { TRAILS[scalar("sky_trail", 1).coerceIn(0, 2)] }, { setScalar("sky_trail", TRAILS.indexOf(it).coerceAtLeast(0)) }))
             list.add(ColorSetting("Star color", false, { starColor() or 0xFF000000.toInt() }, { setScalar("sky_star_color", it and 0xFFFFFF) }))
         }
-        if (!aurora() && !shootingStars()) return
+        if (!aurora() && !shootingStars() && !starBand()) return
         list.add(SectionSetting("When"))
         list.add(BoolSetting("Only at night", { onlyAtNight() }, { setFlag("sky_night", it) }))
         list.add(BoolSetting("Show in rain", { inRain() }, { setFlag("sky_rain", it) }))
@@ -142,10 +153,12 @@ class SkyEffectsModule : Module("sky_effects", "Sky Effects", "Aurora and shooti
         val dx = cos(heading).toFloat()
         val dz = sin(heading).toFloat()
         val length = Math.sqrt((dx * dx + 0.35 * 0.35 + dz * dz).toDouble()).toFloat()
+        // One in seven is a fireball: bigger, and it burns longer.
+        val big = Random.nextInt(7) == 0
         stars += Star(
             (flat * cos(azimuth)).toFloat() * SKY_RADIUS, sin(elevation).toFloat() * SKY_RADIUS, (flat * sin(azimuth)).toFloat() * SKY_RADIUS,
             dx / length, -0.35f / length, dz / length,
-            now, 900L + Random.nextLong(500L)
+            now, (1100L + Random.nextLong(600L)) * (if (big) 3 else 2) / 2, if (big) 1.7f else 0.8f + Random.nextFloat() * 0.4f
         )
     }
 

@@ -66,7 +66,7 @@ class RecentsView extends View {
          g.boldCentered("Missed", sx + sw * 3.0F / 4.0F, top + 4.5F, t.text, 0.65F);
          g.hit(sx, top, sw / 2.0F, 16.0F, () -> this.missedOnly = false);
          g.hit(sx + sw / 2.0F, top, sw / 2.0F, 16.0F, () -> this.missedOnly = true);
-         W.iconButton(g, Textures.Glyph.PLUS, w - 26.0F, top + 1.0F, 14.0F, -16087809, () -> this.os.push(new FindView(this.os, FindView.Mode.CALL)));
+         W.iconButton(g, Textures.Glyph.PLUS, w - 26.0F, top + 1.0F, 14.0F, Theme.ACCENT, () -> this.os.push(new FindView(this.os, FindView.Mode.CALL)));
       }
 
       List<Model.CallRecord> list = new ArrayList<>();
@@ -123,7 +123,7 @@ class RecentsView extends View {
       String sub = (r.outgoing ? "↗ " : "↙ ") + r.label();
       g.text(g.ellipsize(sub, w - 130.0F, 0.62F), 56.0F, y + 21.5F, t.text2, 0.62F);
       g.textRight(TimeFmt.shortStamp(r.createdAt), w - 30.0F, y + 14.0F, t.text2, 0.62F);
-      W.iconButton(g, Textures.Glyph.INFO, w - 22.0F, y + 13.0F, 11.0F, -16087809, () -> this.os.push(new ContactView(this.os, r.peer)));
+      W.iconButton(g, Textures.Glyph.INFO, w - 22.0F, y + 13.0F, 11.0F, Theme.ACCENT, () -> this.os.push(new ContactView(this.os, r.peer)));
       W.separator(g, 46.0F, y + 37.5F, w - 12.0F - 34.0F);
       boolean blocked = this.phone.blocks.contains(r.peer);
       if (!blocked) {

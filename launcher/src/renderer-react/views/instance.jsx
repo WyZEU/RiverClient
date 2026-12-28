@@ -594,7 +594,7 @@ export function InstanceView({ instanceId, status, refresh, notify, onBack }) {
           <DialogHeader>
             <DialogTitle>{t("Delete {name}?", { name: confirmWorld?.name })}</DialogTitle>
             <DialogDescription>
-              {t("This permanently deletes the world folder and everything in it ({size}). It cannot be undone.", { size: formatSize(confirmWorld?.sizeBytes, t) })}
+              {t("The world ({size}) goes to the Recycle Bin, where you can restore it.", { size: formatSize(confirmWorld?.sizeBytes, t) })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

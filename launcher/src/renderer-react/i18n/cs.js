@@ -331,7 +331,7 @@ export const cs = {
   "No worlds in this instance yet.": "Tato instance zatím nemá žádné světy.",
   "No {kind} installed.": "Zatím nenainstalováno: {kind}.",
   "Mods, resource packs and shaders from Modrinth.": "Mody, resource packy a shadery z Modrinthu.",
-  "This permanently deletes the world folder and everything in it ({size}). It cannot be undone.": "Trvale smaže složku světa a vše v ní ({size}). Nelze vrátit zpět.",
+  "The world ({size}) goes to the Recycle Bin, where you can restore it.": "Svět ({size}) se přesune do koše, odkud ho můžeš obnovit.",
 
   // Instances
   "Could not create the instance.": "Instanci se nepodařilo vytvořit.",
@@ -627,5 +627,10 @@ export const cs = {
   "Most of your sessions start late at night.": "Většina relací začíná pozdě v noci.",
   "Hours": "Hodiny",
   "Longest": "Nejdéle",
-  "Watch again": "Pustit znovu"
+  "Watch again": "Pustit znovu",
+  "Game priority": "Priorita hry",
+  "CPU time Minecraft gets over other apps": "Kolik procesoru dostane Minecraft před ostatními programy",
+  "Above normal": "Nadprůměrná",
+  "High performance GPU": "Výkonná grafická karta",
+  "For PCs with two graphics cards": "Pro počítače se dvěma grafikami"
 };

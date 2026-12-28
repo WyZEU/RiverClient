@@ -517,6 +517,73 @@ object DevShot {
                 cmd("tp @s 0 ${y + 2} -52 0 -15")
                 hideHud(client)
             }
+            // The phone's camera, turned away from you and towards you.
+            "world-phone-camera", "world-phone-selfie" -> {
+                client.setScreen(null)
+                val phone = dev.globalphone.client.GlobalPhoneClient.phone
+                phone.config.betaNoticeAccepted = true
+                phone.config.setupDone = true
+                client.player?.setXRot(5f)
+                client.player?.connection?.sendCommand("time set noon")
+                dev.globalphone.client.GlobalPhoneClient.openPhone()
+                val os = dev.globalphone.client.ui.PhoneOS.get(phone)
+                os.showCamera(name == "world-phone-selfie")
+            }
+            "world-game-list", "world-game-silverfish", "world-game-tnt", "world-game-forge" -> {
+                client.setScreen(null)
+                val phone = dev.globalphone.client.GlobalPhoneClient.phone
+                phone.config.betaNoticeAccepted = true
+                phone.config.setupDone = true
+                dev.globalphone.client.GlobalPhoneClient.openPhone()
+                dev.globalphone.client.ui.PhoneOS.get(phone).showGame(name.removePrefix("world-game-"))
+            }
+            // A marker a little way ahead, seen from a few blocks off.
+            "world-waypoint-beam" -> {
+                client.setScreen(null)
+                val waypoints = dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.WaypointsModule>("waypoints")
+                val player = client.player
+                if (waypoints != null && player != null) {
+                    waypoints.enabled = true
+                    player.setYRot(0f)
+                    player.setXRot(-6f)
+                    val list = waypoints.waypointsHere(client)
+                    list.removeAll { it.name == "Base" }
+                    list.add(dev.wyz.clientcore.config.WaypointData("Base", player.blockX, player.blockY, player.blockZ + 28, waypoints.currentDimension(client), 0))
+                }
+            }
+            // The shulker box preview, drawn without needing a mouse over an item.
+            "world-box-preview" -> {
+//? if >=1.21.11 && <26.1 {
+                val items = MutableList(27) { net.minecraft.world.item.ItemStack.EMPTY }
+                items[0] = net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND, 64)
+                items[1] = net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLDEN_APPLE, 12)
+                items[9] = net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_PEARL, 16)
+                items[14] = net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_SWORD)
+                items[26] = net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 64)
+                val preview = dev.wyz.clientcore.ui.tooltip.ShulkerTooltipComponent(
+                    dev.wyz.clientcore.ui.tooltip.ShulkerTooltipData(items, net.minecraft.network.chat.Component.literal("Valuables"), 5, 0xB02E26)
+                )
+                client.setScreen(object : net.minecraft.client.gui.screens.Screen(net.minecraft.network.chat.Component.literal("preview")) {
+                    override fun render(graphics: net.minecraft.client.gui.GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+                        preview.renderImage(font, 60, 60, preview.getWidth(font), preview.getHeight(font), graphics)
+                    }
+                })
+//?}
+            }
+            // The phone held out in the game: in your own view, and seen from in front.
+            "world-phone-hand", "world-phone-third" -> {
+                client.setScreen(null)
+                val phone = dev.globalphone.client.GlobalPhoneClient.phone
+                phone.config.betaNoticeAccepted = true
+                phone.config.setupDone = true
+                phone.config.phoneInHand = true
+                client.player?.setXRot(8f)
+                if (name == "world-phone-hand") dev.globalphone.client.PhoneHand.toggle()
+                client.options.setCameraType(
+                    if (name == "world-phone-third") net.minecraft.client.CameraType.THIRD_PERSON_FRONT
+                    else net.minecraft.client.CameraType.FIRST_PERSON
+                )
+            }
             "world-clean" -> {
                 client.setScreen(null)
                 listOf("scoreboard objectives remove rv", "bossbar remove river:shot", "title @a clear")

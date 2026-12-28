@@ -11,6 +11,7 @@ const { createCredentialStore, publicAuth, publicSavedProfile } = require("./cre
 const { createAuthSession } = require("./auth-session.js");
 const { createE2E, containsProfanity } = require("./river-e2e.js");
 const { pickRiverModEntry, fileMatchesSha256 } = require("./river-mod-cache.js");
+const { oldLoggingArgs } = require("./old-logging.js");
 const { verifyManifest } = require("./update-signature.js");
 const { buildApplyUpdateScript } = require("./update-apply.js");
 const { normalizeUpdateFilePath, buildDifferentialUpdatePlan, downloadFileViaBlockmap } = require("./update-files.js");
@@ -425,7 +426,21 @@ let discordRpcState = {
 
   Keep in step with site.mcVersions on the website, which advertises this list.
 */
-const SUPPORTED_MC_VERSIONS = ["26.4.1", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4", "1.21.3", "1.21.2", "1.21.1", "1.21"];
+/*
+  Old versions run River's smaller build from legacy/: the HUD, menu and HUD editor. They
+  start as plain Fabric (Legacy Fabric for 1.8.9) on Java 8, with nothing else installed.
+*/
+const LITE_MC_VERSIONS = ["1.16.5", "1.16.4", "1.16.3", "1.16.2", "1.16.1", "1.16", "1.8.9"];
+const SUPPORTED_MC_VERSIONS = ["26.4.1", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4", "1.21.3", "1.21.2", "1.21.1", "1.21", ...LITE_MC_VERSIONS];
+
+function isLiteMcVersion(mcVersion) {
+  return LITE_MC_VERSIONS.includes(String(mcVersion || ""));
+}
+
+/** Fabric's loader service. Versions before 1.14 are served by the Legacy Fabric project. */
+function fabricMetaFor(mcVersion) {
+  return String(mcVersion) === "1.8.9" ? "https://meta.legacyfabric.net/v2" : "https://meta.fabricmc.net/v2";
+}
 /*
   Newest first for display, but the default is pinned rather than taken from the front
   of the list: 26.x is new enough that it should be something you pick, not something
@@ -440,6 +455,7 @@ const DEFAULT_MC_VERSION = "1.21.11";
   than being one number for the whole launcher.
 */
 function requiredJavaMajor(mcVersion) {
+  if (isLiteMcVersion(mcVersion)) return 8;
   return String(mcVersion || DEFAULT_MC_VERSION).startsWith("1.") ? 21 : 25;
 }
 
@@ -561,6 +577,7 @@ function resolveRiverRuntimeJars(mcVersion = DEFAULT_MC_VERSION) {
     // Stonecutter writes each target to versions/<mc>/build/libs. The clientcore-<mc>/
     // path is the pre-Stonecutter layout, kept so an older checkout still resolves.
     ...(root ? SUPPORTED_MC_VERSIONS.map((v) => path.join(root, "versions", v, "build", "libs")) : []),
+    ...(root ? [path.join(root, "legacy", "build", "release"), path.join(root, "legacy", "mc116", "build", "release")] : []),
     ...(root ? SUPPORTED_MC_VERSIONS.map((v) => path.join(root, `clientcore-${v}`, "build", "libs")) : []),
     ...bundledDirs
   ].filter(Boolean);
@@ -1307,6 +1324,9 @@ const defaults = {
   reduceAnimations: false,
   fullscreen: false,
   maxFps: 165,
+  gamePriority: "normal",
+  highPerformanceGpu: false,
+  gpuPreferencePath: "",
   vsync: false,
   windowPreset: "1280x720",
   autoLogin: true,
@@ -1872,6 +1892,9 @@ function normalizeSettings(value) {
   merged.transparencyEffects = merged.transparencyEffects !== false;
   merged.reduceAnimations = Boolean(merged.reduceAnimations);
   merged.fullscreen = Boolean(merged.fullscreen);
+  merged.gamePriority = ["normal", "above", "high"].includes(merged.gamePriority) ? merged.gamePriority : "normal";
+  merged.highPerformanceGpu = Boolean(merged.highPerformanceGpu);
+  merged.gpuPreferencePath = String(merged.gpuPreferencePath || "");
   /*
     0 (uncapped) used to be an offered choice. On a real modpack it let one mod render
     thousands of frames a second with no cap and no vsync, and another mod's GL timer
@@ -3015,7 +3038,7 @@ function getVersions(settings) {
 
   return SUPPORTED_MC_VERSIONS.map((id) => {
     const cachedEntry = cached.find((version) => String(version.id) === id);
-    const info = meta[id] || { status: "Supported", description: "Supported River target.", image: images.cherry };
+    const info = meta[id] || { status: "Supported", description: isLiteMcVersion(id) ? "HUD, menu and HUD editor." : "Supported River target.", image: images.cherry };
     return {
       id,
       name: id,
@@ -4756,7 +4779,7 @@ ipcMain.handle("launcher:copy-image", async (event, rect) => {
 });
 
 ipcMain.handle("logs:copy", (_event, text) => {
-  clipboard.writeText(String(text || ""));
+  clipboard.writeText(scrubCrashLog(text));
   return true;
 });
 
@@ -4808,6 +4831,11 @@ async function runFullRepair() {
   await step("Java", async () => {
     const current = settings.javaPath;
     const needMajor = requiredJavaMajor(version);
+    // Old versions need exactly Java 8, which must not become the saved default.
+    if (isLiteMcVersion(version)) {
+      await ensureExactJava(readSettings(), needMajor);
+      return `Java ${needMajor} ready`;
+    }
     if (current && (!fs.existsSync(current) || javaMajorVersion(current) < needMajor)) {
       writeSettings({ ...readSettings(), javaPath: "" });
       emit("launcher:log", `[fix] Cleared unusable saved Java path: ${current}`);
@@ -5211,6 +5239,37 @@ ipcMain.handle("launcher:read-crash-report", (_event, filePath) => {
   return readCrashReport(filePath);
 });
 
+function applyGamePriority(level, pid) {
+  if (!pid || level === "normal") return;
+  const { PRIORITY_ABOVE_NORMAL, PRIORITY_HIGH } = os.constants.priority;
+  // Raising priority is refused for ordinary users on Linux and macOS; the game starts either way.
+  try { os.setPriority(pid, level === "high" ? PRIORITY_HIGH : PRIORITY_ABOVE_NORMAL); }
+  catch (error) { emit("launcher:log", `[launcher] Could not raise the game priority: ${error.message}`); }
+}
+
+/*
+  Windows keeps the per-program graphics card choice in this key; it is what
+  Settings > Display > Graphics writes. Only an entry River made is ever removed.
+*/
+function applyGpuPreference(settings, javaExe) {
+  if (process.platform !== "win32") return Promise.resolve();
+  const key = "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences";
+  const reg = (args) => new Promise((resolve) => {
+    require("child_process").execFile("reg.exe", args, { windowsHide: true }, (error) => resolve(!error));
+  });
+  return (async () => {
+    const previous = settings.gpuPreferencePath;
+    if (previous && (!settings.highPerformanceGpu || previous !== javaExe)) {
+      await reg(["delete", key, "/v", previous, "/f"]);
+      writeSettings({ ...readSettings(), gpuPreferencePath: "" });
+    }
+    if (!settings.highPerformanceGpu || !path.isAbsolute(javaExe)) return;
+    if (await reg(["add", key, "/v", javaExe, "/t", "REG_SZ", "/d", "GpuPreference=2;", "/f"])) {
+      writeSettings({ ...readSettings(), gpuPreferencePath: javaExe });
+    }
+  })();
+}
+
 /*
   Sends a crash report to me, and only ever because the user pressed the button. Nothing
   about a crash leaves the machine on its own.
@@ -5229,6 +5288,11 @@ function scrubCrashLog(raw) {
     .replace(/\b(access[_-]?token|refresh[_-]?token|session[_-]?token|id[_-]?token|client[_-]?secret|api[_-]?key)\b(["'\s:=]+)[A-Za-z0-9._~+/-]{8,}/gi, "$1$2[removed]")
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi, "Bearer [removed]")
     .replace(/([A-Za-z]:\\Users\\)[^\\\r\n"']+/g, "$1[user]")
+    .replace(/(\/(?:home|Users)\/)[^\/\r\n"' ]+/g, "$1[user]")
+    // Addresses as Minecraft prints them ("/1.2.3.4", "1.2.3.4:25565", "1.2.3.4., 25565"),
+    // so a four-part version number such as 0.3.4.1 is left alone.
+    .replace(/(^|[^\d.])\/(?:\d{1,3}\.){3}\d{1,3}(?![\d])/gm, "$1/[address]")
+    .replace(/(^|[^\d.])(?:\d{1,3}\.){3}\d{1,3}(?=:\d{2,5}|\.?, \d{2,5})/gm, "$1[address]")
     .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[email removed]");
 }
 
@@ -5493,7 +5557,9 @@ ipcMain.handle("launcher:export-log-file", async (_event, filePath) => {
     defaultPath: path.basename(target)
   });
   if (selection.canceled || !selection.filePath) return { ok: false, message: "Export cancelled." };
-  fs.copyFileSync(target, selection.filePath);
+  // A compressed old log is copied as it is; anything readable is cleaned on the way out.
+  if (/\.gz$/i.test(target)) fs.copyFileSync(target, selection.filePath);
+  else fs.writeFileSync(selection.filePath, scrubCrashLog(fs.readFileSync(target, "utf8")));
   return { ok: true, message: `Saved to ${selection.filePath}.` };
 });
 
@@ -5625,6 +5691,24 @@ ipcMain.handle("launcher:launch-client", async (_event, opts = {}) => {
       return plainResult.ok ? plainResult : failLaunch(plainResult.message);
     }
 
+    if (isLiteMcVersion(status.settings.selectedVersion)) {
+      // Nothing to sync or install around the old build; only drop mods that would not load.
+      emitActivity({ title: "Launching River Client", detail: "Starting Minecraft...", current: 2, total: 2 });
+      quarantineProblemMods(status.instancePath);
+      removeRiverInGameJars(path.join(status.instancePath, "mods"));
+      writeInstanceMeta(status.instancePath, {
+        name: "River Client",
+        author: "WyZ_EU",
+        minecraft: status.settings.selectedVersion,
+        loader: "fabric",
+        launchMode: "managed-folder"
+      });
+      emitStatus();
+      if (joinAddress) emit("launcher:log", `[launcher] Joining server after launch: ${joinAddress}`);
+      const liteResult = await launchStandaloneMinecraft(status, joinAddress);
+      return liteResult.ok ? liteResult : failLaunch(liteResult.message);
+    }
+
     emitActivity({ title: "Launching River Client", detail: "Checking installed content...", current: 2, total: 6 });
     emit("launcher:log", "[launcher] Checking the instance for incompatible or duplicate mods before launch...");
     quarantineProblemMods(status.instancePath);
@@ -5693,6 +5777,17 @@ ipcMain.handle("launcher:stop-client", async () => {
 });
 
 async function launchStandaloneMinecraft(status, joinAddress = "", plainInstance = null) {
+  const selected = status.settings.selectedVersion;
+  const lite = !plainInstance && isLiteMcVersion(selected);
+  if (lite) {
+    // River on an old version: put its jar in the mods folder, then start it as plain Fabric.
+    await prefetchRiverModJar(selected);
+    if (!isRealRuntimeJar(ensureBundledClientCoreMod(status.instancePath, selected))) {
+      return { ok: false, message: `River Client for Minecraft ${selected} could not be installed. Check the connection and try launching again.` };
+    }
+    // No id: the plain launch records the loader it used on the instance it is given.
+    plainInstance = { ...status.selectedInstance, id: "", version: selected, loader: "fabric", loaderVersion: riverLoaderFor(status.selectedInstance, selected) };
+  }
   const freshAuth = await ensureFreshAuth(AUTH_LAUNCH_MIN_LIFE_MS);
   const authenticated = hasUsableMinecraftToken(freshAuth);
   if (!authenticated && !status.settings.developerOfflineMode) {
@@ -5785,6 +5880,11 @@ async function launchStandaloneMinecraft(status, joinAddress = "", plainInstance
     }
   }
 
+  await applyGpuPreference(status.settings, launchExe);
+  const freeMb = Math.floor(os.freemem() / (1024 * 1024));
+  if (status.settings.memoryMb > freeMb) {
+    emit("launcher:log", `[launcher] Warning: ${status.settings.memoryMb} MB is allocated but only ${freeMb} MB is free. Close other apps or allocate less.`);
+  }
   try {
     launchProcess = spawn(launchExe, [...jvmArgs, launch.mainClass, ...gameArgs], {
       cwd: status.instancePath,
@@ -5806,6 +5906,7 @@ async function launchStandaloneMinecraft(status, joinAddress = "", plainInstance
   }
 
   sessionProxy?.watch(launchProcess.pid);
+  applyGamePriority(status.settings.gamePriority, launchProcess.pid);
 
   reportLaunchMetric("launch", { mcVersion });
   recordSessionStart(status.instances?.find(i => i.selected) || status.instances?.[0]);
@@ -5817,9 +5918,9 @@ async function launchStandaloneMinecraft(status, joinAddress = "", plainInstance
   scheduleRunningLaunchState();
   setLaunchStep(5, "Starting Minecraft");
   emitActivity({ title: "Starting Minecraft", detail: "Waiting for the game window..." });
-  emit("launcher:log", plainInstance
+  emit("launcher:log", plainInstance && !lite
     ? `[launcher] Starting ${loaderLabel(plainInstance.loader)} ${mcVersion} (without River)...`
-    : `[launcher] Starting standalone Fabric ${status.settings.selectedVersion}...`);
+    : `[launcher] Starting River on Fabric ${status.settings.selectedVersion}...`);
   emit("launcher:log", `[launcher] Game directory: ${status.instancePath}`);
   emit("launcher:log", `[launcher] Memory target: ${status.settings.memoryMb} MB`);
   if (authenticated) emit("launcher:log", `[launcher] Signed in as ${freshAuth.profile.name}`);
@@ -6776,7 +6877,7 @@ function riverLoaderFor(instance, mcVersion) {
 }
 
 async function fetchRiverLoaderVersions(mcVersion) {
-  const response = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(mcVersion)}`, {
+  const response = await fetch(`${fabricMetaFor(mcVersion)}/versions/loader/${encodeURIComponent(mcVersion)}`, {
     headers: { "User-Agent": launcherUserAgent },
     signal: AbortSignal.timeout(8000)
   });
@@ -7655,7 +7756,7 @@ ipcMain.handle("launcher:open-instance-path", (_event, request) => {
   return { ok: true };
 });
 
-ipcMain.handle("launcher:delete-world", (_event, request) => {
+ipcMain.handle("launcher:delete-world", async (_event, request) => {
   const instanceId = String((request && request.instanceId) || "");
   const folder = String((request && request.folder) || "");
   const instance = readInstances().find((item) => item.id === instanceId);
@@ -7668,9 +7769,10 @@ ipcMain.handle("launcher:delete-world", (_event, request) => {
     return { ok: false, message: "That world was not found." };
   }
   try {
-    fs.rmSync(target, { recursive: true, force: true });
+    // The bin, never a hard delete: a world is the one thing here that cannot be downloaded again.
+    await shell.trashItem(target);
     emitStatus();
-    return { ok: true, message: "Deleted " + folder + "." };
+    return { ok: true, message: "Moved " + folder + " to the bin." };
   } catch (error) {
     return { ok: false, message: error.message || "Could not delete that world." };
   }
@@ -11395,7 +11497,7 @@ async function preparePlainMinecraftLaunch(status, auth, authenticated, joinAddr
     }
   } else if (loader === "fabric" || loader === "quilt") {
     const quilt = loader === "quilt";
-    const meta = quilt ? "https://meta.quiltmc.org/v3" : "https://meta.fabricmc.net/v2";
+    const meta = quilt ? "https://meta.quiltmc.org/v3" : fabricMetaFor(versionId);
     const build = String(instance.loaderVersion || "").trim()
       || (await (quilt ? listQuiltVersions() : listFabricVersions())).find((entry) => entry.id === versionId)?.loaderVersion
       || String(((await fetchJson(`${meta}/versions/loader`)).find((item) => quilt || item.stable) || {}).version || "");
@@ -11498,7 +11600,8 @@ async function preparePlainMinecraftLaunch(status, auth, authenticated, joinAddr
     `-Xms${Math.min(1024, maxHeapMb)}M`,
     `-Xmx${maxHeapMb}M`,
     ...jvmArgsForJava(parseJvmArgs(status.settings.jvmArgs), javaMajor),
-    ...versionJvmArgs
+    ...versionJvmArgs,
+    ...oldLoggingArgs(vanilla, path.join(runtimeRoot, "log-configs"))
   ];
 
   return {
@@ -11729,11 +11832,13 @@ function mergeLibraries(vanillaLibraries, fabricLibraries) {
     const [group, artifact, , classifier] = parts;
     return classifier ? `${group}:${artifact}:${classifier}` : `${group}:${artifact}`;
   };
-  for (const library of vanillaLibraries || []) {
+  // 1.8.9 lists LWJGL twice under one name, the second time for macOS only. Entries this
+  // system does not use are dropped first, or that one replaces the Windows one.
+  for (const library of (vanillaLibraries || []).filter(isLibraryAllowed)) {
     const key = coordinateOf(library);
     byCoordinate.set(key || Symbol(), library);
   }
-  for (const library of fabricLibraries || []) {
+  for (const library of (fabricLibraries || []).filter(isLibraryAllowed)) {
     const key = coordinateOf(library);
     byCoordinate.set(key || Symbol(), library);
   }
@@ -12715,6 +12820,7 @@ function quarantineProblemResourcePacks(instancePath) {
 }
 
 async function ensureOptimizationSuite(instancePath, gameVersion, loader = "fabric", reason = "river-optimization") {
+  if (isLiteMcVersion(gameVersion)) return { ok: true, installed: [], skipped: [], message: "No performance mods for this version." };
   /*
     On by default again (0.3.0, WyZ's call): River instances get the performance mods, the
     same way OneClient bundles Sodium and friends, because that is where most of a client's
@@ -12781,6 +12887,7 @@ async function ensureOptimizationSuite(instancePath, gameVersion, loader = "fabr
 }
 
 async function ensureRequiredSupportMods(instancePath, gameVersion, loader = "fabric", reason = "river-support") {
+  if (isLiteMcVersion(gameVersion)) return { ok: true, installed: [], skipped: [], message: "Nothing else is needed for this version." };
   const installed = [];
   const skipped = [];
   const visited = new Set();

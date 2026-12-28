@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.9
+
+- Phone calls and video calls connect more reliably, and voice is sent at a higher quality.
+- Phone: pick which hand holds it, your own wallpaper, more ways to make it yours, a Music app and full screen video calls.
+- Phone: Chunk, a photo feed for your friends. Posts for everyone are checked by staff first.
+- Phone: games, and a selfie camera held in your hand.
+- New modules: Height Limit, TNT Countdown, Light Overlay and Nick Hider.
+- Better Sky Effects, Waypoints, Container Preview and Auto GG. Drag the hotbar and other vanilla HUD parts in the HUD editor.
+- Minecraft 1.8.9 and 1.16 to 1.16.5, with a smaller set of modules.
+- New Year: countdown, fireworks and River Wrapped.
+- Fixed: typing in River screens on 26.3 and newer, and phone camera colors before 1.21.6.
+
 ## 0.3.8
 
 - The phone now works on every Minecraft version River runs on, not only 1.21.11.

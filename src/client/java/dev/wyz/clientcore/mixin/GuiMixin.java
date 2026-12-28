@@ -1,5 +1,6 @@
 package dev.wyz.clientcore.mixin;
 
+import dev.wyz.clientcore.hud.VanillaHud;
 import dev.wyz.clientcore.RiverRuntime;
 import dev.wyz.clientcore.module.ModuleRegistry;
 import dev.wyz.clientcore.hud.GameHudDraw;
@@ -72,6 +73,13 @@ public abstract class GuiMixin {
     private boolean clientcore$barPushed = false;
     private boolean clientcore$titlePushed = false;
     private boolean clientcore$tabPushed = false;
+    // Parts dragged elsewhere in the HUD editor (VanillaHud).
+    private boolean clientcore$barMoved = false;
+    private boolean clientcore$titleMoved = false;
+    private boolean clientcore$tabMoved = false;
+    private boolean clientcore$boardMoved = false;
+    private boolean clientcore$hotbarMoved = false;
+    private boolean clientcore$effectsMoved = false;
 
     /** Scales what is drawn next around one point of the screen, moved down by dy. */
 //? if >=26.1 {
@@ -117,6 +125,7 @@ public abstract class GuiMixin {
         float show = module.barShow(overlayMessageString, overlayMessageTime);
         float cx = client.getWindow().getGuiScaledWidth() / 2f;
         float cy = client.getWindow().getGuiScaledHeight() - 68f;
+        clientcore$barMoved = VanillaHud.push(g, VanillaHud.ACTION_BAR);
         clientcore$push(g, cx, cy, module.barSize() * (0.92f + 0.08f * show), (1f - show) * 6f);
         clientcore$barPushed = true;
         GameHudDraw.textAlpha = show;
@@ -139,6 +148,7 @@ public abstract class GuiMixin {
 //?}
         if (!clientcore$barPushed) return;
         clientcore$pop(g);
+        if (clientcore$barMoved) VanillaHud.pop(g);
         clientcore$barPushed = false;
         GameHudDraw.textAlpha = 1f;
     }
@@ -156,6 +166,7 @@ public abstract class GuiMixin {
         float show = module.titleShow(title, titleTime);
         float cx = client.getWindow().getGuiScaledWidth() / 2f;
         float cy = client.getWindow().getGuiScaledHeight() / 2f;
+        clientcore$titleMoved = VanillaHud.push(g, VanillaHud.TITLE);
         clientcore$push(g, cx, cy, module.titleSize() * (0.88f + 0.12f * show), 0f);
         clientcore$titlePushed = true;
         GameHudDraw.textAlpha = show;
@@ -184,6 +195,7 @@ public abstract class GuiMixin {
 //?}
         if (!clientcore$titlePushed) return;
         clientcore$pop(g);
+        if (clientcore$titleMoved) VanillaHud.pop(g);
         clientcore$titlePushed = false;
         GameHudDraw.textAlpha = 1f;
     }
@@ -199,6 +211,7 @@ public abstract class GuiMixin {
         if (module == null || !module.getActive()) return;
         Minecraft client = Minecraft.getInstance();
         float show = module.tabShow(client.options.keyPlayerList.isDown());
+        clientcore$tabMoved = VanillaHud.push(g, VanillaHud.TAB_LIST);
         clientcore$push(g, client.getWindow().getGuiScaledWidth() / 2f, 0f, module.tabSize() * (0.96f + 0.04f * show), (show - 1f) * 10f);
         clientcore$tabPushed = true;
         GameHudDraw.fillAlpha = module.tabBackground() / 100f;
@@ -213,6 +226,7 @@ public abstract class GuiMixin {
 //?}
         if (!clientcore$tabPushed) return;
         clientcore$pop(g);
+        if (clientcore$tabMoved) VanillaHud.pop(g);
         clientcore$tabPushed = false;
         GameHudDraw.fillAlpha = 1f;
     }
@@ -273,7 +287,10 @@ public abstract class GuiMixin {
         PotionHudModule module = ModuleRegistry.INSTANCE.get("potion_hud");
         if (module != null && module.hideVanillaEffects()) {
             ci.cancel();
+            return;
         }
+        // Pushed here and not in a handler of its own: a cancelled method never reaches RETURN.
+        clientcore$effectsMoved = VanillaHud.push(guiGraphics, VanillaHud.EFFECTS);
     }
 
     private boolean clientcore$scoreboardScaled = false;
@@ -291,6 +308,7 @@ public abstract class GuiMixin {
             return;
         }
         GameHudDraw.fillAlpha = module.backgroundPct() / 100f;
+        clientcore$boardMoved = VanillaHud.push(guiGraphics, VanillaHud.SCOREBOARD);
         int scale = module.scalePct();
         if (scale != 100) {
             float s = scale / 100f;
@@ -329,6 +347,10 @@ public abstract class GuiMixin {
 *///?}
             clientcore$scoreboardScaled = false;
         }
+        if (clientcore$boardMoved) {
+            VanillaHud.pop(guiGraphics);
+            clientcore$boardMoved = false;
+        }
     }
 
     // method_55439 is a compiler-generated helper (it builds the Gui$1DisplayEntry local
@@ -352,5 +374,45 @@ public abstract class GuiMixin {
             return Component.empty();
         }
         return entry.formatValue(format);
+    }
+
+//? if >=26.1 {
+/*    @Inject(method = "extractHotbarAndDecorations", at = @At("HEAD"))
+    private void clientcore$hotbarMove(GuiGraphicsExtractor g, DeltaTracker deltaTracker, CallbackInfo ci) {
+*///?} else {
+    @Inject(method = "renderHotbarAndDecorations", at = @At("HEAD"))
+    private void clientcore$hotbarMove(GuiGraphics g, DeltaTracker deltaTracker, CallbackInfo ci) {
+//?}
+        clientcore$hotbarMoved = VanillaHud.push(g, VanillaHud.HOTBAR);
+    }
+
+//? if >=26.1 {
+/*    @Inject(method = "extractHotbarAndDecorations", at = @At("RETURN"))
+    private void clientcore$hotbarMoveEnd(GuiGraphicsExtractor g, DeltaTracker deltaTracker, CallbackInfo ci) {
+*///?} else {
+    @Inject(method = "renderHotbarAndDecorations", at = @At("RETURN"))
+    private void clientcore$hotbarMoveEnd(GuiGraphics g, DeltaTracker deltaTracker, CallbackInfo ci) {
+//?}
+        if (!clientcore$hotbarMoved) return;
+        VanillaHud.pop(g);
+        clientcore$hotbarMoved = false;
+    }
+
+//? if >=26.1 {
+/*    @Inject(method = "extractEffects", at = @At("RETURN"))
+    private void clientcore$effectsMoveEnd(GuiGraphicsExtractor g, DeltaTracker deltaTracker, CallbackInfo ci) {
+*///?} else {
+    @Inject(method = "renderEffects", at = @At("RETURN"))
+    private void clientcore$effectsMoveEnd(GuiGraphics g, DeltaTracker deltaTracker, CallbackInfo ci) {
+//?}
+        if (!clientcore$effectsMoved) return;
+        VanillaHud.pop(g);
+        clientcore$effectsMoved = false;
+    }
+
+    // A game's end is often only a title ("VICTORY!"), which never reaches chat.
+    @Inject(method = "setTitle", at = @At("HEAD"))
+    private void clientcore$autoGgOnTitle(net.minecraft.network.chat.Component title, CallbackInfo ci) {
+        dev.wyz.clientcore.module.impl.AutoGGModule.onTitle(title.getString());
     }
 }

@@ -343,6 +343,12 @@ if (minecraftVersion.startsWith("26.4")) {
                 "extractRenderState(GuiGraphicsExtractor ctx) {\n      int mouseX = ctx.mouseX();\n      int mouseY = ctx.mouseY();\n      float delta = ctx.partialTicks();"),
             rule("""super\.extractRenderState\(ctx, mouseX, mouseY, delta\)""", "super.extractRenderState(ctx)")
         ),
+        "TheaterScreen.java" to listOf(
+            rule("""extractBackground\(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta\) \{""",
+                "extractBackground(GuiGraphicsExtractor ctx) {"),
+            rule("""extractRenderState\(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta\) \{""",
+                "extractRenderState(GuiGraphicsExtractor ctx) {\n      int mouseX = ctx.mouseX();\n      int mouseY = ctx.mouseY();\n      float delta = ctx.partialTicks();")
+        ),
         "GlobalPhoneClient.java" to listOf(rule("""\(ctx, tickCounter\) -> hud\.render\(ctx\)""", "ctx -> hud.render(ctx)")),
         "TitleScreenMixin.java" to listOf(
             rule("""\(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick, CallbackInfo ci\) \{""",

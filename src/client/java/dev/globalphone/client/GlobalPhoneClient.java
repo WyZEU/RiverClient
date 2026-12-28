@@ -133,6 +133,7 @@ public final class GlobalPhoneClient {
    }
 
    private static void tick(Minecraft mc) {
+      dev.wyz.clientcore.phone.SelfieCamera.check(mc);
       CaptureShield.tick();
       syncRunning();
       while (holdKey.consumeClick()) {
@@ -185,11 +186,13 @@ public final class GlobalPhoneClient {
          }
       }
 
+      String hand = phone.config.phoneHand == 1 ? "right" : (phone.config.phoneHand == 2 ? "left" : "");
+      String said = state.isEmpty() ? state : state + " " + hand;
       long now = System.currentTimeMillis();
-      if (phone.online() && now - phoneStateAt > 1000L && (!state.equals(phoneState) || !state.isEmpty() && now - phoneStateAt > 30_000L)) {
-         phoneState = state;
+      if (phone.online() && now - phoneStateAt > 1000L && (!said.equals(phoneState) || !state.isEmpty() && now - phoneStateAt > 30_000L)) {
+         phoneState = said;
          phoneStateAt = now;
-         phone.sendPhoneState(state);
+         phone.sendPhoneState(state, hand);
       }
    }
 

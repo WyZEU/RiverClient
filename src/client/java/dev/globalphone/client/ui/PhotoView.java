@@ -10,6 +10,7 @@ import net.fabricmc.api.Environment;
 @Environment(EnvType.CLIENT)
 final class PhotoView extends View {
    private final Photos.Photo photo;
+   private boolean done;
 
    PhotoView(PhoneOS os, Photos.Photo photo) {
       super(os);
@@ -28,5 +29,11 @@ final class PhotoView extends View {
       this.photo.draw(g, 0.0F, (h - ph) / 2.0F, w, ph);
       g.hit(0.0F, 0.0F, w, h, this.os::back);
       g.glyph(Textures.Glyph.CLOSE, 12.0F, 34.0F, 11.0F, -1);
+      if (this.photo.id() != null) {
+         W.pill(g, this.done ? "Wallpaper set" : "Set as Wallpaper", w / 2.0F - 46.0F, h - 34.0F, 92.0F, 20.0F, -13421773, -1, () -> {
+            dev.globalphone.client.Wallpapers.set(this.phone, this.photo);
+            this.done = true;
+         });
+      }
    }
 }

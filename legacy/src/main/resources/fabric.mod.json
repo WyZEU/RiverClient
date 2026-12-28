@@ -13,6 +13,7 @@
   "icon": "assets/river/icon.png",
   "environment": "client",
   "entrypoints": {
+    "preLaunch": ["dev.wyz.river.legacy.RiverPreLaunch"],
     "client": ["dev.wyz.river.legacy.RiverLegacy"]
   },
   "mixins": ["river.mixins.json"],

@@ -44,6 +44,8 @@ jobs:
       - name: Build all Minecraft targets and bootstrap
         run: |
           ./gradlew build --no-daemon -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+          bash legacy/gradlew -p legacy build --no-daemon
+          bash legacy/gradlew -p legacy/mc116 build --no-daemon
           node launcher/scripts/prepare-windows-release.js
       - name: Build the Linux distribution
         working-directory: launcher

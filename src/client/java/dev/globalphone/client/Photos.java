@@ -26,7 +26,7 @@ public final class Photos {
    }
 
    /** {@code id} is null when the bytes turned out not to be a picture. */
-   public record Photo(Identifier id, int width, int height) {
+   public record Photo(Identifier id, int width, int height, byte[] data) {
       public void draw(Gfx g, float x, float y, float w, float h) {
          if (this.id != null) {
             // Fills the box, cutting off what does not fit.
@@ -80,7 +80,7 @@ public final class Photos {
 
                   Identifier id = Identifier.fromNamespaceAndPath("globalphone", "photo/" + ++made);
                   Minecraft.getInstance().getTextureManager().register(id, new LinearTexture("globalphone_photo_" + made, image));
-                  return new Photo(id, w, h);
+                  return new Photo(id, w, h, bytes);
                }
             } finally {
                reader.dispose();
@@ -90,6 +90,6 @@ public final class Photos {
          System.err.println("[GlobalPhone] Could not open a picture: " + error);
       }
 
-      return new Photo(null, 1, 1);
+      return new Photo(null, 1, 1, bytes);
    }
 }

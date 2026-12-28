@@ -27,7 +27,7 @@ final class MessagesView extends View {
       Theme t = g.t;
       g.rect(0.0F, 0.0F, w, h, t.bg);
       float top = 28.0F;
-      W.iconButton(g, Textures.Glyph.PLUS, w - 26.0F, top + 2.0F, 14.0F, -16087809, () -> this.os.push(new FindView(this.os, FindView.Mode.MESSAGE)));
+      W.iconButton(g, Textures.Glyph.PLUS, w - 26.0F, top + 2.0F, 14.0F, Theme.ACCENT, () -> this.os.push(new FindView(this.os, FindView.Mode.MESSAGE)));
       float y = W.largeTitle(g, "Messages", top + 18.0F);
       y += 6.0F;
       y += W.field(g, this.filter, 12.0F, y, w - 24.0F, Textures.Glyph.SEARCH) + 6.0F;
@@ -74,7 +74,7 @@ final class MessagesView extends View {
       }
 
       if (c.unread > 0) {
-         g.circle(6.0F, y + 23.0F, 2.8F, -16087809);
+         g.circle(6.0F, y + 23.0F, 2.8F, Theme.ACCENT);
       }
 
       g.avatar(p.uuid, 12.0F, y + 8.0F, 30.0F, hov ? t.cardPressed : t.bg);
@@ -90,7 +90,7 @@ final class MessagesView extends View {
       String preview;
       if (System.currentTimeMillis() < c.typingUntil) {
          preview = "typing…";
-         pc = -16087809;
+         pc = Theme.ACCENT;
       } else if (last == null) {
          preview = "";
       } else {

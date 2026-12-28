@@ -448,6 +448,11 @@ public final class Gfx {
       return true;
    }
 
+   /** The mouse across the screen being drawn. */
+   public float mouseX() {
+      return this.mx - this.ox;
+   }
+
    public boolean hover(float x, float y, float w, float h) {
       x += this.ox;
       y += this.oy;

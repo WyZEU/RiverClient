@@ -11,6 +11,9 @@ base {
 	archivesName = project.archives_base_name
 }
 
+// The menu, modules and HUD editor are shared with the 1.16 build.
+sourceSets.main.kotlin.srcDir "common/src/main/kotlin"
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings(legacy.yarn(project.minecraft_version, project.yarn_build))
@@ -50,3 +53,14 @@ tasks.named("runClient") {
 		languageVersion = JavaLanguageVersion.of(8)
 	}
 }
+
+// The launcher picks River jars up by name: clientcore-<River version>+<Minecraft version>.jar.
+def riverVersion = new groovy.json.JsonSlurper().parse(file("../launcher/package.json")).riverVersion
+tasks.register("releaseJars", Sync) {
+	// The name carries the version, which Gradle would not otherwise notice had changed.
+	inputs.property "riverVersion", riverVersion
+	from(tasks.named("remapJar"))
+	into layout.buildDirectory.dir("release")
+	rename { "clientcore-${riverVersion}+${project.minecraft_version}.jar" }
+}
+tasks.named("build") { dependsOn "releaseJars" }

@@ -50,6 +50,11 @@ public abstract class AvatarRendererMixin {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer self = client.player;
         if (self == null || avatar != self) return;
+        // No name floating over your head in a selfie.
+        if (dev.globalphone.client.Camera.liveSelfie()) {
+            cir.setReturnValue(false);
+            return;
+        }
 
         NameTagModule module = ModuleRegistry.INSTANCE.get("nametag");
         if (module == null || !module.getActive()) return;

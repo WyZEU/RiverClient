@@ -75,7 +75,7 @@ object PauseCamera {
     }
 
     // The HUD's hidden flag (F1): an option up to 26.1, the HUD's own toggle from 26.2.
-    private fun hudHidden(client: Minecraft): Boolean {
+    internal fun hudHidden(client: Minecraft): Boolean {
 //? if >=26.2 {
 /*        return client.gui.hud.isHidden()
 *///?} else {
@@ -83,7 +83,7 @@ object PauseCamera {
 //?}
     }
 
-    private fun setHudHidden(client: Minecraft, hidden: Boolean) {
+    internal fun setHudHidden(client: Minecraft, hidden: Boolean) {
 //? if >=26.2 {
 /*        if (client.gui.hud.isHidden() != hidden) client.gui.hud.toggle()
 *///?} else {

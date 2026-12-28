@@ -660,7 +660,6 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         "chat_tweaks" -> "Mentions and chat filters"
         "combat_visuals" -> "Fire and shield height"
         "auto_reconnect" -> "Rejoin after disconnects"
-        "coords_copy" -> "Copy your position"
         "crosshair" -> "Pick or draw a crosshair"
         "fog" -> "Fog and color intensity"
         "freelook" -> "Look around while moving"

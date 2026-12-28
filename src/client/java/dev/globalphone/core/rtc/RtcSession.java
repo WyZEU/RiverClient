@@ -61,7 +61,7 @@ public final class RtcSession implements PeerConnectionObserver {
    private AudioTrack remoteAudio;
    private VideoTrack remoteVideo;
    private final List<RTCIceCandidate> pendingIce = new ArrayList<>();
-   private boolean haveRemoteDescription;
+   private volatile boolean haveRemoteDescription;
    private volatile boolean closed;
    private volatile RtcSession.VideoMode mode = RtcSession.VideoMode.OFF;
    private volatile boolean micEnabled = true;
@@ -181,7 +181,9 @@ public final class RtcSession implements PeerConnectionObserver {
          this.pc.setLocalDescription(desc, new SetSessionDescriptionObserver() {
             @Override
             public void onSuccess() {
-               RtcSession.this.listener.signal(Json.obj("type", desc.sdpType == RTCSdpType.OFFER ? "offer" : "answer", "sdp", desc.sdp));
+               // Asks the other side to send its voice at 64 kbit/s; WebRTC's own choice is about half.
+               String sdp = desc.sdp.replace("useinbandfec=1", "useinbandfec=1;maxaveragebitrate=64000");
+               RtcSession.this.listener.signal(Json.obj("type", desc.sdpType == RTCSdpType.OFFER ? "offer" : "answer", "sdp", sdp));
             }
 
             @Override
@@ -390,6 +392,11 @@ public final class RtcSession implements PeerConnectionObserver {
          this.remoteFrames.putRgba(this.remoteBuf, w, h);
       } catch (Throwable var4) {
       }
+   }
+
+   /** Whether the other side's offer or answer has arrived. */
+   public boolean answered() {
+      return this.haveRemoteDescription;
    }
 
    public RTCPeerConnectionState state() {

@@ -1,5 +1,6 @@
 package dev.wyz.clientcore.mixin;
 
+import dev.wyz.clientcore.hud.VanillaHud;
 import dev.wyz.clientcore.module.ModuleRegistry;
 import dev.wyz.clientcore.module.impl.GameHudModule;
 import dev.wyz.clientcore.module.impl.PerformanceModule;
@@ -39,6 +40,7 @@ public abstract class BossHealthOverlayMixin {
             ci.cancel();
             return;
         }
+        clientcore$moved = VanillaHud.push(graphics, VanillaHud.BOSS);
         GameHudModule gameHud = ModuleRegistry.INSTANCE.get("game_hud");
         if (gameHud == null || !gameHud.getActive() || gameHud.bossSize() == 1f) return;
         float scale = gameHud.bossSize();
@@ -57,6 +59,7 @@ public abstract class BossHealthOverlayMixin {
     }
 
     private boolean clientcore$scaled = false;
+    private boolean clientcore$moved = false;
 
 //? if >=26.1 {
 /*    @Inject(method = "extractRenderState", at = @At("RETURN"))
@@ -65,12 +68,17 @@ public abstract class BossHealthOverlayMixin {
     @Inject(method = "render", at = @At("RETURN"))
     private void clientcore$bossBarsEnd(GuiGraphics graphics, CallbackInfo ci) {
 //?}
-        if (!clientcore$scaled) return;
+        if (clientcore$scaled) {
 //? if >=1.21.6 {
-        graphics.pose().popMatrix();
+            graphics.pose().popMatrix();
 //?} else {
-/*        graphics.pose().popPose();
+/*            graphics.pose().popPose();
 *///?}
-        clientcore$scaled = false;
+            clientcore$scaled = false;
+        }
+        if (clientcore$moved) {
+            VanillaHud.pop(graphics);
+            clientcore$moved = false;
+        }
     }
 }

@@ -1,5 +1,6 @@
 package dev.wyz.clientcore.ui.tooltip
 
+import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.tooltip.TooltipComponent
 import net.minecraft.world.item.ItemStack
 
@@ -14,7 +15,11 @@ import net.minecraft.world.item.ItemStack
  * built once per tooltip and reading them twice could disagree with itself mid-frame.
  */
 class ShulkerTooltipData(
+    /** One per cell, in order; empty stacks are empty slots. */
     val items: List<ItemStack>,
+    val title: Component,
+    /** How many of the 27 slots are filled. */
+    val used: Int,
     val tint: Int,
     val tinted: Boolean = true,
     val counts: Boolean = true,

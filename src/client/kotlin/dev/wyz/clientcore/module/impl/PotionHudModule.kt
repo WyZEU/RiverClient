@@ -46,6 +46,25 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
         list.add(BoolSetting("Show level", { mutablePotionHud().showAmplifier }, { mutablePotionHud().showAmplifier = it }))
         list.add(BoolSetting("Hide vanilla icons", { mutablePotionHud().hideVanilla }, { mutablePotionHud().hideVanilla = it }))
         list.add(BoolSetting("Blink when expiring", { mutablePotionHud().blinkExpiring }, { mutablePotionHud().blinkExpiring = it }))
+        list.add(BoolSetting("Duration bar", { flag("bars", false) }, { setFlag("bars", it) }))
+    }
+
+    /** The longest each running effect has been seen at, so a bar knows what full is. */
+    private val fullDurations = HashMap<Any, Int>()
+
+    /** 0..1 of the effect left, or -1 when there is no bar to draw. */
+    private fun left(effect: MobEffectInstance): Float {
+        if (!flag("bars", false) || effect.isInfiniteDuration) return -1f
+        val full = maxOf(fullDurations[effect.effect] ?: 0, effect.duration, 1)
+        fullDurations[effect.effect] = full
+        return effect.duration / full.toFloat()
+    }
+
+    private fun drawBar(graphics: GuiGraphics, bx: Int, by: Int, width: Int, left: Float, beneficial: Boolean) {
+        if (left < 0f) return
+        graphics.fill(bx, by, bx + width, by + 1, 0x50FFFFFF)
+        val color = if (beneficial) 0xFFA5B4FC.toInt() else 0xFFFF8F8F.toInt()
+        graphics.fill(bx, by, bx + (width * left).toInt().coerceAtLeast(1), by + 1, color)
     }
 
     /** Consulted by the Gui mixin to cancel vanilla's top-right effect icons. */
@@ -69,7 +88,11 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
     override fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
         val player = client.player ?: return
         // Nothing to sort on the usual frame with no effects, so do not build the sorted copy.
-        if (player.activeEffects.isEmpty()) return
+        if (player.activeEffects.isEmpty()) {
+            fullDurations.clear()
+            return
+        }
+        fullDurations.keys.retainAll(player.activeEffects.map { it.effect }.toSet())
         val effects = player.activeEffects
             .sortedWith(
                 compareBy<MobEffectInstance> { !it.effect.value().isBeneficial }
@@ -146,7 +169,8 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
         /** Remaining seconds, or -1 for infinite/preview cells. */
         val seconds: Int = -1,
         /** Base name, without the optional level. */
-        val name: String = ""
+        val name: String = "",
+        val left: Float = -1f
     )
 
     private fun drawIconRow(client: Minecraft, graphics: GuiGraphics, effects: List<MobEffectInstance>) {
@@ -168,7 +192,8 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
                 time = if (effect.isInfiniteDuration) "∞" else formatDuration(seconds),
                 beneficial = effect.effect.value().isBeneficial,
                 seconds = if (effect.isInfiniteDuration) -1 else seconds,
-                name = base
+                name = base,
+                left = left(effect)
             )
         }
         drawIconCells(client, graphics, cells)
@@ -202,6 +227,8 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
                 RiverIconsPlaceholder.draw(graphics, left, ry)
             }
 
+            drawBar(graphics, left, ry + ICON, ICON, cell.left, cell.beneficial)
+
             val tx = left + ICON + ICON_GAP
             val ty = top + (rowH - textH) / 2
             // Name on top; harmful effects tinted red so they read as a warning.
@@ -230,7 +257,7 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
         return PotionEntry(
             effectName(effect.effect.value().displayName.string, romanAmplifier(effect.amplifier)),
             if (seconds < 0) "\u221e" else formatDuration(seconds),
-            effect.effect.value().isBeneficial, seconds
+            effect.effect.value().isBeneficial, seconds, left(effect)
         )
     }
 
@@ -277,6 +304,7 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
                 val timeColor = if (entry.beneficial) 0xFFA5B4FC.toInt() else 0xFFFCA5A5.toInt()
                 graphics.drawString(font, entry.time, lx + nameW + 10, ly, ClientUi.alpha(timeColor, alpha), st.textShadow)
             }
+            drawBar(graphics, lx, ly + font.lineHeight, nameW + timeW, entry.left, entry.beneficial)
         }
     }
 
@@ -284,6 +312,7 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
         val name: String,
         val time: String,
         val beneficial: Boolean,
-        val seconds: Int = -1
+        val seconds: Int = -1,
+        val left: Float = -1f
     )
 }

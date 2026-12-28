@@ -146,7 +146,7 @@ final class FindView extends View {
          W.iconButton(g, Textures.Glyph.VIDEO, w - 24.0F, y + 13.0F, 13.0F, -13577896, () -> this.os.call(p.uuid, true));
          W.iconButton(g, Textures.Glyph.PHONE, w - 46.0F, y + 13.0F, 12.0F, -13577896, () -> this.os.call(p.uuid, false));
       } else if (this.mode == FindView.Mode.CONTACT && !contact) {
-         W.iconButton(g, Textures.Glyph.PLUS, w - 24.0F, y + 13.0F, 12.0F, -16087809, () -> this.phone.addContact(p.uuid));
+         W.iconButton(g, Textures.Glyph.PLUS, w - 24.0F, y + 13.0F, 12.0F, Theme.ACCENT, () -> this.phone.addContact(p.uuid));
       } else if (contact) {
          g.glyph(Textures.Glyph.CHECK, w - 24.0F, y + 14.0F, 11.0F, t.text3);
       }

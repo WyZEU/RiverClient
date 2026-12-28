@@ -4,19 +4,23 @@ import dev.wyz.clientcore.dev.DevClock
 import dev.wyz.clientcore.module.Module
 import dev.wyz.clientcore.module.ModuleCategory
 import dev.wyz.clientcore.module.ModuleEditorProfile
+import dev.wyz.clientcore.module.settings.ActionSetting
 import dev.wyz.clientcore.module.settings.BoolSetting
 import dev.wyz.clientcore.module.settings.IntSetting
 import dev.wyz.clientcore.module.settings.SectionSetting
 import dev.wyz.clientcore.module.settings.Setting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
+//? if >=26.1 {
+/*import dev.wyz.clientcore.compat.*
+*///?}
 
 /**
  * The game's own HUD parts: size of the boss bar, action bar, tab list and title, a background
  * for the ones that have room for it, and a smooth way in. GuiMixin and BossHealthOverlayMixin
  * wrap the vanilla drawing with these; the sidebar's settings live in ScoreboardModule.
  */
-class GameHudModule : Module("game_hud", "Game HUD", "Size, background and animation of vanilla HUD parts", ModuleCategory.VISUAL, "item:minecraft:item_frame", 8, 396, false) {
+class GameHudModule : Module("game_hud", "Game HUD", "Move, resize and restyle the vanilla HUD", ModuleCategory.VISUAL, "item:minecraft:item_frame", 8, 396, false) {
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false
@@ -93,7 +97,17 @@ class GameHudModule : Module("game_hud", "Game HUD", "Size, background and anima
         if (demoTicks > 0 && demoTicks++ % 40 == 0) client.player?.connection?.sendCommand("title @s actionbar \"River action bar\"")
     }
 
+    /** One size slider, for the settings of a part selected in the HUD editor. */
+    fun sizeSetting(list: MutableList<Setting>, label: String, key: String) {
+        list.add(IntSetting(label, 50, 200, { scalar(key, 100) }, { setScalar(key, it) }, "%"))
+    }
+
     override fun addModuleSettings(list: MutableList<Setting>) {
+        list.add(SectionSetting("Position"))
+        list.add(ActionSetting("Move parts", "Open editor") {
+            val client = Minecraft.getInstance()
+            client.setScreen(dev.wyz.clientcore.ui.screen.RiverHudEditorScreen(client.screen))
+        })
         list.add(SectionSetting("Boss bar"))
         list.add(IntSetting("Size", 50, 200, { scalar("gh_boss_size", 100) }, { setScalar("gh_boss_size", it) }, "%"))
 

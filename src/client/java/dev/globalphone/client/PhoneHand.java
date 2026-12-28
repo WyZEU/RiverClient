@@ -32,6 +32,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 //?}
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import org.joml.Quaternionf;
 //? if >=26.2 {
@@ -91,6 +92,27 @@ public final class PhoneHand {
       out = !out;
    }
 
+   /** The arm of your own character that holds the phone: the chosen one, else the game's main arm. */
+   public static HumanoidArm arm(HumanoidArm main) {
+      Phone phone = GlobalPhoneClient.phone;
+      int hand = phone == null ? 0 : phone.config.phoneHand;
+      return hand == 1 ? HumanoidArm.RIGHT : (hand == 2 ? HumanoidArm.LEFT : main);
+   }
+
+   /** The hand setting as the menus show it: 0 right, 1 left. */
+   public static int shownHand() {
+      Minecraft mc = Minecraft.getInstance();
+      HumanoidArm main = mc.player != null ? mc.player.getMainArm() : mc.options.mainHand().get();
+      return arm(main) == HumanoidArm.LEFT ? 1 : 0;
+   }
+
+   // A friend's choice, if their game said one.
+   private static HumanoidArm friendArm(Entity friend, HumanoidArm main) {
+      Phone phone = GlobalPhoneClient.phone;
+      String hand = phone == null || friend == null ? "" : phone.friendHand(friend.getUUID().toString());
+      return hand.equals("right") ? HumanoidArm.RIGHT : (hand.equals("left") ? HumanoidArm.LEFT : main);
+   }
+
    /** Whether this frame's hand holds the phone. */
    public static boolean showing() {
       return showing;
@@ -141,8 +163,17 @@ public final class PhoneHand {
       return other != null && !phone.friendPhone(other.getUUID().toString()).isEmpty();
    }
 
+   public static HumanoidArm armOf(AvatarRenderState drawn) {
+      Minecraft mc = Minecraft.getInstance();
+      if (own(drawn)) {
+         return arm(drawn.mainArm);
+      }
+
+      return friendArm(mc.level == null ? null : mc.level.getEntity(drawn.id), drawn.mainArm);
+   }
+
    // Whether this is the player's own character.
-   static boolean own(AvatarRenderState drawn) {
+   public static boolean own(AvatarRenderState drawn) {
       Minecraft mc = Minecraft.getInstance();
       return mc.player != null && drawn.id == mc.player.getId();
    }
@@ -161,8 +192,12 @@ public final class PhoneHand {
       return !phone.friendPhone(player.getUUID().toString()).isEmpty();
    }
 
-   static boolean own(AbstractClientPlayer drawn) {
+   public static boolean own(AbstractClientPlayer drawn) {
       return drawn == Minecraft.getInstance().player;
+   }
+
+   public static HumanoidArm armOf(AbstractClientPlayer drawn) {
+      return own(drawn) ? arm(drawn.getMainArm()) : friendArm(drawn, drawn.getMainArm());
    }
 *///?}
 

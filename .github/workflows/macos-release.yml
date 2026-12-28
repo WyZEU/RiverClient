@@ -69,7 +69,10 @@ jobs:
         env:
           RIVER_JDK21: ${{ steps.java21.outputs.path }}
           RIVER_JDK25: ${{ steps.java25.outputs.path }}
-        run: ./gradlew build --no-daemon "-Dorg.gradle.java.installations.paths=$RIVER_JDK21,$RIVER_JDK25"
+        run: |
+          ./gradlew build --no-daemon "-Dorg.gradle.java.installations.paths=$RIVER_JDK21,$RIVER_JDK25"
+          bash legacy/gradlew -p legacy build --no-daemon
+          bash legacy/gradlew -p legacy/mc116 build --no-daemon
 
       - name: Build, sign, notarize and verify DMG
         working-directory: launcher
