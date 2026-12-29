@@ -2,6 +2,7 @@ package dev.wyz.clientcore.net
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.wyz.clientcore.cosmetic.PetCosmetics
 import dev.wyz.clientcore.cosmetic.WingCosmetics
 import dev.wyz.clientcore.module.ModuleRegistry
 import dev.wyz.clientcore.nametag.EffectRoster
@@ -35,6 +36,7 @@ object PresenceService {
         val badge: Boolean,
         val cape: String,
         val wing: String,
+        val pet: String,
         val cloth: Boolean
     )
 
@@ -59,6 +61,7 @@ object PresenceService {
         if (tickCounter < 20) return
         tickCounter = 0
         WingCosmetics.refreshEquipped()
+        PetCosmetics.refreshEquipped()
 
         val server = client.currentServer
         val level = client.level
@@ -92,6 +95,7 @@ object PresenceService {
             badge = badgeOn,
             cape = capeStyle,
             wing = WingCosmetics.equipped()?.id.orEmpty(),
+            pet = PetCosmetics.equipped()?.id.orEmpty(),
             cloth = capeModule?.cloth() == true && dev.wyz.clientcore.cosmetic.RiverPlus.active()
         )
     }
@@ -144,6 +148,7 @@ object PresenceService {
             addProperty("badge", snap.badge)
             addProperty("cape", snap.cape)
             if (snap.wing.isNotEmpty()) addProperty("wing", snap.wing)
+            if (snap.pet.isNotEmpty()) addProperty("pet", snap.pet)
             // "cape" carries the style id ("" = none).
             addProperty("cloth", snap.cloth)
         }
@@ -157,6 +162,7 @@ object PresenceService {
         val badges = HashSet<UUID>()
         val capes = HashMap<UUID, String>()
         val wings = HashMap<UUID, String>()
+        val pets = HashMap<UUID, String>()
         val plus = HashSet<UUID>()
         val cloth = HashSet<UUID>()
         players.forEach { element ->
@@ -171,8 +177,10 @@ object PresenceService {
             if (!capeStyle.isNullOrBlank()) capes[uuid] = capeStyle
             val wing = obj.get("wing")?.asString
             if (!wing.isNullOrBlank()) wings[uuid] = wing
+            val pet = obj.get("pet")?.asString
+            if (!pet.isNullOrBlank()) pets[uuid] = pet
         }
-        EffectRoster.setRemoteRoster(badges, capes, plus, cloth, wings)
+        EffectRoster.setRemoteRoster(badges, capes, plus, cloth, wings, pets)
     }
 
     private fun post(body: String): String? {

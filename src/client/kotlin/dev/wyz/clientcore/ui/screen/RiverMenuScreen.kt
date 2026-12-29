@@ -671,7 +671,7 @@ class RiverMenuScreen(private val parent: Screen?, focusModule: Module? = null, 
         "macros" -> "Chat and command keys"
         "particles" -> "Hit effects and filters"
         "perspective" -> "Front view on a key"
-        "sky_effects" -> "Aurora and shooting stars"
+        "sky_effects" -> "Aurora, rainbows, birds and fireflies"
         "time_changer" -> "Local time of day"
         "performance" -> "Performance settings"
         "toggle_sprint" -> "Toggle sprint and sneak"

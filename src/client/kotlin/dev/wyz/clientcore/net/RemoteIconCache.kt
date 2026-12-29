@@ -86,6 +86,15 @@ object RemoteIconCache {
         return null
     }
 
+    /** Frees every image [getData] made for a key that starts with [prefix]. Render thread only. */
+    fun release(prefix: String) {
+        states.entries.removeIf { (key, state) ->
+            if (!key.startsWith("data:$prefix")) return@removeIf false
+            state.icon?.let { Minecraft.getInstance().textureManager.release(it.id) }
+            true
+        }
+    }
+
     private fun load(state: State, source: () -> ByteArray) {
         pool.submit {
             val image = runCatching {

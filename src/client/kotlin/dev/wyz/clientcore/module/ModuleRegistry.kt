@@ -51,6 +51,7 @@ import dev.wyz.clientcore.module.impl.NickHiderModule
 import dev.wyz.clientcore.module.impl.HeightLimitModule
 import dev.wyz.clientcore.module.impl.LightOverlayModule
 import dev.wyz.clientcore.module.impl.TntCountdownModule
+import dev.wyz.clientcore.module.impl.ShortsModule
 import dev.wyz.clientcore.module.impl.FogModule
 import dev.wyz.clientcore.module.impl.TimeChangerModule
 import dev.wyz.clientcore.module.impl.ToggleSprintModule
@@ -80,6 +81,7 @@ object ModuleRegistry {
 
         // HUD
         register(NowPlayingModule())
+        register(ShortsModule())
         register(StatsModule())
         register(TimeModule())
         register(TpsModule())
@@ -194,7 +196,11 @@ object ModuleRegistry {
         for (i in modules.indices) {
             val module = modules[i]
             if (module.active) {
-                module.tick(client)
+                try {
+                    module.tick(client)
+                } catch (e: Throwable) {
+                    module.stopAfter(e)
+                }
             }
         }
         // These keep vanilla state consistent, so they run even while inactive.
@@ -217,7 +223,7 @@ object ModuleRegistry {
             if (only != null && module.id != only) continue
             val scale = module.scaleFactor()
             if (scale == 1f) {
-                module.withTextStyle { module.render(client, graphics, tickDelta) }
+                draw(module, client, graphics, tickDelta)
             } else {
                 val pose = graphics.pose()
 //? if >=1.21.6 {
@@ -231,13 +237,21 @@ object ModuleRegistry {
                 pose.scale(scale, scale, 1f)
                 pose.translate(-module.x.toFloat(), -module.y.toFloat(), 0f)
 *///?}
-                module.withTextStyle { module.render(client, graphics, tickDelta) }
+                draw(module, client, graphics, tickDelta)
 //? if >=1.21.6 {
                 pose.popMatrix()
 //?} else {
 /*                pose.popPose()
 *///?}
             }
+        }
+    }
+
+    private fun draw(module: Module, client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
+        try {
+            module.withTextStyle { module.render(client, graphics, tickDelta) }
+        } catch (e: Throwable) {
+            module.stopAfter(e)
         }
     }
 

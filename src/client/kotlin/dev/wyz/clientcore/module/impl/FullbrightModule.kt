@@ -1,6 +1,6 @@
 package dev.wyz.clientcore.module.impl
 
-import dev.wyz.clientcore.mixin.OptionInstanceAccessor
+import dev.wyz.clientcore.module.BorrowedOption
 import dev.wyz.clientcore.module.Module
 import dev.wyz.clientcore.module.ModuleCategory
 import dev.wyz.clientcore.module.ModuleEditorProfile
@@ -18,8 +18,7 @@ class FullbrightModule : Module("fullbright", "Fullbright", "Maximum brightness 
     override fun acceptsDraggablePosition(): Boolean = false
     override fun showPositionControlsInEditor(): Boolean = false
 
-    private var savedGamma: Double? = null
-    private var applied = false
+    private val gamma = BorrowedOption { it.gamma() }
     private val intensity: Int get() = scalar("intensity", 10).coerceIn(2, 15)
 
     override fun addModuleSettings(list: MutableList<Setting>) {
@@ -29,20 +28,6 @@ class FullbrightModule : Module("fullbright", "Fullbright", "Maximum brightness 
 
     /** Called every tick regardless of enabled state so disabling restores the old gamma. */
     fun sync(client: Minecraft) {
-        val gamma = client.options.gamma()
-        if (active) {
-            if (!applied) {
-                val current = gamma.get()
-                // Don't capture our own boosted value as the "original" after a restart.
-                savedGamma = if (current <= 1.5) current else 1.0
-                applied = true
-            }
-            @Suppress("UNCHECKED_CAST")
-            (gamma as OptionInstanceAccessor).setRawValue(intensity.toDouble())
-        } else if (applied) {
-            @Suppress("UNCHECKED_CAST")
-            (gamma as OptionInstanceAccessor).setRawValue(savedGamma ?: 1.0)
-            applied = false
-        }
+        if (active) gamma.set(client.options, intensity.toDouble()) else gamma.release(client.options)
     }
 }

@@ -238,7 +238,7 @@ class RiverServerBrowserScreen(private val parent: Screen?) : Screen(Component.l
         if (inView && !alreadySaved) hit(ax, by, addW, buttonH) { addToList(entry) }
 
         val statusText = when (status) {
-            is ServerDirectory.Status.Online -> "%,d online".format(status.result.online)
+            is ServerDirectory.Status.Online -> "%,d online".format(java.util.Locale.ROOT, status.result.online)
             is ServerDirectory.Status.Offline -> "Offline"
             else -> "Pinging..."
         }

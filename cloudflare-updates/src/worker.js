@@ -140,7 +140,7 @@ import { Broadcast, PUSH_PROTOCOL } from "./broadcast.js";
 import { blockedUuids } from "./blocklist.js";
 import { feedPage } from "./feed-page.js";
 import { tebexAction, tebexCheckout, tebexSignatureValid } from "./tebex.js";
-import { isOrderId, PLUS_WING, startWingCheckout, storeCorsOrigin, WING_COSMETICS, wingPayment } from "./store.js";
+import { FREE_PETS, isOrderId, PLUS_PETS, PLUS_WINGS, startStoreCheckout, STORE_PETS, storeCorsOrigin, storePayment, WING_COSMETICS, wingPair } from "./store.js";
 import { CURSEFORGE_PREFIX, curseForgeProxy } from "./curseforge-proxy.js";
 import { effectiveMinimum, readPolicy, releaseVersions, versionStatus, writePolicy } from "./update-policy.js";
 
@@ -465,7 +465,7 @@ export default {
       const stub = env.COSMETICS_DO.get(env.COSMETICS_DO.idFromName("global"));
       let result;
       if (url.pathname === "/store/checkout" && request.method === "POST") {
-        result = await startWingCheckout(request, env, stub);
+        result = await startStoreCheckout(request, env, stub);
       } else if (url.pathname === "/store/order" && request.method === "GET") {
         const id = url.searchParams.get("id");
         if (!isOrderId(id)) return Response.json({ ok: false }, { status: 400, headers: cors });
@@ -965,7 +965,7 @@ export default {
       if (!env.COSMETICS_DO) return new Response("Unavailable.", { status: 503 });
       const { action, uuid, days } = tebexAction(event);
       const stub = env.COSMETICS_DO.get(env.COSMETICS_DO.idFromName("global"));
-      const payment = action === "none" ? await wingPayment(event, env) : null;
+      const payment = action === "none" ? await storePayment(event, env) : null;
       if (action === "none" && !payment) return Response.json({ ok: true, outcome: "ignored" });
       const result = await stub.fetch(payment ? "https://cosmetics/store/payment" : "https://cosmetics/plus/tebex", {
         method: "POST",
@@ -1623,6 +1623,18 @@ export class Presence {
     return result;
   }
 
+  /** Whether a player bought this in the store. No when the store cannot be reached. */
+  async bought(uuid, cosmetic) {
+    if (!this.env?.COSMETICS_DO) return false;
+    try {
+      const stub = this.env.COSMETICS_DO.get(this.env.COSMETICS_DO.idFromName("global"));
+      const res = await stub.fetch(`https://cosmetics/store/owned?uuid=${compactUuid(uuid)}`);
+      return res.ok && (await res.json())?.owned?.includes(cosmetic) === true;
+    } catch {
+      return false;
+    }
+  }
+
   prune(now) {
     for (const [uuid, value] of this.players) {
       if (value.viaSocket) continue;
@@ -1783,36 +1795,42 @@ export class Presence {
     const name = String(payload?.name ?? "").slice(0, 32);
     const badge = payload?.badge === true;
     const cape = String(payload?.cape ?? "").replace(/[^a-z]/g, "").slice(0, 24);
-    const claimedWing = WING_COSMETICS.has(payload?.wing) ? payload.wing : "";
+    const previous = this.players.get(uuid);
+    const claimedWing = WING_COSMETICS.has(wingPair(payload?.wing)) ? payload.wing : "";
     let wing = claimedWing;
     let wingCheckedAt = now;
-    if (claimedWing && claimedWing !== PLUS_WING) {
-      const previous = this.players.get(uuid);
+    if (claimedWing && !PLUS_WINGS.has(wingPair(claimedWing))) {
       wing = "";
       if (previous?.claimedWing === claimedWing && now - previous.wingCheckedAt < 60_000) {
         wing = previous.wing;
         wingCheckedAt = previous.wingCheckedAt;
-      } else if (this.env?.COSMETICS_DO) {
-        try {
-          const stub = this.env.COSMETICS_DO.get(this.env.COSMETICS_DO.idFromName("global"));
-          const res = await stub.fetch(`https://cosmetics/store/owned?uuid=${compactUuid(uuid)}`);
-          if (res.ok && (await res.json())?.owned?.includes(claimedWing)) wing = claimedWing;
-        } catch {}
-      }
+      } else if (await this.bought(uuid, wingPair(claimedWing))) wing = claimedWing;
+    }
+    const claimedPet = [FREE_PETS, PLUS_PETS, STORE_PETS].some((pets) => pets.has(payload?.pet)) ? payload.pet : "";
+    let pet = claimedPet;
+    let petCheckedAt = now;
+    if (STORE_PETS.has(claimedPet)) {
+      pet = "";
+      if (previous?.claimedPet === claimedPet && now - previous.petCheckedAt < 60_000) {
+        pet = previous.pet;
+        petCheckedAt = previous.petCheckedAt;
+      } else if (await this.bought(uuid, claimedPet)) pet = claimedPet;
     }
     const cloth = payload?.cloth === true;
     const effects = Array.isArray(payload?.effects)
       ? payload.effects.slice(0, 16).map((e) => String(e).slice(0, 24))
       : [];
 
-    this.players.set(uuid, { uuid, name, server, badge, cape, cloth, effects, wing, claimedWing, wingCheckedAt, ts: now });
+    this.players.set(uuid, { uuid, name, server, badge, cape, cloth, effects, wing, claimedWing, wingCheckedAt, pet, claimedPet, petCheckedAt, ts: now });
     this.prune(now);
 
     const players = [];
     for (const value of this.players.values()) {
       if (value.server !== server) continue;
       const player = { uuid: value.uuid, name: value.name, badge: value.badge === true, cape: value.cape ?? "", cloth: value.cloth === true, effects: value.effects ?? [] };
-      if (value.wing && now - value.wingCheckedAt < 60_000) player.wing = value.wing;
+      // Longer than the minute above: the check is repeated on this player's next ping, up to 20 s later.
+      if (value.wing && now - value.wingCheckedAt < 90_000) player.wing = value.wing;
+      if (value.pet && now - value.petCheckedAt < 90_000) player.pet = value.pet;
       players.push(player);
     }
 
@@ -1862,7 +1880,8 @@ export class Presence {
     const plus = await this.plusSet(players.map((p) => p.uuid), now);
     for (const player of players) {
       player.plus = plus.has(compactUuid(player.uuid));
-      if (player.wing === PLUS_WING && !player.plus) delete player.wing;
+      if (PLUS_WINGS.has(wingPair(player.wing)) && !player.plus) delete player.wing;
+      if (PLUS_PETS.has(player.pet) && !player.plus) delete player.pet;
       // Cloth capes are a Plus perk: the wish is the player's, the permission is the server's.
       player.cloth = player.plus && player.cloth;
     }

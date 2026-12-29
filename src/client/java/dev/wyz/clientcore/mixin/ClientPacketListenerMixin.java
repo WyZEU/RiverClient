@@ -1,8 +1,10 @@
 package dev.wyz.clientcore.mixin;
 
+import dev.wyz.clientcore.pvp.HitTracker;
 import dev.wyz.clientcore.pvp.TotemPopTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -22,6 +24,12 @@ public abstract class ClientPacketListenerMixin {
         if (entity instanceof Player player) {
             TotemPopTracker.record(player);
         }
+    }
+
+    // TAIL: the first call is on the network thread and is handed to the game thread.
+    @Inject(method = "handleDamageEvent", at = @At("TAIL"))
+    private void clientcore$trackDamage(ClientboundDamageEventPacket packet, CallbackInfo ci) {
+        HitTracker.onDamage(packet);
     }
 
     /*

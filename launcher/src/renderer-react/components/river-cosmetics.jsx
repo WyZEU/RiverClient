@@ -5,13 +5,13 @@ import { cn } from "../lib/utils";
 import { CapeFront } from "./skin-art";
 import { useT } from "../i18n/context.jsx";
 
-// Off until the River Plus store is live; then the "Get River Plus" line shows again.
-const PLUS_LAUNCHED = false;
+// The River Plus store is live: the Plus capes and "Get River Plus" show to everyone.
+const PLUS_LAUNCHED = true;
 
 // Painted 1024x512 capes: scaled smoothly, the pixel-art ones stay crisp.
 const HD_CAPES = new Set(["river", "sunset", "galaxy", "plus", "gilded", "royal", "prism", "fox", "booster"]);
 
-function CapeCard({ label, active, disabled, onClick, children }) {
+function CapeCard({ label, note, active, disabled, onClick, children }) {
   return (
     <button
       type="button"
@@ -25,6 +25,7 @@ function CapeCard({ label, active, disabled, onClick, children }) {
       {active ? <Check className="absolute right-2 top-2 size-3.5 text-primary" /> : null}
       <div className="flex h-24 items-center justify-center">{children}</div>
       <span className="truncate text-xs font-semibold">{label}</span>
+      {note ? <span className="-mt-1 text-[11px] font-semibold text-plus">{note}</span> : null}
     </button>
   );
 }
@@ -70,6 +71,10 @@ export function RiverCosmetics({ notify }) {
     return <p className="py-10 text-center text-xs text-muted-foreground">{t("Play a River instance once to use cosmetics.")}</p>;
   }
 
+  const openPlus = () =>
+    api()?.openExternal?.(`https://riverclient.xyz/plus/${state.playerName ? `?name=${encodeURIComponent(state.playerName)}` : ""}`);
+  const offerPlus = PLUS_LAUNCHED && !state.plus;
+
   return (
     <div className="space-y-4">
       {/* With Plus the extra capes below are simply there; this says where they came
@@ -89,17 +94,18 @@ export function RiverCosmetics({ notify }) {
             <CapeFront src={`../assets/capes/${cape.id}.png`} scale={6} smooth={HD_CAPES.has(cape.id)} />
           </CapeCard>
         ))}
+        {offerPlus ? (state.plusCapes || []).map((cape) => (
+          <CapeCard key={cape.id} label={cape.label} note={t("River Plus")} onClick={openPlus}>
+            <CapeFront src={`../assets/capes/${cape.id}.png`} scale={6} smooth={HD_CAPES.has(cape.id)} />
+          </CapeCard>
+        )) : null}
       </div>
       <p className="text-[11px] text-muted-foreground">{t("Capes from a code are redeemed in game, in Cosmetics.")}</p>
-      {state.plus || !PLUS_LAUNCHED ? null : (
-        <button
-          type="button"
-          onClick={() => api()?.openExternal?.(`https://riverclient.xyz/plus/${state.playerName ? `?name=${encodeURIComponent(state.playerName)}` : ""}`)}
-          className="text-[11px] font-semibold text-[#F2B632] hover:underline"
-        >
+      {offerPlus ? (
+        <button type="button" onClick={openPlus} className="text-[11px] font-semibold text-plus hover:underline">
           {t("Get River Plus for the animated Plus capes")}
         </button>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -27,4 +27,13 @@ public abstract class GlassCaptureMixin {
         dev.wyz.clientcore.world.MotionBlur.apply();
         Glass.capture();
     }
+
+//? if >=26.3 {
+/*    // From 26.3 the game starts its list of screen effects over every frame, so saturation has to join every frame too.
+    @Inject(method = "update", at = @At("RETURN"))
+    private void clientcore$addSaturation(CallbackInfo ci) {
+        dev.wyz.clientcore.module.impl.FogModule fog = dev.wyz.clientcore.module.ModuleRegistry.INSTANCE.get("fog");
+        if (fog != null) fog.addSaturation(((GameRenderer) (Object) this).getRequestedPostEffects());
+    }
+*///?}
 }

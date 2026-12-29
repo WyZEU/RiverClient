@@ -897,7 +897,9 @@ object RiverSocial {
             val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.use { it.readBytes().toString(StandardCharsets.UTF_8) } ?: return null
             JsonParser.parseString(text).asJsonObject
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            // The player only sees "River is unreachable.", so the log has to say why.
+            org.slf4j.LoggerFactory.getLogger("River").warn("{} did not answer: {}", route, e.toString())
             null
         } finally {
             connection.disconnect()

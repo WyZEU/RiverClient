@@ -1,10 +1,10 @@
 package dev.wyz.clientcore.resources
 
 import com.google.gson.JsonArray
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.wyz.clientcore.config.ConfigService
+import dev.wyz.clientcore.net.RemoteIconCache
 import dev.wyz.clientcore.resources.TextureCategories.Category
 import dev.wyz.clientcore.resources.TextureCategories.Look
 import dev.wyz.clientcore.ui.screen.RiverTexturePickerScreen
@@ -23,7 +23,9 @@ import net.minecraft.server.packs.repository.PackRepository
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 //? if >=26.1 {
 /*import dev.wyz.clientcore.compat.*
 *///?}
@@ -31,24 +33,37 @@ import java.util.concurrent.Executors
 /**
  * The texture picker's engine. Every installed pack (and vanilla) is read for which files it
  * has in each category. Picks say which pack each category comes from, and applying them
- * copies those files, plus the models that draw them, into one generated folder pack, "River
- * Picks", which goes on top of everything else so the picks win.
+ * writes those files, plus the models that draw them ([PickWriter]), into one generated folder
+ * pack, "River Picks", which goes on top of everything else so the picks win.
  */
 object TextureMixer {
     const val VANILLA = "vanilla"
     private const val OUTPUT_NAME = "River Picks"
     const val OUTPUT_ID = "file/$OUTPUT_NAME"
 
-    /** One pack as the picker sees it: which files it has, per category. */
-    class Source(val id: String, val name: String, val pack: Pack, val files: Map<String, List<String>>)
+    /** Raised when what gets written changes, so packs built before that are offered a rebuild. */
+    private const val BUILD = 2
+
+    /**
+     * One pack as the picker sees it: which files it has, per category. The list is empty when a
+     * pack changes only the model. [stamp] tells whether the zip has changed since it was read.
+     */
+    class Source(val id: String, val name: String, val pack: Pack, val files: Map<String, List<String>>, val stamp: String?)
 
     data class Preset(val name: String, val picks: Map<String, String>)
 
-    /** The packs that were read, vanilla first. Null while they are being read. */
+    /** The packs that were read, vanilla first. Null until the first read is done. */
     @Volatile var sources: List<Source>? = null
         private set
 
-    /** Goes up with every read, so card images from an older read are not reused. */
+    /** How many packs have each category. */
+    @Volatile var counts: Map<String, Int> = emptyMap()
+        private set
+
+    /** The enabled packs, top of the list first: what the game shows where nothing is picked. */
+    @Volatile private var enabled: List<Source> = emptyList()
+
+    /** Goes up when a pack changed, so card images from an older read are not reused. */
     @Volatile var generation = 0
         private set
 
@@ -60,6 +75,7 @@ object TextureMixer {
     val favorites = LinkedHashSet<String>()
     val presets = ArrayList<Preset>()
     private var loaded = false
+    private var build = 0
 
     /** Adds the Texture picker button to the vanilla resource pack screen. */
     fun install() {
@@ -83,75 +99,102 @@ object TextureMixer {
 
     // ------------------------------------------------------------------ reading packs
 
-    /** Reads every pack again on a background thread. [sources] is null until it is done. */
+    /** Reads the packs on a background thread. A zip that has not changed is not read twice. */
     fun rescan() {
         load()
-        closePreviews()
-        sources = null
-        val packs = Minecraft.getInstance().resourcePackRepository.availablePacks
-            .filter { it.id == VANILLA || (it.id.startsWith("file/") && it.id != OUTPUT_ID) }
-        Thread({
-            // Items, Blocks and Other come from vanilla's own texture list, so they match this version.
-            if (TextureCategories.perTexture.isEmpty()) {
-                packs.firstOrNull { it.id == VANILLA }?.let { vanilla ->
-                    runCatching { openPack(vanilla).use { TextureCategories.buildPerTexture(list(it, "textures")) } }
-                }
-            }
-            val read = packs.mapNotNull { pack -> runCatching { readSource(pack) }.getOrNull() }
-            sources = read.filter { it.id == VANILLA } + read.filter { it.id != VANILLA }.sortedBy { it.name.lowercase() }
-            generation++
-        }, "River-Textures").apply { isDaemon = true }.start()
+        val client = Minecraft.getInstance()
+        val repository = client.resourcePackRepository
+        val packs = repository.availablePacks.filter { it.id == VANILLA || (it.id.startsWith("file/") && it.id != OUTPUT_ID) }
+        val order = repository.selectedIds.reversed()
+        val folder = client.resourcePackDirectory
+        Thread({ read(packs, order, folder) }, "River-Textures").apply { isDaemon = true }.start()
     }
 
-    /** A pack's files. 26.3 hands a pack over as a stream of layers; the first is the pack itself. */
-    private fun openPack(pack: Pack): PackResources =
+    @Synchronized
+    private fun read(packs: List<Pack>, order: List<String>, folder: Path) {
+        // Items, Blocks and Other come from vanilla's own lists, so they match this version.
+        if (TextureCategories.perTexture.isEmpty()) {
+            packs.firstOrNull { it.id == VANILLA }?.let { vanilla -> runCatching { OpenPack(vanilla).use(TextureCategories::build) } }
+        }
+        val before = sources.orEmpty().associateBy { it.id }
+        val read = packs.mapNotNull { pack ->
+            val stamp = stampOf(pack, folder)
+            before[pack.id]?.takeIf { stamp != null && it.stamp == stamp } ?: runCatching { readSource(pack, stamp) }.getOrNull()
+        }
+        val sorted = read.filter { it.id == VANILLA } + read.filter { it.id != VANILLA }.sortedBy { it.name.lowercase() }
+        val byId = sorted.associateBy { it.id }
+        val tally = HashMap<String, Int>()
+        sorted.forEach { source -> source.files.keys.forEach { tally.merge(it, 1, Int::plus) } }
+        // Set on the render thread, all together, so no frame sees half of it.
+        Minecraft.getInstance().execute {
+            if (sorted.any { before[it.id] !== it }) {
+                generation++
+                previewBytes.clear()
+                closePreviews()
+            }
+            counts = tally
+            enabled = order.mapNotNull { byId[it] }
+            sources = sorted
+        }
+    }
+
+    /** What the game shows for [category] where nothing is picked: the top enabled pack that has it. */
+    fun inOrder(category: Category): Source? = enabled.firstOrNull { it.files.containsKey(category.id) }
+
+    /** Null for a pack that is a folder: its files can change without the folder showing it. */
+    private fun stampOf(pack: Pack, folder: Path): String? {
+        if (pack.id == VANILLA) return VANILLA
+        val file = folder.resolve(pack.id.removePrefix("file/")).toFile()
+        return if (file.isFile) "${file.lastModified()}:${file.length()}" else null
+    }
+
+    /** A pack held open, read through plain paths. */
+    private class OpenPack(pack: Pack) : PackFiles, AutoCloseable {
+        // 26.3 hands a pack over as a stream of layers; the first is the pack itself.
+        val resources: PackResources =
 //? if >=26.3 {
-/*        pack.open().toList().first()
+/*            pack.open().toList().first()
 *///?} else {
-        pack.open()
+            pack.open()
 //?}
 
-    private fun readSource(pack: Pack): Source = openPack(pack).use { resources ->
-        // One listing of the whole textures folder, checked against every category.
-        val listed = list(resources, "textures").toHashSet()
+        override fun read(path: String): ByteArray? = runCatching {
+            val id = if (':' in path) McId.fromNamespaceAndPath(path.substringBefore(':'), path.substringAfter(':')) else McId.withDefaultNamespace(path)
+            resources.getResource(PackType.CLIENT_RESOURCES, id)?.get()?.use { it.readBytes() }
+        }.getOrNull()
+
+        override fun list(dir: String): List<String> {
+            val out = ArrayList<String>()
+            resources.listResources(PackType.CLIENT_RESOURCES, "minecraft", dir) { found, _ -> out += found.path }
+            return out
+        }
+
+        override fun close() = resources.close()
+    }
+
+    private fun readSource(pack: Pack, stamp: String?): Source = OpenPack(pack).use { open ->
+        val listed = open.list("textures").toHashSet()
+        val shapes = if (pack.id == VANILLA) emptySet() else shapesOf(open)
         val files = LinkedHashMap<String, List<String>>()
         TextureCategories.every().forEach { category ->
-            val found = filesIn(listed, category)
-            if (found.isNotEmpty()) files[category.id] = found
+            val found = TextureCategories.filesIn(listed, category)
+            if (found.isNotEmpty() || TextureCategories.thingsIn(category).any { it in shapes }) files[category.id] = found
         }
         val name = if (pack.id == VANILLA) "Vanilla" else pack.title.string.removeSuffix(".zip")
-        Source(pack.id, name, pack, files)
+        Source(pack.id, name, pack, files, stamp)
     }
 
-    /** The files of [category] among [listed], with their .mcmeta files (animations) included. */
-    private fun filesIn(listed: Set<String>, category: Category): List<String> {
-        val found = LinkedHashSet<String>()
-        category.files.forEach { path ->
-            if (path in listed) found += path
-            if ("$path.mcmeta" in listed) found += "$path.mcmeta"
+    /** The items and blocks this pack gives a model of its own. */
+    private fun shapesOf(pack: PackFiles): Set<String> {
+        val out = HashSet<String>()
+        fun names(dir: String) = pack.list(dir).filter { it.endsWith(".json") }.map { it.removePrefix("$dir/").removeSuffix(".json") }
+        names("models/item").mapNotNullTo(out) { TextureCategories.ownerOf("item/$it") }
+        (names("blockstates") + names("models/block")).mapNotNullTo(out) { TextureCategories.ownerOf("block/$it") }
+        // Many item definitions only add looks for a server's custom items. One counts when it changes the plain item.
+        names("items").filterTo(ArrayList()) { "item/$it" !in out }.forEach { name ->
+            val model = ModelPreview.plainModel(name, pack::read) ?: return@forEach
+            if (pack.read(ModelPreview.modelPath(model)) != null) out += "item/$name"
         }
-        category.folders.forEach { folder ->
-            val prefix = "textures/${folder.dir}/"
-            listed.forEach { path ->
-                if (!path.startsWith(prefix)) return@forEach
-                val name = path.substringAfterLast('/').removeSuffix(".mcmeta")
-                if (name.endsWith(".png") && folder.accepts(name)) found += path
-            }
-        }
-        return found.toList().sorted()
-    }
-
-    private fun id(path: String): McId = McId.withDefaultNamespace(path)
-
-    private fun has(resources: PackResources, path: String): Boolean =
-        resources.getResource(PackType.CLIENT_RESOURCES, id(path)) != null
-
-    private fun read(resources: PackResources, path: String): ByteArray? =
-        resources.getResource(PackType.CLIENT_RESOURCES, id(path))?.get()?.use { it.readBytes() }
-
-    private fun list(resources: PackResources, dir: String): List<String> {
-        val out = ArrayList<String>()
-        resources.listResources(PackType.CLIENT_RESOURCES, "minecraft", dir) { found, _ -> out += found.path }
         return out
     }
 
@@ -160,13 +203,17 @@ object TextureMixer {
     /*
       Cards are drawn on one background thread, only when they come into view: with a few
       thousand textures across many packs, drawing them all up front would take seconds and a
-      lot of memory. The packs a card reads from stay open on that thread until the picker
-      closes or the packs are read again.
+      lot of memory. The newest request goes first, so scrolling far down a list shows what is
+      there now and not everything that went past. The packs a card reads from stay open on
+      that thread until the picker closes or a pack changes.
     */
-    private val previewThread = Executors.newSingleThreadExecutor { Thread(it, "River-Previews").apply { isDaemon = true } }
+    private val previewThread = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        object : LinkedBlockingDeque<Runnable>() { override fun offer(task: Runnable): Boolean = offerFirst(task) }
+    ) { Thread(it, "River-Previews").apply { isDaemon = true } }
     private val previewBytes = ConcurrentHashMap<String, ByteArray>()
     private val previewQueued = ConcurrentHashMap.newKeySet<String>()
-    private val openPacks = HashMap<String, PackResources>()
+    private val openPacks = HashMap<String, OpenPack>()
 
     /** The card for [source]'s version of [category] as PNG bytes, or null until it has been drawn. */
     fun preview(source: Source, category: Category): ByteArray? {
@@ -194,23 +241,23 @@ object TextureMixer {
             is Look.Cube -> look.side
             is Look.Item -> look.fallback
             Look.Crystal -> "textures/entity/end_crystal/end_crystal.png"
+            Look.Shield -> return category.look
         }
-        if (source.id == VANILLA || main in files) return category.look
+        if (main in files) return category.look
         return files.firstOrNull { it.endsWith(".png") }?.let { Look.Flat(it) } ?: category.look
     }
 
     /** Runs on the preview thread: the file from the card's pack, or vanilla's when the pack does not have it. */
     private fun readForPreview(source: Source, path: String): ByteArray? {
-        val own = runCatching { read(openPacks.getOrPut(source.id) { openPack(source.pack) }, path) }.getOrNull()
-        if (own != null || source.id == VANILLA) return own
-        val vanilla = sources?.firstOrNull { it.id == VANILLA } ?: return null
-        return runCatching { read(openPacks.getOrPut(VANILLA) { openPack(vanilla.pack) }, path) }.getOrNull()
+        fun from(pack: Source) = runCatching { openPacks.getOrPut(pack.id) { OpenPack(pack.pack) }.read(path) }.getOrNull()
+        return from(source) ?: sources?.firstOrNull { it.id == VANILLA && it !== source }?.let(::from)
     }
 
-    /** Closes the packs the preview thread holds open. Called when the picker closes. */
+    /** Lets go of the packs and of the images on the graphics card. Called when the picker closes. */
     fun closePreviews() {
-        previewBytes.clear()
+        previewThread.queue.clear()
         previewQueued.clear()
+        RemoteIconCache.release("tex:")
         previewThread.execute {
             openPacks.values.forEach { runCatching { it.close() } }
             openPacks.clear()
@@ -219,118 +266,69 @@ object TextureMixer {
 
     // ------------------------------------------------------------------ applying
 
+    /** The picks are saved but the game is not showing them: the pack is off, gone or from an older River. */
+    fun needsApply(): Boolean =
+        picks.isNotEmpty() && (build != BUILD || OUTPUT_ID !in Minecraft.getInstance().resourcePackRepository.selectedIds)
+
     /**
      * Writes [newPicks] into the River Picks pack and puts it on top, or removes it when there
-     * are no picks. The copying runs off the render thread; [done] gets null on success, or
-     * what went wrong.
+     * are no picks. The copying runs off the render thread; [done] gets how many picks had to be
+     * left out because their pack is gone, or what went wrong.
      */
-    fun apply(newPicks: Map<String, String>, done: (String?) -> Unit) {
+    fun apply(newPicks: Map<String, String>, done: (missing: Int, error: String?) -> Unit) {
         val client = Minecraft.getInstance()
-        val repository = client.resourcePackRepository
+        val byId = sources.orEmpty().associateBy { it.id }
+        val vanilla = byId[VANILLA] ?: return done(0, "Still reading your packs")
         val chosen = newPicks.mapNotNull { (categoryId, packId) ->
             val category = TextureCategories.byId(categoryId) ?: return@mapNotNull null
-            val pack = repository.getPack(packId) ?: return@mapNotNull null
-            category to pack
+            byId[packId]?.let { category to it }
         }
-        val meta = runCatching { packMeta(repository) }.getOrElse { done(it.message ?: "Could not read River's pack info"); return }
+        val meta = runCatching { packMeta(client.resourcePackRepository) }.getOrElse { return done(0, it.message ?: "Could not read River's pack info") }
         val folder = client.resourcePackDirectory.resolve(OUTPUT_NAME)
         applying = true
         Thread({
-            val error = runCatching { writePack(folder, chosen, meta) }.exceptionOrNull()
+            val error = runCatching { writePack(folder, chosen, vanilla, meta) }.exceptionOrNull()
             client.execute {
                 applying = false
                 if (error != null) {
-                    done(error.message ?: "Could not write the River Picks pack")
+                    done(0, error.message ?: "Could not write the River Picks pack")
                     return@execute
                 }
                 picks.clear()
                 picks.putAll(newPicks)
+                build = BUILD
                 save()
                 select(client, chosen.isNotEmpty())
-                done(null)
+                done(newPicks.size - chosen.size, null)
             }
         }, "River-Textures-Apply").apply { isDaemon = true }.start()
     }
 
-    private fun writePack(folder: Path, chosen: List<Pair<Category, Pack>>, meta: String) {
+    private fun writePack(folder: Path, chosen: List<Pair<Category, Source>>, vanilla: Source, meta: String) {
         folder.toFile().deleteRecursively()
         if (chosen.isEmpty()) return
         Files.createDirectories(folder)
         Files.writeString(folder.resolve("pack.mcmeta"), meta)
-        chosen.groupBy({ it.second }, { it.first }).forEach { (pack, categories) ->
-            openPack(pack).use { resources ->
-                val listed = list(resources, "textures").toHashSet()
-                val textures = categories.flatMap { filesIn(listed, it) }
-                withModels(resources, textures).forEach { path ->
-                    val bytes = read(resources, path) ?: return@forEach
-                    val target = folder.resolve("assets/minecraft/$path")
-                    Files.createDirectories(target.parent)
-                    Files.write(target, bytes)
-                }
-            }
-        }
-    }
-
-    /**
-     * [textures] plus what this pack draws them with: the item definition and model of an item
-     * texture, the model and blockstate of a block texture, then every model and texture those
-     * point to that the pack itself has. That is what carries a pack's 3D models across.
-     */
-    private fun withModels(resources: PackResources, textures: List<String>): Set<String> {
-        val out = LinkedHashSet(textures)
-        val queue = ArrayDeque<String>()
-        textures.filter { it.endsWith(".png") }.forEach { path ->
-            val rel = path.removePrefix("textures/")
-            val name = rel.substringAfterLast('/').removeSuffix(".png")
-            when {
-                rel.startsWith("item/") -> listOf("items/$name.json", "models/item/$name.json")
-                rel.startsWith("block/") -> listOf("models/block/$name.json", "blockstates/$name.json")
-                else -> emptyList()
-            }.filter { has(resources, it) }.forEach { queue += it }
-        }
-        while (queue.isNotEmpty()) {
-            val path = queue.removeFirst()
-            if (!out.add(path)) continue
-            val json = read(resources, path)?.let { runCatching { JsonParser.parseString(it.toString(Charsets.UTF_8)) }.getOrNull() } ?: continue
-            references(json, false) { ref, isTexture ->
-                val clean = ref.removePrefix("minecraft:")
-                if (':' in clean || clean.startsWith("#")) return@references
-                if (isTexture) {
-                    val texture = "textures/$clean.png"
-                    if (has(resources, texture)) {
-                        out += texture
-                        if (has(resources, "$texture.mcmeta")) out += "$texture.mcmeta"
-                    }
-                } else {
-                    val model = "models/$clean.json"
-                    if (model !in out && has(resources, model)) queue += model
-                }
-            }
-        }
-        return out
-    }
-
-    /** Calls [found] for each model ("parent", "model") and texture (inside "textures") a JSON file names. */
-    private fun references(element: JsonElement, inTextures: Boolean, found: (String, Boolean) -> Unit) {
-        when {
-            element.isJsonObject -> element.asJsonObject.entrySet().forEach { (key, value) ->
-                if (value.isJsonPrimitive && value.asJsonPrimitive.isString) {
-                    when {
-                        inTextures -> found(value.asString, true)
-                        key == "parent" || key == "model" -> found(value.asString, false)
-                    }
-                } else {
-                    references(value, key == "textures", found)
-                }
-            }
-            element.isJsonArray -> element.asJsonArray.forEach { references(it, inTextures, found) }
+        val open = HashMap<String, OpenPack>()
+        try {
+            fun opened(source: Source) = open.getOrPut(source.id) { OpenPack(source.pack) }
+            val picks = chosen.map { (category, source) -> PickWriter.Pick(category, opened(source), source.files[category.id].orEmpty()) }
+            PickWriter(opened(vanilla)) { path, bytes ->
+                val target = folder.resolve(path).normalize()
+                // A pack can name any path it likes; nothing gets written outside this one.
+                if (!target.startsWith(folder.normalize())) return@PickWriter
+                Files.createDirectories(target.parent)
+                Files.write(target, bytes)
+            }.run(picks)
+        } finally {
+            open.values.forEach { runCatching { it.close() } }
         }
     }
 
     /** River's own pack.mcmeta has the right format numbers for this version; only the description changes. */
     private fun packMeta(repository: PackRepository): String {
-        val raw = repository.getPack("river_builtin")?.let { openPack(it) }?.use { resources ->
-            resources.getRootResource("pack.mcmeta")?.get()?.use { it.readBytes().toString(Charsets.UTF_8) }
+        val raw = repository.getPack("river_builtin")?.let { OpenPack(it) }?.use { open ->
+            open.resources.getRootResource("pack.mcmeta")?.get()?.use { it.readBytes().toString(Charsets.UTF_8) }
         } ?: error("River's own pack.mcmeta could not be read")
         val root = JsonParser.parseString(raw).asJsonObject
         root.getAsJsonObject("pack").addProperty("description", "Textures picked in River")
@@ -344,9 +342,10 @@ object TextureMixer {
         val ids = repository.selectedIds.filter { it != OUTPUT_ID }.toMutableList()
         if (on && repository.isAvailable(OUTPUT_ID)) ids += OUTPUT_ID
         repository.setSelected(ids)
+        val before = client.options.resourcePacks.toList()
+        // Saves, and reloads by itself when the list changed. Same list, new files: reload here.
         client.options.updateResourcePacks(repository)
-        client.options.save()
-        client.reloadResourcePacks()
+        if (client.options.resourcePacks == before) client.reloadResourcePacks()
     }
 
     // ------------------------------------------------------------------ saved state
@@ -359,6 +358,7 @@ object TextureMixer {
         runCatching {
             val root = JsonParser.parseString(Files.readString(file())).asJsonObject
             root.getAsJsonObject("picks")?.entrySet()?.forEach { (key, value) -> picks[key] = value.asString }
+            build = root.get("build")?.asInt ?: 1
             root.getAsJsonArray("favorites")?.forEach { favorites += it.asString }
             root.getAsJsonArray("presets")?.forEach { element ->
                 val obj = element.asJsonObject
@@ -372,6 +372,7 @@ object TextureMixer {
     fun save(): Boolean = runCatching {
         val root = JsonObject()
         root.add("picks", JsonObject().apply { picks.forEach { (key, value) -> addProperty(key, value) } })
+        root.addProperty("build", build)
         root.add("favorites", JsonArray().apply { favorites.forEach { add(it) } })
         root.add("presets", JsonArray().apply {
             presets.forEach { preset ->

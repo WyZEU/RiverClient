@@ -6,6 +6,7 @@ import dev.wyz.clientcore.module.ModuleRegistry
 import dev.wyz.clientcore.module.settings.BoolSetting
 import dev.wyz.clientcore.module.settings.SectionSetting
 import dev.wyz.clientcore.module.settings.Setting
+import dev.wyz.clientcore.pvp.HitTracker
 import dev.wyz.clientcore.pvp.TotemPopTracker
 import net.minecraft.client.Minecraft
 //? if >=26.1 {
@@ -13,7 +14,6 @@ import net.minecraft.client.Minecraft
 *///?} else {
 import net.minecraft.client.gui.GuiGraphics
 //?}
-import net.minecraft.world.entity.Entity
 import net.minecraft.world.item.Items
 
 /**
@@ -26,12 +26,6 @@ class CountersModule : Module("counters", "Counters", "Item and combat counters 
     private fun readoutCount() = listOf(showPearls(), showTotems(), showGapples(), showCrapples(), showCombo(), showPops()).count { it }
     override val multiLine: Boolean get() = showPops() || readoutCount() > 1
     override val showsHudContent: Boolean get() = readoutCount() > 0
-
-    // Combo tracking (moved from the old Combo Counter module).
-    private var lastAttackDown = false
-    private var combo = 0
-    private var lastTargetId = -1
-    private var lastHitAt = 0L
 
     private fun showPearls() = flag("pearls", true)
     private fun showTotems() = flag("totems", true)
@@ -46,7 +40,7 @@ class CountersModule : Module("counters", "Counters", "Item and combat counters 
         list.add(BoolSetting("Totems", { flag("totems", true) }, { setFlag("totems", it) }))
         list.add(BoolSetting("Golden apples", { flag("gapples", true) }, { setFlag("gapples", it) }))
         list.add(BoolSetting("Enchanted golden apples", { flag("crapples", true) }, { setFlag("crapples", it) }))
-        list.add(BoolSetting("Combo (hits on target)", { flag("combo", false) }, { setFlag("combo", it) }))
+        list.add(BoolSetting("Combo", { flag("combo", false) }, { setFlag("combo", it) }))
         list.add(BoolSetting("Totem pops (players)", { flag("pops", false) }, { setFlag("pops", it) }))
     }
 
@@ -55,28 +49,7 @@ class CountersModule : Module("counters", "Counters", "Item and combat counters 
     private var lastEntriesRebuild = 0L
 
     override fun tick(client: Minecraft) {
-        // Track the melee combo regardless of visibility so it's correct the moment it's shown.
-        val attackDown = client.options.keyAttack.isDown
         val now = System.currentTimeMillis()
-        val target = currentTarget(client)
-
-        if (attackDown && !lastAttackDown) {
-            if (target != null) {
-                combo = if (target.id == lastTargetId && now - lastHitAt <= 2500L) combo + 1 else 1
-                lastTargetId = target.id
-                lastHitAt = now
-            } else if (now - lastHitAt > 2500L) {
-                combo = 0
-                lastTargetId = -1
-            }
-        }
-        if (combo > 0 && now - lastHitAt > 2500L) {
-            combo = 0
-            lastTargetId = -1
-        }
-        lastAttackDown = attackDown
-
-        // Combo tracking above stays every tick; the panel text is rebuilt at the HUD rate.
         val hz = (ModuleRegistry.get<PerformanceModule>("performance")?.hudRateHz() ?: 20).coerceAtLeast(1)
         if (now - lastEntriesRebuild >= 1000L / hz) {
             lastEntriesRebuild = now
@@ -95,7 +68,7 @@ class CountersModule : Module("counters", "Counters", "Item and combat counters 
         if (showGapples()) entries += "Gapples" to "18"
         if (showCrapples()) entries += "Crapples" to "2"
         if (showCombo()) entries += "Combo" to "6"
-        if (showPops()) entries += "WyZ_EU" to "2"
+        if (showPops()) entries += "Steve" to "2"
         if (entries.isEmpty()) return
         drawPanelLabeled(client, graphics, entries, tickDelta)
     }
@@ -134,13 +107,8 @@ class CountersModule : Module("counters", "Counters", "Item and combat counters 
         if (wantTotems) entries += "Totems" to totems.toString()
         if (wantGapples) entries += "Gapples" to gapples.toString()
         if (wantCrapples) entries += "Crapples" to crapples.toString()
-        if (showCombo()) entries += "Combo" to combo.toString()
+        if (showCombo()) entries += "Combo" to HitTracker.combo().toString()
         if (showPops()) TotemPopTracker.topEntries(4).forEach { entries += it.first to it.second.toString() }
         return entries
-    }
-
-    private fun currentTarget(client: Minecraft): Entity? {
-        val target = client.crosshairPickEntity
-        return if (target?.isAlive == true) target else null
     }
 }

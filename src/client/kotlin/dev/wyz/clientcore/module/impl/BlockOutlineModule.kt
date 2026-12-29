@@ -24,7 +24,7 @@ import dev.wyz.clientcore.ui.ClientUi
 class BlockOutlineModule : Module(
     id = "block_outline",
     displayName = "Block Outline",
-    description = "Recolour or hide the block outline",
+    description = "Recolor or hide the block outline",
     category = ModuleCategory.VISUAL,
     icon = "item:minecraft:grass_block",
     defaultX = 0,
@@ -68,7 +68,7 @@ class BlockOutlineModule : Module(
         list.add(SectionSetting("Outline"))
         list.add(BoolSetting("Hide it completely", { hidden() }, { setFlag("hidden", it) }))
         if (hidden()) return
-        list.add(ColorSetting("Colour", true, { color() }, { setScalar("color", it) }))
+        list.add(ColorSetting("Color", true, { color() }, { setScalar("color", it) }))
         list.add(BoolSetting("Rainbow", { rainbow() }, { setFlag("rainbow", it) }))
         if (rainbow()) {
             list.add(IntSetting("Rainbow speed", 1, 10, { rainbowSpeed() }, { setScalar("rainbow_speed", it) }))

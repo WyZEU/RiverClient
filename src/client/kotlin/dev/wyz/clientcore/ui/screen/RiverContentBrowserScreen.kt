@@ -885,8 +885,8 @@ class RiverContentBrowserScreen(private val parent: Screen?) : Screen(Component.
     }
 
     private fun formatCount(n: Int): String = when {
-        n >= 1_000_000 -> "%.1fM".format(n / 1_000_000.0)
-        n >= 1_000 -> "%.1fk".format(n / 1_000.0)
+        n >= 1_000_000 -> "%.1fM".format(java.util.Locale.ROOT, n / 1_000_000.0)
+        n >= 1_000 -> "%.1fk".format(java.util.Locale.ROOT, n / 1_000.0)
         else -> n.toString()
     }
 

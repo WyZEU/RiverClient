@@ -13,6 +13,7 @@ import net.minecraft.client.gui.GuiGraphics
 //?}
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Wall clock and session length in one readout.
@@ -24,11 +25,14 @@ class TimeModule : Module("time", "Time", "Clock and session length", ModuleCate
     override val rowsCanBeHorizontal: Boolean get() = showClock() && showSession()
     override val showsHudContent: Boolean get() = showClock() || showSession()
 
-    private val formatter = DateTimeFormatter.ofPattern("HH:mm")
+    private val formatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+    private val formatter12 = DateTimeFormatter.ofPattern("h:mm a", Locale.ROOT)
     private val startedAt = System.currentTimeMillis()
 
     private fun showClock() = flag("clock", true)
     private fun showSession() = flag("session", true)
+    private fun twelveHour() = flag("clock12", false)
+    private fun clock(time: LocalTime): String = time.format(if (twelveHour()) formatter12 else formatter)
 
     override val multiLine: Boolean
         get() = rowsCanBeHorizontal && !effectiveStyle().layoutHorizontal
@@ -36,24 +40,27 @@ class TimeModule : Module("time", "Time", "Clock and session length", ModuleCate
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Readouts"))
         list.add(BoolSetting("Clock", { flag("clock", true) }, { setFlag("clock", it) }))
+        if (showClock()) list.add(BoolSetting("12-hour clock", { twelveHour() }, { setFlag("clock12", it) }))
         list.add(BoolSetting("Session length", { flag("session", true) }, { setFlag("session", it) }))
     }
 
     private fun sessionLength(): String {
         val totalSeconds = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
-        return "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+        val hours = totalSeconds / 3600
+        val rest = "%02d:%02d".format(Locale.ROOT, (totalSeconds / 60) % 60, totalSeconds % 60)
+        return if (hours > 0) "$hours:$rest" else rest
     }
 
     override fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
         val rows = ArrayList<Pair<String, String>>(2)
-        if (showClock()) rows.add("Time" to LocalTime.now().format(formatter))
+        if (showClock()) rows.add("Time" to clock(LocalTime.now()))
         if (showSession()) rows.add("Session" to sessionLength())
         drawRows(client, graphics, rows)
     }
 
     override fun renderEditorPreview(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
         val rows = ArrayList<Pair<String, String>>(2)
-        if (showClock()) rows.add("Time" to "21:04")
+        if (showClock()) rows.add("Time" to clock(LocalTime.of(21, 4)))
         if (showSession()) rows.add("Session" to "42:17")
         drawRows(client, graphics, rows)
     }

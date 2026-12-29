@@ -20,12 +20,13 @@ import net.minecraft.client.renderer.rendertype.RenderTypes
 //?} else {
 /*import net.minecraft.client.renderer.RenderType
 *///?}
+import org.joml.Vector3f
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Draws SkyEffectsModule's aurora and shooting stars. Everything is a translucent coloured quad
+ * Draws SkyEffectsModule's aurora, shooting stars, rainbow, birds and fireflies. Everything is a translucent coloured quad
  * placed around the camera at a fixed distance, so it moves with you like a sky and never needs a
  * shader. The aurora is folded curtains that ring the whole sky around you, with a long band
  * arcing overhead, each a ribbon of short segments whose height, brightness and rays drift over time.
@@ -55,7 +56,7 @@ object SkyEffectsRenderer {
     }
 
     private fun module(client: Minecraft): SkyEffectsModule? {
-        if (client.level == null || client.player == null) return null
+        if (client.level == null || !seesSky(client)) return null
         val module = ModuleRegistry.get<SkyEffectsModule>("sky_effects") ?: return null
         return if (module.active) module else null
     }
@@ -114,12 +115,16 @@ object SkyEffectsRenderer {
 *///?}
 
     private fun emit(pose: PoseStack.Pose, quads: VertexConsumer, module: SkyEffectsModule, nowMs: Long) {
+        val rainbow = module.rainbowStrength()
+        if (rainbow > 0.01f) drawRainbow(pose, quads, rainbow, module.rainbowSide())
+        module.flock()?.let { drawFlock(pose, quads, it, nowMs) }
         // Behind the curtains, so it shows through them.
         val field = module.fieldStrength()
         if (field > 0.01f) drawField(pose, quads, field, nowMs / 1000.0)
         val strength = module.auroraStrength()
         if (strength > 0.01f) drawAurora(pose, quads, module, strength, nowMs / 1000.0 * module.speed())
         for (star in module.stars()) drawStar(pose, quads, star, nowMs, dev.wyz.clientcore.ui.RiverColor.resolve(module.starColor(), (star.bornMs % 1000L) / 1000f) and 0xFFFFFF, module.trail())
+        if (module.fireflySwarm().isNotEmpty()) drawFireflies(pose, quads, module.fireflySwarm(), nowMs)
     }
 
     // ------------------------------------------------------------------ aurora
@@ -324,6 +329,16 @@ object SkyEffectsRenderer {
                     cs[r][i] = if (r < FRINGE_ROWS) under else mix(mix(low, high, ROW_TOP[r]), edge, ROW_EDGE[r])
                 }
             }
+            // Along the overhead band its folds are seen from the side, one behind the other, and each
+            // ended in a hard upright line. A stretch fades out as it turns its edge to you.
+            if (curtain.overhead) for (i in 1 until SEGMENTS) {
+                val tx = xs[i + 1] - xs[i - 1]
+                val tz = zs[i + 1] - zs[i - 1]
+                val facing = kotlin.math.abs(tx * zs[i] - tz * xs[i]) /
+                    kotlin.math.sqrt((tx * tx + tz * tz) * (xs[i] * xs[i] + zs[i] * zs[i])).coerceAtLeast(1e-3f)
+                val seen = smooth(0f, 0.3f, facing)
+                for (r in 0 until rows) alphas[r][i] *= seen
+            }
             for (i in 0 until SEGMENTS) {
                 val j = i + 1
                 if (alphas[2][i] < 1f && alphas[2][j] < 1f) continue
@@ -508,5 +523,142 @@ object SkyEffectsRenderer {
         vertex(pose, quads, tx, ty, tz, color, 0f)
         vertex(pose, quads, hx + sx, hy + sy, hz + sz, color, headAlpha)
         vertex(pose, quads, hx - sx, hy - sy, hz - sz, color, headAlpha)
+    }
+
+    // ------------------------------------------------------------------ rainbow
+
+    /** How big one square of the rainbow is: about as big as a pixel of the game's own sun. */
+    private const val CELL = 2.6f
+    private const val RAINBOW_AWAY = 170f
+    private val RAINBOW = intArrayOf(0x8E6BD8, 0x4D9DE0, 0x6BCB77, 0xF5D65B, 0xF2994B, 0xE8505B)
+
+    /** Column, row and band of every square in the arch, worked out once. */
+    private val arch: IntArray by lazy {
+        val out = ArrayList<Int>()
+        for (row in 0..46) for (column in -46..45) {
+            val band = kotlin.math.floor(sqrt((column + 0.5f) * (column + 0.5f) + (row + 0.5f) * (row + 0.5f)) - 38f).toInt()
+            if (band in RAINBOW.indices) { out += column; out += row; out += band }
+        }
+        out.toIntArray()
+    }
+
+    private fun drawRainbow(pose: PoseStack.Pose, quads: VertexConsumer, strength: Float, side: Float) {
+        val a = side * PI.toFloat() / 180f
+        // Straight ahead at that angle, and along the arch.
+        val ax = -sin(a) * RAINBOW_AWAY; val az = kotlin.math.cos(a) * RAINBOW_AWAY
+        val bx = kotlin.math.cos(a) * CELL; val bz = sin(a) * CELL
+        for (n in arch.indices step 3) {
+            val c = arch[n]; val y = arch[n + 1] * CELL - 14f
+            // Its feet fade into the haze, and the outer and inner rim are fainter than the middle.
+            val alpha = strength * 125f * smooth(0f, 34f, y + 6f) * (if (arch[n + 2] == 0 || arch[n + 2] == 5) 0.7f else 1f)
+            if (alpha < 2f) continue
+            val color = RAINBOW[arch[n + 2]]
+            val x0 = ax + bx * c; val z0 = az + bz * c
+            vertex(pose, quads, x0, y, z0, color, alpha)
+            vertex(pose, quads, x0 + bx, y, z0 + bz, color, alpha)
+            vertex(pose, quads, x0 + bx, y + CELL, z0 + bz, color, alpha)
+            vertex(pose, quads, x0, y + CELL, z0, color, alpha)
+        }
+    }
+
+    // ------------------------------------------------------------------ birds
+
+    private fun drawFlock(pose: PoseStack.Pose, quads: VertexConsumer, flock: SkyEffectsModule.Flock, nowMs: Long) {
+        val age = (nowMs - flock.bornMs) / 1000f
+        val life = flock.lifeMs / 1000f
+        val alpha = 240f * smooth(0f, 4f, age) * (1f - smooth(life - 4f, life, age))
+        if (alpha < 2f) return
+        val fx = flock.dirX; val fz = flock.dirZ
+        val along = (age - life / 2f) * SkyEffectsModule.FLOCK_SPEED
+        for (i in 0 until flock.birds) {
+            // A loose V behind the first one, nobody quite in line.
+            val rank = (i + 1) / 2
+            val wing = if (i % 2 == 0) 1f else -1f
+            val loose = sin(flock.seed + i * 2.4f)
+            val back = along - rank * 3.4f + loose + 0.8f * sin(age * 0.5f + i)
+            val out = wing * rank * (2.7f + 0.5f * loose) + 0.5f * sin(age * 0.7f + i * 1.7f)
+            val x = flock.x + fx * back - fz * out
+            val z = flock.z + fz * back + fx * out
+            val y = flock.y + 0.9f * sin(age * 0.6f + i * 1.3f) + loose
+            // A few beats, then a short glide on level wings.
+            val beat = sin(age * 9f + i * 1.9f) * smooth(-0.55f, 0.1f, sin(age * 0.8f + i * 0.9f + flock.seed))
+            drawBird(pose, quads, x, y, z, fx, fz, beat, alpha)
+        }
+    }
+
+    /** A bird in five flat pieces: body, two wings of two, the outer ones trailing the beat. */
+    private fun drawBird(pose: PoseStack.Pose, quads: VertexConsumer, x: Float, y: Float, z: Float, fx: Float, fz: Float, beat: Float, alpha: Float) {
+        fun point(ahead: Float, out: Float, up: Float, color: Int) = vertex(pose, quads, x + fx * ahead - fz * out, y + up, z + fz * ahead + fx * out, color, alpha)
+        point(0.95f, -0.17f, 0f, BIRD); point(0.95f, 0.17f, 0f, BIRD); point(-0.9f, 0.17f, 0f, BIRD); point(-0.9f, -0.17f, 0f, BIRD)
+        val elbow = beat * 0.42f + 0.1f
+        val tip = beat * 1.05f - 0.05f
+        for (side in SIDES) {
+            point(0.42f, side * 0.17f, 0f, BIRD_WING); point(-0.35f, side * 0.17f, 0f, BIRD_WING)
+            point(-0.3f, side * 0.95f, elbow, BIRD_WING); point(0.5f, side * 0.95f, elbow, BIRD_WING)
+            point(0.5f, side * 0.95f, elbow, BIRD_TIP); point(-0.3f, side * 0.95f, elbow, BIRD_TIP)
+            point(-0.4f, side * 1.75f, tip, BIRD_TIP); point(0.05f, side * 1.75f, tip, BIRD_TIP)
+        }
+    }
+
+    private const val BIRD = 0x33363F
+    private const val BIRD_WING = 0x4A4F5C
+    private const val BIRD_TIP = 0x272931
+
+    // ------------------------------------------------------------------ fireflies
+
+    private fun drawFireflies(pose: PoseStack.Pose, quads: VertexConsumer, swarm: List<SkyEffectsModule.Firefly>, nowMs: Long) {
+        val camera = cameraPosition()
+        val turn = cameraTurn()
+        val right = turn.transform(Vector3f(PIXEL, 0f, 0f))
+        val up = turn.transform(Vector3f(0f, PIXEL, 0f))
+        for (fly in swarm) {
+            val t = (nowMs - fly.bornMs) / 1000f
+            val life = fly.lifeMs / 1000f
+            // Lights up and goes dark again, as they do, and wanders a block or so around its place.
+            val glow = smooth(-0.1f, 0.7f, sin(t * 1.7f + fly.seed)) * smooth(0f, 1.2f, t) * (1f - smooth(life - 1.2f, life, t))
+            if (glow < 0.03f) continue
+            val x = (fly.x - camera.x).toFloat() + sin(t * 0.6f + fly.seed) * 0.9f + sin(t * 1.9f + fly.seed * 3f) * 0.2f
+            val y = (fly.y - camera.y).toFloat() + sin(t * 0.8f + fly.seed * 2f) * 0.35f
+            val z = (fly.z - camera.z).toFloat() + sin(t * 0.5f + fly.seed * 1.7f) * 0.9f
+            // One that drifts right up to your face would fill the screen.
+            val light = glow * smooth(1.2f, 3f, sqrt(x * x + y * y + z * z))
+            if (light < 0.03f) continue
+            pixel(pose, quads, x, y, z, right, up, 3f, 1f, 0xC8E85A, light * 80f)
+            pixel(pose, quads, x, y, z, right, up, 1f, 3f, 0xC8E85A, light * 80f)
+            pixel(pose, quads, x, y, z, right, up, 1f, 1f, 0xF6FFB0, light * 255f)
+        }
+    }
+
+    /** Half of one firefly pixel, in blocks. */
+    private const val PIXEL = 0.028f
+
+    /** A flat piece in line with the screen, [wide] by [high] firefly pixels. */
+    private fun pixel(pose: PoseStack.Pose, quads: VertexConsumer, x: Float, y: Float, z: Float, right: Vector3f, up: Vector3f, wide: Float, high: Float, color: Int, alpha: Float) {
+        val rx = right.x * wide; val ry = right.y * wide; val rz = right.z * wide
+        val ux = up.x * high; val uy = up.y * high; val uz = up.z * high
+        vertex(pose, quads, x - rx - ux, y - ry - uy, z - rz - uz, color, alpha)
+        vertex(pose, quads, x + rx - ux, y + ry - uy, z + rz - uz, color, alpha)
+        vertex(pose, quads, x + rx + ux, y + ry + uy, z + rz + uz, color, alpha)
+        vertex(pose, quads, x - rx + ux, y - ry + uy, z - rz + uz, color, alpha)
+    }
+
+    private fun cameraTurn(): org.joml.Quaternionf {
+        val renderer = Minecraft.getInstance().gameRenderer
+//? if >=26.2 {
+/*        return renderer.mainCamera().rotation()
+*///?} else {
+        return renderer.mainCamera.rotation()
+//?}
+    }
+
+    private fun cameraPosition(): net.minecraft.world.phys.Vec3 {
+        val renderer = Minecraft.getInstance().gameRenderer
+//? if >=26.2 {
+/*        return renderer.mainCamera().position()
+*///?} elif >=1.21.10 {
+        return renderer.mainCamera.position()
+//?} else {
+/*        return renderer.mainCamera.getPosition()
+*///?}
     }
 }

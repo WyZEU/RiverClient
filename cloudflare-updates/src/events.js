@@ -17,8 +17,22 @@ export const HALLOWEEN_EVENT = {
   endsAt: Date.UTC(2026, 10, 1, 12, 0, 0)
 };
 
-/** Only playtime rewards go here. Calendar-only cosmetics have no progress record. */
-export const EVENTS = [HALLOWEEN_EVENT];
+/*
+  New Year 2027: be in a world with River on 31 December or 1 January, and the New Year cape
+  is yours for good. No play time to reach, so the first heartbeat from a world earns it.
+*/
+export const NEW_YEAR_EVENT = {
+  id: "newyear2027",
+  label: "New Year 2027",
+  cosmetic: "newyear",
+  goalMs: 0,
+  // From the first place on Earth where it is 31 December to the last one where it is 1 January.
+  startsAt: Date.UTC(2026, 11, 30, 10, 0, 0),
+  endsAt: Date.UTC(2027, 0, 2, 12, 0, 0)
+};
+
+/** Only rewards for playing go here. Calendar-only cosmetics have no progress record. */
+export const EVENTS = [HALLOWEEN_EVENT, NEW_YEAR_EVENT];
 
 /**
  * The event the game is told about: the one running now, else the last one that ended

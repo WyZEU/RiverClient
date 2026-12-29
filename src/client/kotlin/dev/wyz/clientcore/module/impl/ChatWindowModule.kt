@@ -12,6 +12,8 @@ import dev.wyz.clientcore.module.settings.SectionSetting
 import dev.wyz.clientcore.module.settings.Setting
 import dev.wyz.clientcore.ui.screen.RiverListScreen
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.minecraft.network.chat.TextColor
@@ -97,6 +99,13 @@ class ChatWindowModule : Module("chat_window", "Chat Window", "A movable chat bo
         }
     }
 
+    /** Emptied when you leave a server, the way the normal chat is, unless chat is set to stay. */
+    override fun tick(client: Minecraft) {
+        if (kept.isEmpty() || client.level != null) return
+        if (client.screen !is TitleScreen && client.screen !is JoinMultiplayerScreen) return
+        if (ModuleRegistry.get<ChatTweaksModule>("chat_tweaks")?.keepChatBetweenServers() != true) kept.clear()
+    }
+
     override fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
         if (highlight() && background()) drawChatBackgrounds(client, graphics)
         if (showWindow() && kept.isNotEmpty()) draw(client, graphics, kept.toList())
@@ -154,6 +163,22 @@ class ChatWindowModule : Module("chat_window", "Chat Window", "A movable chat bo
         val st = effectiveStyle()
         val pad = st.padding.coerceIn(2, 20)
         val lineH = font.lineHeight + 1 + st.spacing
+        // Wrapped again only when a line arrived or the setting for how many to show changed.
+        val key = (messages.hashCode() * 31 + lines()) * 31 + font.width("Wrapped")
+        if (key != wrappedKey) {
+            wrappedKey = key
+            wrapped = wrap(font, messages).takeLast(lines())
+        }
+        val shown = wrapped
+        drawPillBackground(graphics, BOX_WIDTH + pad * 2, pad * 2 + shown.size * lineH - 1)
+        val text = panelTextColor()
+        shown.forEachIndexed { i, line -> graphics.drawString(font, line, x + pad, y + pad + i * lineH, text, st.textShadow) }
+    }
+
+    private var wrappedKey = 0
+    private var wrapped: List<String> = emptyList()
+
+    private fun wrap(font: net.minecraft.client.gui.Font, messages: List<String>): List<String> {
         val wrapped = ArrayList<String>()
         for (message in messages) {
             var rest = message
@@ -165,10 +190,7 @@ class ChatWindowModule : Module("chat_window", "Chat Window", "A movable chat bo
                 rest = rest.substring(part.length).trimStart()
             }
         }
-        val shown = wrapped.takeLast(lines())
-        drawPillBackground(graphics, BOX_WIDTH + pad * 2, pad * 2 + shown.size * lineH - 1)
-        val text = panelTextColor()
-        shown.forEachIndexed { i, line -> graphics.drawString(font, line, x + pad, y + pad + i * lineH, text, st.textShadow) }
+        return wrapped
     }
 
     /** Called with each chat line as it arrives; returns the line to show in the normal chat. */

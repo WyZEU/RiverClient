@@ -1,8 +1,14 @@
 package dev.wyz.clientcore.ui.screen
 
 import dev.wyz.clientcore.RiverRuntime
+import dev.wyz.clientcore.compat.McId
 import dev.wyz.clientcore.cosmetic.CapeEntitlements
+import dev.wyz.clientcore.cosmetic.PetCosmetics
+import dev.wyz.clientcore.cosmetic.PetGuiRenderer
+import dev.wyz.clientcore.cosmetic.PetMesh
+import dev.wyz.clientcore.cosmetic.PetShow
 import dev.wyz.clientcore.cosmetic.RiverCape
+import dev.wyz.clientcore.cosmetic.RiverPlus
 import dev.wyz.clientcore.cosmetic.WingCosmetics
 import dev.wyz.clientcore.module.ModuleRegistry
 import dev.wyz.clientcore.module.impl.CapeModule
@@ -56,17 +62,21 @@ import org.joml.Vector3f
 *///?} else {
 import org.lwjgl.glfw.GLFW
 //?}
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 import dev.wyz.clientcore.compat.riverBlit
 
 /**
- * The Cosmetics popup: a live 3D preview of YOUR player (real skin) wearing the selected
- * cape and cape cards with texture previews. Opened from the
- * River menu sidebar or the main menu. Everything here is purely visual.
+ * The Cosmetics popup: your player and your pet at a river bank, wearing what you picked, next to
+ * the three places something can be worn (cape, wings, pet) and the cards for the chosen one.
+ * Opened from the River menu sidebar or the main menu. Everything here is purely visual.
  *
  * The preview reuses vanilla's skin-widget render path (submitSkinRenderState) with a
  * second submit for the cape model, so the player and cape share the same transform.
- * Drag the preview to rotate; it slowly auto-spins otherwise.
+ * Drag the preview to rotate it, click the pet for its trick.
  */
 class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.literal("Cosmetics")), RiverScreen {
 
@@ -128,127 +138,85 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
         hits.clear()
 
         val cape = capeModule() ?: return
-        val ownedWings = WingCosmetics.owned()
-        if (tab == Tab.WINGS && ownedWings.isEmpty()) {
-            tab = Tab.ALL
-            cardsScroll = 0
-        }
+        // All of them once Plus is launched, so there is something to try on; before that only your own.
+        val plusShown = RiverPlus.shown()
+        val wings = if (plusShown) WingCosmetics.styles else WingCosmetics.owned()
+        val pets = PetCosmetics.styles.filter { plusShown || PetCosmetics.owns(it) }
         val px = MARGIN
         val py = MARGIN
         val pw = width - MARGIN * 2
         val ph = height - MARGIN * 2
         ClientUi.drawPanel(g, px, py, pw, ph, seeThrough = parentShown)
 
-        // Header: what this is, what you are wearing, and close.
-        val equippedIndex = if (cape.enabled) cape.styleIndex() else -1
+        // Header: the title, River Plus, and close.
         RiverIcons.draw(g, "shirt", px + 12, py + 11, 12, ClientUi.ACCENT_B)
         ClientUi.drawGradientTitle(g, font, "Cosmetics", px + 30, py + 13)
-        val wearing = if (equippedIndex >= 0) "Wearing ${RiverCape.LABELS.getOrNull(equippedIndex) ?: "a cape"}" else "No cape"
-        g.drawString(font, trim(wearing, pw - 100 - RiverText.boldWidth(font, "Cosmetics")), px + 30 + RiverText.boldWidth(font, "Cosmetics") + 8, py + 13, ClientUi.DIM, false)
         val closeX = px + pw - 28
         val closeHovered = mouseX in closeX..(closeX + 20) && mouseY in (py + 7)..(py + 27)
         val closeAnim = ClientUi.hover("cosmetics:close", closeHovered)
         if (closeAnim > 0.01f) g.fill(closeX, py + 7, closeX + 20, py + 27, ClientUi.alpha(ClientUi.PANEL_ALT, closeAnim))
         RiverIcons.draw(g, "x", closeX + 5, py + 12, 10, if (closeHovered) ClientUi.TEXT else ClientUi.MUTED)
         hit(closeX, py + 7, 20, 20) { onClose() }
+        val plus = RiverPlus.active()
+        if (plusShown) {
+            val label = if (plus) "River Plus" else "Get River Plus"
+            val bw = font.width(label) + 16
+            if (plus) g.drawString(font, label, closeX - bw, py + 13, GOLD, false)
+            else drawLinkButton(g, closeX - bw - 8, py + 8, bw, label, mouseX, mouseY, "https://riverclient.xyz/plus/?name=${mcClient.user.name}")
+        }
         g.fill(px + 1, py + HEADER_H - 1, px + pw - 1, py + HEADER_H, ClientUi.BORDER)
 
-        val plus = dev.wyz.clientcore.cosmetic.RiverPlus.active()
-
-        // Left column: the player, the cape's name and what it is, then the settings.
+        // Left: you and your pet at the river.
         val lx = px + 12
-        val lw = (pw * 0.22f).toInt().coerceIn(132, 200)
-        val settingsRows = if (plus) 1 else 0
-        val settingsY = py + ph - 14 - settingsRows * TOGGLE_STEP
-        val infoY = settingsY - 36
-        val prevY = py + HEADER_H + 8
-        drawPlayerPreview(g, lx, prevY, lw, infoY - prevY - 8, cape)
-        drawCapeInfo(g, lx, infoY, lw, cape)
-        var toggleY = settingsY
-        // Cloth physics, a River Plus perk: the cape moves like fabric. Others see it too.
-        if (plus) {
-            drawToggleRow(g, lx, toggleY, lw, "Cloth cape", cape.cloth(), mouseX, mouseY, "fx:cloth") { on ->
-                cape.setCloth(on)
-                RiverRuntime.saveConfig()
-            }
-        }
+        val top = py + HEADER_H + 10
+        val lw = (pw * 0.37f).toInt().coerceIn(140, 340)
+        drawStage(g, lx, top, lw, py + ph - 12 - top, cape, mouseX, mouseY)
 
-        // Right column: tabs over a grid of capes, the code box along the bottom.
-        val rx = lx + lw + 16
+        // Right: what you wear in each place, and under it everything that fits the chosen one.
+        val rx = lx + lw + 14
         val rw = px + pw - 12 - rx
-        val tabY = py + HEADER_H + 8
-        drawTabs(g, rx, tabY, mouseX, mouseY, ownedWings.isNotEmpty())
-        g.fill(rx, tabY + 21, rx + rw, tabY + 22, ClientUi.alpha(ClientUi.BORDER, 0.8f))
+        val slotH = if (ph < 260) SLOT_SMALL else SLOT_H
+        drawSlots(g, rx, top, rw, slotH, mouseX, mouseY, cape)
+        val filterY = top + slotH + 8
+        drawFilters(g, rx, filterY, rw, mouseX, mouseY, cape, plus, plusShown)
 
         // A code cape nobody has redeemed is not listed at all: its name is the code, so even a
-        // dimmed card would give it away. Plus capes do show, locked, with their Plus tag
-        // (once Plus is launched).
-        val plusShown = dev.wyz.clientcore.cosmetic.RiverPlus.shown()
-        val styles = RiverCape.STYLES.withIndex().filter { (_, s) ->
-            RiverCape.available(s) && inTab(s) &&
-                (if (s in RiverCape.PLUS) plusShown else !CapeEntitlements.locked(s))
-        }.sortedBy { (_, s) -> s == RiverCape.CUSTOM } // My Cape stays last; newer capes are appended after it
-        val wingCards = if (tab == Tab.WINGS) ownedWings else emptyList()
-        val includeNone = tab != Tab.PLUS
-        val cardW = 74
-        val cardH = 110
-        val gap = 10
-        val perRow = ((rw + gap) / (cardW + gap)).coerceAtLeast(1)
-        val count = styles.size + wingCards.size + (if (includeNone) 1 else 0)
-        val rowsOfCards = (count + perRow - 1) / perRow
+        // dimmed card would give it away. Plus capes do show, locked (once Plus is launched).
+        val cards = when (tab) {
+            Tab.CAPES -> RiverCape.STYLES.withIndex().filter { (_, s) -> RiverCape.available(s) && (if (s in RiverCape.PLUS) plusShown else !CapeEntitlements.locked(s)) }
+                .sortedBy { (_, s) -> s == RiverCape.CUSTOM } // My Cape stays last; newer capes are appended after it
+                .map { (i, style) -> capeCard(cape, i, style) }
+            Tab.WINGS -> wings.map { wingCard(cape, it) }
+            // A pet from the store is gold too, but it is not part of River Plus.
+            Tab.PETS -> pets.filter { filter != Filter.PLUS || it.storePage == null }.map { petCard(cape, it) }
+        }.filter { filter == Filter.ALL || (filter == Filter.PLUS) == it.gold }
 
-        val redeemY = py + ph - 14 - REDEEM_BLOCK
-        val areaTop = tabY + 30
-        val areaBottom = redeemY - 10
-        val contentH = rowsOfCards * cardH + (rowsOfCards - 1) * gap
+        val cardW = if (tab == Tab.CAPES) 72 else 100
+        val cardH = if (tab == Tab.CAPES) 108 else 98
+        val gap = 8
+        val slots = cards.size + 1
+        val perRow = ((rw + gap) / (cardW + gap)).coerceAtLeast(1)
+        val rows = (slots + perRow - 1) / perRow
+        val areaTop = if (tab == Tab.WINGS) filterY else filterY + 24 // wings have nothing to filter or switch
+        val areaBottom = py + ph - 12
+        val cardsH = rows * cardH + (rows - 1) * gap
+        val contentH = if (tab == Tab.CAPES) cardsH + 12 + REDEEM_BLOCK else cardsH
         cardsMaxScroll = (contentH - (areaBottom - areaTop)).coerceAtLeast(0)
         cardsScroll = cardsScroll.coerceIn(0, cardsMaxScroll)
         cardsRect = intArrayOf(rx, areaTop, rx + rw, areaBottom)
-        // Centred in the column, so a short last row does not hug the left edge.
-        val gridW = perRow * cardW + (perRow - 1) * gap
-        val gridX = rx + (rw - gridW) / 2
-
-        fun cardPos(slot: Int): Pair<Int, Int> =
-            Pair(gridX + (slot % perRow) * (cardW + gap), areaTop - cardsScroll + (slot / perRow) * (cardH + gap))
+        // The cards take the whole width between them, so both edges line up with what is above.
+        val wide = ((rw + gap) / perRow - gap).coerceAtMost(cardW + 26)
 
         g.enableScissor(rx, areaTop, rx + rw, areaBottom)
         val firstCardHit = hits.size
-        val offset = if (includeNone) 1 else 0
-        if (includeNone) {
-            val (nx, ny) = cardPos(0)
-            val none = if (tab == Tab.WINGS) WingCosmetics.equipped() == null else equippedIndex == -1
-            drawNoneCard(g, nx, ny, cardW, cardH, mouseX, mouseY, none) {
-                if (tab == Tab.WINGS) cape.setWingSlot(0) else cape.enabled = false
-                RiverRuntime.saveConfig()
-            }
+        for (k in 0 until slots) {
+            val cx = rx + (k % perRow) * (wide + gap)
+            val cy = areaTop - cardsScroll + (k / perRow) * (cardH + gap)
+            if (cy + cardH < areaTop || cy > areaBottom) continue
+            val hovered = mouseX in cx..(cx + wide) && mouseY in maxOf(cy, areaTop)..minOf(cy + cardH, areaBottom)
+            drawCard(g, cx, cy, wide, cardH, if (k == 0) noneCard(cape) else cards[k - 1], hovered)
         }
-        styles.forEachIndexed { k, (i, style) ->
-            val (cx, cy) = cardPos(k + offset)
-            if (cy + cardH < areaTop || cy > areaBottom) return@forEachIndexed
-            drawCapeCard(g, cx, cy, cardW, cardH, style, RiverCape.LABELS[i], mouseX, mouseY, equippedIndex == i) {
-                if (style == RiverCape.CUSTOM) RiverCape.openCustomCape()
-                cape.setStyleIndex(i)
-                cape.enabled = true
-                RiverRuntime.saveConfig()
-            }
-        }
-        wingCards.forEachIndexed { index, wing ->
-            val (cx, cy) = cardPos(index + offset)
-            if (cy + cardH < areaTop || cy > areaBottom) return@forEachIndexed
-            val selected = cape.wingSlot() == wing.slot
-            val hovered = mouseX in cx..(cx + cardW) && mouseY in cy..(cy + cardH)
-            drawCardBase(g, cx, cy, cardW, cardH, hovered, selected)
-            val thumbW = cardW - 10
-            val thumbH = thumbW * 3 / 4
-            g.riverBlit(wing.preview, cx + 5, cy + (cardH - 22 - thumbH) / 2, 0f, 0f, thumbW, thumbH, 256, 192, 256, 192)
-            drawCardFooter(g, cx, cy, cardW, cardH, wing.name, selected)
-            hit(cx, cy, cardW, cardH) {
-                if (WingCosmetics.owns(wing)) {
-                    cape.setWingSlot(wing.slot)
-                    RiverRuntime.saveConfig()
-                }
-            }
-        }
+        if (tab == Tab.CAPES) drawRedeemRow(g, rx, areaTop - cardsScroll + cardsH + 12, rw, mouseX, mouseY)
         g.disableScissor()
         // A card scrolled half out of view is only clickable on the half you can see.
         for (k in firstCardHit until hits.size) {
@@ -259,22 +227,204 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
             val trackH = areaBottom - areaTop
             val thumbH = (trackH * trackH / contentH.toFloat()).toInt().coerceAtLeast(16)
             val thumbY = areaTop + ((trackH - thumbH) * cardsScroll / cardsMaxScroll.toFloat()).toInt()
-            g.fill(rx + rw - 2, thumbY, rx + rw, thumbY + thumbH, ClientUi.alpha(ClientUi.MUTED, 0.6f))
+            g.fill(rx + rw + 3, thumbY, rx + rw + 5, thumbY + thumbH, ClientUi.alpha(ClientUi.MUTED, 0.6f))
         }
-
-        drawRedeemRow(g, rx, redeemY, rw, mouseX, mouseY)
     }
 
-    /** Which tab a cape belongs to. Plus capes show in every tab that lists them. */
-    private enum class Tab(val label: String) { ALL("All"), FREE("Free"), PLUS("River Plus"), WINGS("Wings") }
+    /** The three places something can be worn. (DevShot opens one by its name.) */
+    private enum class Tab(val label: String, val none: String) { CAPES("Cape", "No cape"), WINGS("Wings", "No wings"), PETS("Pet", "No pet") }
+    private enum class Filter(val label: String) { ALL("All"), FREE("Free"), PLUS("River Plus") }
 
-    private var tab = Tab.ALL
+    private var tab = Tab.CAPES
+    private var filter = Filter.ALL
 
-    private fun inTab(style: String): Boolean = when (tab) {
-        Tab.ALL -> true
-        Tab.FREE -> style !in RiverCape.PLUS
-        Tab.PLUS -> style in RiverCape.PLUS
-        Tab.WINGS -> false
+    /** One thing to wear. [gold] is what comes with River Plus or from the store, [locked] is what you do not have. */
+    private class Card(
+        val key: String, val label: String, val gold: Boolean, val locked: Boolean, val worn: Boolean, val trying: Boolean,
+        val art: (GuiGraphics, Int, Int, Int, Int, Boolean) -> Unit, val onClick: () -> Unit
+    )
+
+    private fun noneCard(cape: CapeModule): Card {
+        val worn = when (tab) {
+            Tab.CAPES -> !cape.enabled && RiverCape.tryOn == null
+            Tab.WINGS -> WingCosmetics.shownOnSelf() == null
+            Tab.PETS -> PetCosmetics.shownOnSelf() == null
+        }
+        return Card("none", "None", gold = false, locked = false, worn = worn, trying = false, art = { g, x, y, w, h, _ ->
+            val icon = redX
+            if (icon != null) g.riverBlit(icon.first, x + (w - 18) / 2, y + (h - 18) / 2, 0f, 0f, 18, 18, icon.second, icon.third, icon.second, icon.third)
+            else RiverIcons.draw(g, "x", x + (w - 14) / 2, y + (h - 14) / 2, 14, ClientUi.DIM)
+        }) {
+            when (tab) {
+                Tab.CAPES -> { RiverCape.tryOn = null; cape.enabled = false }
+                Tab.WINGS -> { WingCosmetics.tryOn = null; cape.setWingSlot(0) }
+                Tab.PETS -> { PetCosmetics.tryOn = null; cape.setPetSlot(0) }
+            }
+            RiverRuntime.saveConfig()
+        }
+    }
+
+    private fun capeCard(cape: CapeModule, index: Int, style: String): Card {
+        // Only Plus capes can be locked here (code capes are not listed until redeemed).
+        val locked = CapeEntitlements.locked(style)
+        val trying = RiverCape.tryOn == style
+        return Card("cape:$style", RiverCape.LABELS[index], style in RiverCape.PLUS, locked, cape.enabled && cape.styleIndex() == index, trying, { g, x, y, w, h, hovered ->
+            // A hovered card plays the cape's animation; at rest every card shows a still, so the grid loads none.
+            drawCapeArt(g, if (hovered) RiverCape.frame(style) else style, x, y, w, h)
+        }) {
+            manualRotY = 0f
+            if (locked) RiverCape.tryOn = if (trying) null else style
+            else {
+                RiverCape.tryOn = null
+                if (style == RiverCape.CUSTOM) RiverCape.openCustomCape()
+                cape.setStyleIndex(index)
+                cape.enabled = true
+                RiverRuntime.saveConfig()
+            }
+        }
+    }
+
+    private fun wingCard(cape: CapeModule, wing: WingCosmetics.Style): Card {
+        val owned = WingCosmetics.owns(wing)
+        val trying = WingCosmetics.tryOn == wing
+        // The slot above says these are wings, and the card is narrow.
+        return Card("wing:${wing.slot}", wing.name.removeSuffix(" Wings"), true, !owned, owned && cape.wingSlot() == wing.slot, trying, { g, x, y, w, h, _ ->
+            drawPicture(g, wing.preview, x, y, w, h)
+        }) {
+            manualRotY = 0f
+            if (owned) { WingCosmetics.tryOn = null; cape.setWingSlot(wing.slot); RiverRuntime.saveConfig() }
+            else WingCosmetics.tryOn = if (trying) null else wing
+        }
+    }
+
+    private val shows = HashMap<Int, PetShow>()
+
+    private fun petCard(cape: CapeModule, pet: PetCosmetics.Style): Card {
+        val owned = PetCosmetics.owns(pet)
+        val trying = PetCosmetics.tryOn == pet
+        return Card("pet:${pet.slot}", pet.name, !pet.free, !owned, owned && cape.petSlot() == pet.slot, trying, { g, x, y, w, h, hovered ->
+//? if >=1.21.10 {
+            val show = shows.getOrPut(pet.slot) { PetShow(pet) }
+            if (hovered) show.play(PetMesh.Move.HAPPY)
+            val scale = min(h * 0.92f / show.high, w * 0.92f / show.wide)
+            PetGuiRenderer.submit(g, pet.id, show.points(), scale, 32f, 10f, (h / scale - show.high) / 2f - show.low, x, y, x + w, y + h, clip(cardsRect))
+//?} else {
+/*            drawPicture(g, pet.preview, x, y, w, h)
+*///?}
+        }) {
+            manualRotY = 0f
+            if (owned) { PetCosmetics.tryOn = null; cape.setPetSlot(pet.slot); RiverRuntime.saveConfig() }
+            else PetCosmetics.tryOn = if (trying) null else pet
+        }
+    }
+
+//? if >=1.21.10 {
+    private fun clip(rect: IntArray) = net.minecraft.client.gui.navigation.ScreenRectangle(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
+//?}
+
+    /** A 4:3 picture as large as fits. */
+    private fun drawPicture(g: GuiGraphics, picture: McId, x: Int, y: Int, w: Int, h: Int) {
+        val ph = min(h, w * 3 / 4)
+        val pw = ph * 4 / 3
+        g.riverBlit(picture, x + (w - pw) / 2, y + (h - ph) / 2, 0f, 0f, pw, ph, 256, 192, 256, 192)
+    }
+
+    /** The back of a cape (u 1..11, v 1..17 of the 64x32 layout), as large as fits. */
+    private fun drawCapeArt(g: GuiGraphics, style: String, x: Int, y: Int, w: Int, h: Int) {
+        val tex = RiverCape.previewTexture(style)
+        val size = RiverCape.textureSize(style)
+        val ch = min(h, w * 8 / 5)
+        val cw = ch * 5 / 8
+        g.riverBlit(tex, x + (w - cw) / 2, y + (h - ch) / 2, size[0] / 64f, size[1] / 32f, cw, ch, size[0] * 10 / 64, size[1] / 2, size[0], size[1])
+    }
+
+    private fun drawCard(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, card: Card, hovered: Boolean) {
+        ClientUi.drawSectionCard(g, x, y, w, h, ClientUi.hover("cosmetics:${card.key}", hovered), card.worn && !card.trying)
+        card.art(g, x + 5, y + 6, w - 10, h - 26, hovered)
+        val label = trim(card.label, w - 8)
+        val colour = when {
+            card.trying || card.worn -> ClientUi.TEXT
+            card.gold -> if (hovered) GOLD else ClientUi.mix(GOLD, ClientUi.PANEL_ALT, 0.18f)
+            else -> if (hovered) ClientUi.TEXT else ClientUi.MUTED
+        }
+        g.drawString(font, label, x + (w - font.width(label)) / 2, y + h - 14, colour, false)
+        if (card.trying) ClientUi.drawRoundedBorder(g, x, y, w, h, ClientUi.RADIUS_CARD, GOLD)
+        else if (card.worn) {
+            g.fill(x + w - 14, y + 4, x + w - 4, y + 14, ClientUi.ACCENT_A)
+            RiverIcons.draw(g, "check", x + w - 13, y + 5, 8, 0xFFF3F4F6.toInt())
+        }
+        if (card.locked) drawLock(g, x + 6, y + 6)
+        hit(x, y, w, h, card.onClick)
+    }
+
+    /** A little padlock for what you do not have yet. */
+    private fun drawLock(g: GuiGraphics, x: Int, y: Int) {
+        g.fill(x + 1, y, x + 6, y + 1, GOLD)
+        g.fill(x + 1, y, x + 2, y + 4, GOLD)
+        g.fill(x + 5, y, x + 6, y + 4, GOLD)
+        g.fill(x, y + 3, x + 7, y + 8, GOLD)
+        g.fill(x + 3, y + 5, x + 4, y + 7, 0xFF3A2C0C.toInt())
+    }
+
+    /** What you wear in each place. The chosen one is what the cards below are for. */
+    private fun drawSlots(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, mouseX: Int, mouseY: Int, cape: CapeModule) {
+        val gap = 8
+        val sw = (w - gap * 2) / 3
+        for ((i, t) in Tab.values().withIndex()) {
+            val sx = x + i * (sw + gap)
+            val hovered = mouseX in sx..(sx + sw) && mouseY in y..(y + h)
+            ClientUi.drawSectionCard(g, sx, y, sw, h, ClientUi.hover("cosmetics:slot:$t", hovered), tab == t)
+            val small = sw < 124
+            if (!small) when (t) {
+                Tab.CAPES -> capeOn(cape)?.let { drawCapeArt(g, it, sx + 5, y + 4, 34, h - 8) }
+                Tab.WINGS -> WingCosmetics.shownOnSelf()?.let { drawPicture(g, it.preview, sx + 5, y + 4, 34, h - 8) }
+                Tab.PETS -> PetCosmetics.shownOnSelf()?.let { drawPicture(g, it.preview, sx + 5, y + 4, 34, h - 8) }
+            }
+            val worn = nameOf(t, cape)
+            val textX = sx + if (small || worn == null) 9 else 45
+            val colour = if (tab == t || hovered) ClientUi.TEXT else ClientUi.MUTED
+            if (h < SLOT_H) g.drawString(font, t.label, sx + (sw - font.width(t.label)) / 2, y + (h - 8) / 2, colour, false)
+            else {
+                g.drawString(font, t.label, textX, y + 8, ClientUi.DIM, false)
+                g.drawString(font, trim(worn ?: "None", sx + sw - 6 - textX), textX, y + 20, colour, false)
+            }
+            hit(sx, y, sw, h) {
+                if (tab != t) { tab = t; filter = Filter.ALL; cardsScroll = 0; manualRotY = 0f; redeemFocused = false }
+            }
+        }
+    }
+
+    private fun capeOn(cape: CapeModule): String? = RiverCape.tryOn ?: if (cape.enabled) cape.selectedStyle() else null
+
+    private fun nameOf(tab: Tab, cape: CapeModule): String? = when (tab) {
+        Tab.CAPES -> capeOn(cape)?.let { RiverCape.LABELS.getOrNull(RiverCape.STYLES.indexOf(it)) ?: "Cape" }
+        Tab.WINGS -> WingCosmetics.shownOnSelf()?.name?.removeSuffix(" Wings")
+        Tab.PETS -> PetCosmetics.shownOnSelf()?.name
+    }
+
+    /** All, Free or River Plus on the left, and the one setting that belongs to these cosmetics on the right. */
+    private fun drawFilters(g: GuiGraphics, x: Int, y: Int, w: Int, mouseX: Int, mouseY: Int, cape: CapeModule, plus: Boolean, plusShown: Boolean) {
+        var fx = x
+        if (plusShown && tab != Tab.WINGS) for (f in Filter.values()) {
+            val fw = font.width(f.label)
+            val hovered = mouseX in (fx - 3)..(fx + fw + 3) && mouseY in y..(y + 16)
+            g.drawString(font, f.label, fx, y + 4, if (filter == f) ClientUi.TEXT else if (hovered) ClientUi.MUTED else ClientUi.DIM, false)
+            if (filter == f) g.fill(fx, y + 14, fx + fw, y + 16, ClientUi.ACCENT_A)
+            hit(fx - 3, y, fw + 6, 18) { filter = f; cardsScroll = 0 }
+            fx += fw + 14
+        }
+        val (label, on, set) = when {
+            tab == Tab.CAPES && plus -> Triple("Cloth cape", cape.cloth(), cape::setCloth)
+            tab == Tab.PETS -> Triple("Other players' pets", cape.othersPets(), cape::setOthersPets)
+            else -> return
+        }
+        val toggleX = x + w - 34
+        val text = trim(label, toggleX - 6 - fx)
+        val textX = toggleX - 6 - font.width(text)
+        val hovered = mouseX in textX..(x + w) && mouseY in y..(y + 16)
+        g.drawString(font, text, textX, y + 4, if (hovered) ClientUi.TEXT else ClientUi.MUTED, false)
+        ClientUi.drawMinimalToggle(g, toggleX, y + 1, on, hovered, "cosmetics:$label")
+        hit(textX, y, x + w - textX, 16) { set(!on); RiverRuntime.saveConfig() }
     }
 
     private var cardsScroll = 0
@@ -296,27 +446,110 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
         const val MARGIN = 10
         /** The cape code row and the line under it for its message. */
         const val REDEEM_BLOCK = 40
-        const val TOGGLE_HEIGHT = 18
-        /** The cape texture on each card, and the empty well on the None card. */
-        const val PREVIEW_W = 48
-        const val PREVIEW_H = 76
-        /** Rows in the settings column are this far apart (a 20px row and a gap). */
-        const val TOGGLE_STEP = 26
+        /** The three places something can be worn, above the cards. */
+        const val SLOT_H = 38
+        /** In a small window: just their names. */
+        const val SLOT_SMALL = 22
+        /** A square photo of a lake at sunset, and how far down it you stand: a little into the grass, which starts at 0.8. */
+        val STAGE: McId = McId.fromNamespaceAndPath("clientcore", "textures/cosmetics/stage.png")
+        const val STAGE_GROUND = 0.85f
         /** Gold for River Plus: the badge, the tag and the locked state. */
         val GOLD: Int = 0xFFE8B84A.toInt()
     }
 
     // ------------------------------------------------------------------ 3D preview
 
-    private fun drawPlayerPreview(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, cape: CapeModule) {
-        ClientUi.drawSectionCard(g, x, y, w, h, 0f, false)
+    /** The pet on the stage, made new when another one is chosen. */
+    private var stagePet: PetShow? = null
+    private var petRect = intArrayOf(0, 0, 0, 0)
+
+    /** The photo, [side] by [side], cut to this box with round corners. Drawn in screen pixels, so the corners are smooth. */
+    private fun drawPhoto(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, side: Int) {
+        val s = mcClient.window.guiScale.toInt().coerceAtLeast(1)
+        val left = x * s
+        val top = y * s
+        val pw = w * s
+        val ph = h * s
+        val full = side * s
+        val u = (full - pw) / 2f
+        val v = (full - ph).toFloat()
+        val r = ClientUi.RADIUS_PANEL * s
+        ClientUi.withTransform(g, 0f, 0f, 1f / s) {
+            g.riverBlit(STAGE, left, top + r, u, v + r, pw, ph - r * 2, pw, ph - r * 2, full, full)
+            for (row in 0 until r) {
+                val up = r - row - 0.5f
+                val inset = (r - sqrt(r * r - up * up)).roundToInt()
+                val rw = pw - inset * 2
+                g.riverBlit(STAGE, left + inset, top + row, u + inset, v + row, rw, 1, rw, 1, full, full)
+                val below = ph - 1 - row
+                g.riverBlit(STAGE, left + inset, top + below, u + inset, v + below, rw, 1, rw, 1, full, full)
+            }
+        }
+    }
+
+    private fun drawStage(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, cape: CapeModule, mouseX: Int, mouseY: Int) {
         previewRect = intArrayOf(x, y, x + w, y + h)
+        // The picture covers the stage; what does not fit is cut off at the top and the sides.
+        val side = max(w, h)
+        drawPhoto(g, x, y, w, h, side)
+        val ground = y + h - (side * (1f - STAGE_GROUND)).roundToInt()
 
-        // Slow auto-spin plus whatever the user dragged. Spin 0 faces the camera.
-        val autoY = (System.currentTimeMillis() % 14400L) / 40f
-        val spin = manualRotY + autoY
-        val inset = 4
+        // One block is this many pixels. With a pet next to you, you move over a little.
+        val block = min(h * 0.32f, w * 0.40f)
+        val pet = PetCosmetics.shownOnSelf()
+        val aside = ClientUi.animate("cosmetics:aside", if (pet != null) 1f else 0f, 8f)
+        val cx = (x + w / 2 - aside * block * 0.38f).roundToInt()
 
+        // Your back for a cape or wings, your face for a pet, swaying a little. Dragging turns it further.
+        val best = if (tab == Tab.PETS) 18f else 152f
+        val spin = ClientUi.animate("cosmetics:turn", best, 7f) + 20f * sin(System.currentTimeMillis() % 12000L / 12000f * 6.2832f) + manualRotY
+        g.enableScissor(x, y, x + w, y + h)
+        drawPlayer(g, x, y, w, h, cx, ground, block, spin)
+        g.disableScissor()
+
+        if (pet == null) { stagePet = null; petRect = intArrayOf(0, 0, 0, 0) }
+        else {
+            val show = stagePet?.takeIf { it.style == pet } ?: PetShow(pet).also { it.play(PetMesh.Move.HAPPY); stagePet = it }
+            val size = block * 1.15f
+            val petX = (cx + block * 1.02f).roundToInt()
+            val lift = if (show.flies) 0.55f + 0.06f * sin(System.currentTimeMillis() % 3000L / 3000f * 6.2832f) else 0f
+            val half = (size * 0.85f).roundToInt()
+            petRect = intArrayOf(petX - half / 2 - 4, ground - ((lift + 0.75f) * size).roundToInt(), petX + half / 2 + 4, ground + 2)
+//? if >=1.21.10 {
+            PetGuiRenderer.submit(g, pet.id, show.points(lookYaw = 20f, lookPitch = 12f), size, -28f, 6f, lift + 0.35f,
+                petX - half, ground - (size * 2.3f).toInt(), petX + half, ground + (size * 0.35f).roundToInt(), clip(previewRect))
+//?} else {
+/*            drawPicture(g, pet.preview, petX - half, ground - ((lift + 1f) * size).roundToInt(), half * 2, (size * 1.1f).roundToInt())
+*///?}
+        }
+
+        // On the earth below: the name of what this is about, and where to get it if it is not yours.
+        val trying = when (tab) {
+            Tab.CAPES -> RiverCape.tryOn != null
+            Tab.WINGS -> WingCosmetics.tryOn != null
+            Tab.PETS -> PetCosmetics.tryOn != null
+        }
+        val name = trim(nameOf(tab, cape) ?: tab.none, w - 12)
+        val roomy = y + h - ground >= 44
+        val nameY = (ground + y + h) / 2 - (if (!trying) 4 else if (roomy) 12 else 20)
+        if (roomy || !trying) g.drawString(font, name, x + (w - font.width(name)) / 2, nameY, 0xFFF3F4F6.toInt(), true)
+        if (trying) {
+            val store = when (tab) {
+                Tab.CAPES -> null
+                Tab.WINGS -> WingCosmetics.tryOn?.storePage
+                Tab.PETS -> PetCosmetics.tryOn?.storePage
+            }
+            val label = if (store == null) "Get River Plus" else if (tab == Tab.PETS) "Get this pet" else "Get these wings"
+            val bw = font.width(label) + 20
+            drawLinkButton(g, x + (w - bw) / 2, nameY + 13, bw, label, mouseX, mouseY,
+                if (store != null) "https://riverclient.xyz/store/$store/" else "https://riverclient.xyz/plus/?name=${mcClient.user.name}")
+        }
+    }
+
+    /** Your player with everything on, its feet at [cx] and [ground], [block] pixels to a block. */
+    private fun drawPlayer(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, cx: Int, ground: Int, block: Float, spin: Float) {
+        // Where that is from the middle of the stage, in blocks: the game draws it from there.
+        val fromMiddle = Vector3f((cx - (x + w / 2f)) / block, (ground - (y + h / 2f)) / block, 0f)
         val player = mcClient.player
         if (player != null) {
 //? if >=1.21.9 {
@@ -333,6 +566,13 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
                 state.yRot = 0f
                 state.xRot = 0f
                 state.pose = Pose.STANDING
+                if (state is net.minecraft.client.renderer.entity.state.HumanoidRenderState) {
+                    // Opened while gliding or swimming, it still stands.
+                    state.isFallFlying = false
+                    state.swimAmount = 0f
+                    // An elytra covers the back, which is the part this screen is about.
+                    if (state.chestEquipment.`is`(net.minecraft.world.item.Items.ELYTRA)) state.chestEquipment = net.minecraft.world.item.ItemStack.EMPTY
+                }
 //?} elif >=1.21.6 {
 /*            // 1.21.6 through 1.21.8 have the same classic InventoryScreen helper as
             // 1.21.4, but it takes the destination rect (x1, y1, x2, y2) rather than an
@@ -340,11 +580,7 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
             val tilt = Quaternionf().rotateX(Math.toRadians(rotX.toDouble()).toFloat())
             val pose = Quaternionf().rotateZ(Math.PI.toFloat())
                 .mul(Quaternionf().rotateY(Math.toRadians(spin.toDouble()).toFloat()))
-            val scale = h / 3.1f
-            InventoryScreen.renderEntityInInventory(
-                g, x + inset, y + inset, x + w - inset, y + h - inset,
-                scale, Vector3f(0f, 0f, 0f), pose, tilt, player
-            )
+            InventoryScreen.renderEntityInInventory(g, x, y, x + w, y + h, block, fromMiddle, pose, tilt, player)
 
             // displayName already carries the badge from PlayerDisplayNameMixin, so it is
             // not added again here - doing both is what drew it twice. The bare block keeps
@@ -362,10 +598,7 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
             val tilt = Quaternionf().rotateX(Math.toRadians(rotX.toDouble()).toFloat())
             val pose = Quaternionf().rotateZ(Math.PI.toFloat())
                 .mul(Quaternionf().rotateY(Math.toRadians(spin.toDouble()).toFloat()))
-            val scale = h / 3.1f
-            val anchorX = (x + w / 2).toFloat()
-            val anchorY = (y + h - 14).toFloat()
-            InventoryScreen.renderEntityInInventory(g, anchorX, anchorY, scale, Vector3f(0f, 0f, 0f), pose, tilt, player)
+            InventoryScreen.renderEntityInInventory(g, cx.toFloat(), ground.toFloat(), block, Vector3f(0f, 0f, 0f), pose, tilt, player)
 
             // displayName already carries the badge from PlayerDisplayNameMixin, so it is
             // not added again here - doing both is what drew it twice. The bare block keeps
@@ -395,20 +628,14 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
             val labelWidth = font.width(label)
             g.drawString(
                 font, label,
-                x + ((w - labelWidth) / 2).coerceAtLeast(inset),
-                y + inset + 2,
+                x + ((w - labelWidth) / 2).coerceAtLeast(4),
+                y + 8,
                 -1, true
             )
 
             val tilt = Quaternionf().rotateX(Math.toRadians(-6.0).toFloat())
             val pose = Quaternionf().rotateZ(Math.PI.toFloat()).mul(tilt)
-            // Scale leaves just enough headroom for the name above; the slightly lower
-            // anchor keeps the model inside the preview rect.
-            val scale = h / 3.1f
-            g.submitEntityRenderState(
-                state, scale, Vector3f(0f, player.bbHeight / 2f + 0.3f, 0f), pose, tilt,
-                x + inset, y + inset, x + w - inset, y + h - inset
-            )
+            g.submitEntityRenderState(state, block, fromMiddle, pose, tilt, x, y, x + w, y + h)
 //?} else {
 /*            g.drawString(font, name, x + (w - font.width(name)) / 2, y + 8, -1, true)
 *///?}
@@ -420,29 +647,33 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
             val skin = skinLookup.get()
             if (skin != null) {
                 val model = if (skin.model() == PlayerModelType.SLIM) slimModel else wideModel
-                val scale = h * 0.84f / 2.125f
+                // A player in the world is drawn at 15/16 of the model's size. The picture's bottom
+                // edge is a tenth of a block below the feet, and it reaches past the stage, which cuts it off.
+                val scale = block * 0.9375f
+                val half = maxOf(cx - x, x + w - cx)
+                val x0 = cx - half; val x1 = cx + half; val y0 = y; val y1 = ground + (scale * 0.101f).roundToInt()
                 val capeTexture = RiverCape.capeStyleFor(mcClient.user.profileId)?.let { RiverCape.previewTexture(it) }
                     ?: skin.cape()?.texturePath()
                 val facingCamera = kotlin.math.cos(Math.toRadians(spin.toDouble())) > 0.0
                 // Wings stick out furthest behind the back, so they are the farthest picture
                 // when the front faces the camera and the nearest when the back does.
-                val wing = dev.wyz.clientcore.cosmetic.WingCosmetics.equipped()?.id
+                val wing = WingCosmetics.shownOnSelf()?.id
                 if (wing != null && facingCamera) {
-                    dev.wyz.clientcore.cosmetic.WingGuiRenderer.submit(g, wing, scale, rotX, spin, -1.0625f, x + inset, y + 18, x + w - inset, y + h - inset)
+                    dev.wyz.clientcore.cosmetic.WingGuiRenderer.submit(g, wing, scale, rotX, spin, -1.0625f, x0, y0, x1, y1, clip(previewRect))
                 }
                 if (capeTexture != null && facingCamera) {
-                    g.submitSkinRenderState(capeModel, capeTexture, scale, rotX, spin, -1.0625f, x + inset, y + 18, x + w - inset, y + h - inset)
+                    g.submitSkinRenderState(capeModel, capeTexture, scale, rotX, spin, -1.0625f, x0, y0, x1, y1)
                 }
                 g.submitSkinRenderState(
                     model, skin.body().texturePath(),
                     scale, rotX, spin, -1.0625f,
-                    x + inset, y + 18, x + w - inset, y + h - inset
+                    x0, y0, x1, y1
                 )
                 if (capeTexture != null && !facingCamera) {
-                    g.submitSkinRenderState(capeModel, capeTexture, scale, rotX, spin, -1.0625f, x + inset, y + 18, x + w - inset, y + h - inset)
+                    g.submitSkinRenderState(capeModel, capeTexture, scale, rotX, spin, -1.0625f, x0, y0, x1, y1)
                 }
                 if (wing != null && !facingCamera) {
-                    dev.wyz.clientcore.cosmetic.WingGuiRenderer.submit(g, wing, scale, rotX, spin, -1.0625f, x + inset, y + 18, x + w - inset, y + h - inset)
+                    dev.wyz.clientcore.cosmetic.WingGuiRenderer.submit(g, wing, scale, rotX, spin, -1.0625f, x0, y0, x1, y1, clip(previewRect))
                 }
             }
 //?} else {
@@ -456,119 +687,9 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
 /*            g.drawString(font, name, x + (w - font.width(name)) / 2, y + h / 2 - 4, -1, true)
 *///?}
         }
-        g.drawString(font, "drag to spin", x + (w - font.width("drag to spin")) / 2, y + h - 12, ClientUi.alpha(ClientUi.DIM, 0.8f), false)
     }
 
     // ------------------------------------------------------------------ cards + rows
-
-    private fun drawNoneCard(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, mouseX: Int, mouseY: Int, selected: Boolean, onClick: () -> Unit) {
-        val hovered = mouseX in x..(x + w) && mouseY in y..(y + h)
-        drawCardBase(g, x, y, w, h, hovered, selected)
-        val pvX = x + (w - PREVIEW_W) / 2
-        val pvY = y + 8
-        g.fill(pvX, pvY, pvX + PREVIEW_W, pvY + PREVIEW_H, wellBg())
-        ClientUi.drawRoundedBorder(g, pvX, pvY, PREVIEW_W, PREVIEW_H, 0, ClientUi.alpha(ClientUi.BORDER, 0.9f))
-        val x16 = redX
-        if (x16 != null) {
-            // River's pixel red X: no cape.
-            val size = 18
-            g.riverBlit(x16.first, pvX + (PREVIEW_W - size) / 2, pvY + (PREVIEW_H - size) / 2, 0f, 0f, size, size, x16.second, x16.third, x16.second, x16.third)
-        } else {
-            RiverIcons.draw(g, "ban", pvX + (PREVIEW_W - 14) / 2, pvY + (PREVIEW_H - 14) / 2, 14, if (selected) ClientUi.ACCENT_B else ClientUi.DIM)
-        }
-        drawCardFooter(g, x, y, w, h, "None", selected)
-        hit(x, y, w, h, onClick)
-    }
-
-    private fun drawCapeCard(
-        g: GuiGraphics, x: Int, y: Int, w: Int, h: Int,
-        style: String, label: String,
-        mouseX: Int, mouseY: Int, selected: Boolean, onClick: () -> Unit
-    ) {
-        val hovered = mouseX in x..(x + w) && mouseY in y..(y + h)
-        val locked = CapeEntitlements.locked(style)
-        drawCardBase(g, x, y, w, h, hovered, selected)
-
-        // The back of the cape (u 1..11, v 1..17 of the 64x32 layout). A hovered card plays
-        // the cape's animation; at rest every card shows a still, so the grid loads none.
-        val shown = if (hovered) RiverCape.frame(style) else style
-        val tex = RiverCape.previewTexture(shown)
-        val size = RiverCape.textureSize(shown)
-        val texW = size[0]
-        val texH = size[1]
-        val srcU = texW * 1f / 64f
-        val srcV = texH * 1f / 32f
-        val srcW = texW * 10 / 64
-        val srcH = texH * 16 / 32
-        val pvX = x + (w - PREVIEW_W) / 2
-        val pvY = y + 8
-        g.fill(pvX, pvY, pvX + PREVIEW_W, pvY + PREVIEW_H, wellBg())
-//? if >=1.21.6 {
-        g.riverBlit(tex, pvX, pvY, srcU, srcV, PREVIEW_W, PREVIEW_H, srcW, srcH, texW, texH)
-//?} else {
-/*        g.riverBlit(tex, pvX, pvY, srcU, srcV, PREVIEW_W, PREVIEW_H, srcW, srcH, texW, texH)
-*///?}
-        ClientUi.drawRoundedBorder(g, pvX - 1, pvY - 1, PREVIEW_W + 2, PREVIEW_H + 2, 0, ClientUi.alpha(ClientUi.BORDER, 0.9f))
-        // Only Plus capes can be locked here (code capes are not listed until redeemed).
-        if (locked) g.fill(pvX, pvY, pvX + PREVIEW_W, pvY + PREVIEW_H, ClientUi.alpha(0xFF000000.toInt(), 0.55f))
-
-        val shownLabel = trim(label, w - 8)
-        val labelColour = if (selected) ClientUi.TEXT else if (locked) ClientUi.DIM else ClientUi.MUTED
-        g.drawString(font, shownLabel, x + (w - font.width(shownLabel)) / 2, y + h - 22, labelColour, selected)
-        val (state, stateColour) = when {
-            selected -> "Equipped" to ClientUi.ACCENT_B
-            locked -> "River Plus" to GOLD
-            else -> "Wear" to ClientUi.DIM
-        }
-        g.drawString(font, state, x + (w - font.width(state)) / 2, y + h - 11, stateColour, false)
-        hit(x, y, w, h) {
-            if (locked) {
-                redeemMessage = "River Plus unlocks this cape. It is optional and monthly."
-                redeemOk = false
-            } else {
-                onClick()
-            }
-        }
-    }
-
-    private fun drawTabs(g: GuiGraphics, x: Int, y: Int, mouseX: Int, mouseY: Int, hasWings: Boolean) {
-        var tx = x
-        for (t in Tab.values()) {
-            if (t == Tab.PLUS && !dev.wyz.clientcore.cosmetic.RiverPlus.shown()) continue
-            if (t == Tab.WINGS && !hasWings) continue
-            val w = font.width(t.label) + 16
-            val hovered = mouseX in tx..(tx + w) && mouseY in y..(y + 20)
-            val active = tab == t
-            val colour = if (active) ClientUi.TEXT else if (hovered) ClientUi.MUTED else ClientUi.DIM
-            g.drawString(font, t.label, tx + 8, y + 6, colour, active)
-            if (active) g.fill(tx + 4, y + 19, tx + w - 4, y + 21, ClientUi.ACCENT_A)
-            hit(tx, y, w, 20) {
-                tab = t
-                cardsScroll = 0
-            }
-            tx += w + 6
-        }
-    }
-
-    /** The cape you are wearing, its name and whether it is free or River Plus. */
-    private fun drawCapeInfo(g: GuiGraphics, x: Int, y: Int, w: Int, cape: CapeModule) {
-        if (tab == Tab.WINGS) {
-            val name = trim(WingCosmetics.equipped()?.name ?: "No wings", w)
-            g.drawString(font, name, x + (w - font.width(name)) / 2, y, ClientUi.TEXT, true)
-            return
-        }
-        val style = if (cape.enabled) cape.selectedStyle() else null
-        val name = if (style != null) RiverCape.LABELS.getOrNull(cape.styleIndex()) ?: "Cape" else "No cape"
-        val tag = when {
-            style == null -> "Not wearing one"
-            style in RiverCape.PLUS -> "River Plus cape"
-            else -> "Free cape"
-        }
-        val shownName = trim(name, w)
-        g.drawString(font, shownName, x + (w - font.width(shownName)) / 2, y, ClientUi.TEXT, true)
-        val tagColour = if (style != null && style in RiverCape.PLUS) GOLD else ClientUi.DIM
-        g.drawString(font, tag, x + (w - font.width(tag)) / 2, y + 12, tagColour, false)
-    }
 
     /**
      * Code box for capes a creator gives out. Always present rather than appearing only
@@ -647,43 +768,24 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
         }
     }
 
-    private fun drawCardBase(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, hovered: Boolean, selected: Boolean) {
-        val anim = ClientUi.hover("cosmetics:$x:$y", hovered)
-        ClientUi.drawSectionCard(g, x, y, w, h, anim, selected)
-        if (selected) {
-            ClientUi.drawRoundedBorder(g, x, y, w, h, ClientUi.RADIUS_CARD, ClientUi.BORDER_STRONG)
-            // A check in the corner says "this is the one you are wearing" without words
-            // competing with the cape's name underneath.
-            g.fill(x + w - 13, y + 1, x + w - 1, y + 13, ClientUi.ACCENT_A)
-            RiverIcons.draw(g, "check", x + w - 11, y + 3, 8, ClientUi.TEXT)
+    /** A gold button that opens the page where this can be had, after vanilla's link question. */
+    private fun drawLinkButton(g: GuiGraphics, x: Int, y: Int, w: Int, label: String, mouseX: Int, mouseY: Int, link: String) {
+        val hovered = mouseX in x..(x + w) && mouseY in y..(y + 18)
+        val anim = ClientUi.hover("cosmetics:$label:$y", hovered)
+        g.fill(x, y, x + w, y + 18, ClientUi.mix(GOLD, 0xFFFFD98A.toInt(), anim))
+        g.drawString(font, label, x + (w - font.width(label)) / 2, y + 5, 0xFF241A05.toInt(), false)
+        hit(x, y, w, 18) {
+//? if >=26.3 {
+/*            net.minecraft.client.gui.screens.ConfirmLinkScreen.confirmLinkNow(this, java.net.URI.create(link))
+*///?} else {
+            net.minecraft.client.gui.screens.ConfirmLinkScreen.confirmLinkNow(this, link)
+//?}
         }
     }
 
-    /** The cape's name under its preview, and a quieter second line saying whether it is on. */
-    private fun drawCardFooter(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, label: String, selected: Boolean) {
-        val shown = trim(label, w - 8)
-        g.drawString(font, shown, x + (w - font.width(shown)) / 2, y + h - 22, if (selected) ClientUi.TEXT else ClientUi.MUTED, selected)
-        val state = if (selected) "Equipped" else "Wear"
-        g.drawString(font, state, x + (w - font.width(state)) / 2, y + h - 11, if (selected) ClientUi.ACCENT_B else ClientUi.DIM, false)
-    }
-
-    /** A small caps label, its count, and a hairline out to the edge, as in the friends list. */
     /** A text field's well: darker than what it sits on, and see-through on glass. */
     private fun wellBg(): Int = if (ClientUi.glassFrame) ClientUi.alpha(0xFF000000.toInt(), 0.38f)
         else ClientUi.over(ClientUi.alpha(0xFF000000.toInt(), 0.32f), ClientUi.PANEL)
-
-    private fun drawToggleRow(
-        g: GuiGraphics, x: Int, y: Int, w: Int, label: String,
-        on: Boolean, mouseX: Int, mouseY: Int, id: String, onToggle: (Boolean) -> Unit
-    ) {
-        val hovered = mouseX in x..(x + w) && mouseY in y..(y + 20)
-        val anim = ClientUi.hover("row:$id", hovered)
-        ClientUi.drawSectionCard(g, x, y, w, 20, anim, false)
-        RiverIcons.draw(g, "tag", x + 7, y + 5, 10, if (on) ClientUi.ACCENT_B else ClientUi.DIM)
-        g.drawString(font, trim(label, w - 70), x + 22, y + 6, if (on || hovered) ClientUi.TEXT else ClientUi.MUTED, false)
-        ClientUi.drawMinimalToggle(g, x + w - 40, y + 3, on, hovered, id)
-        hit(x, y, w, 20) { onToggle(!on) }
-    }
 
     // ------------------------------------------------------------------ input
 
@@ -692,24 +794,19 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
         if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubled)
         val mx = event.x()
         val my = event.y()
+        // Buttons first: one of them can be on the stage.
+        hits.lastOrNull { mx >= it.x1 && mx <= it.x2 && my >= it.y1 && my <= it.y2 }?.let { it.onClick(); return true }
         if (mx >= previewRect[0] && mx <= previewRect[2] && my >= previewRect[1] && my <= previewRect[3]) {
+            // Click the pet and it does its trick.
+            if (mx >= petRect[0] && mx <= petRect[2] && my >= petRect[1] && my <= petRect[3]) stagePet?.play(PetMesh.Move.TRICK)
 //?} else {
 /*    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
         if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(mouseX, mouseY, button)
+        hits.lastOrNull { mouseX >= it.x1 && mouseX <= it.x2 && mouseY >= it.y1 && mouseY <= it.y2 }?.let { it.onClick(); return true }
         if (mouseX >= previewRect[0] && mouseX <= previewRect[2] && mouseY >= previewRect[1] && mouseY <= previewRect[3]) {
 *///?}
             draggingPreview = true
             return true
-        }
-        hits.asReversed().forEach { h ->
-//? if >=1.21.9 {
-            if (mx >= h.x1 && mx <= h.x2 && my >= h.y1 && my <= h.y2) {
-//?} else {
-/*            if (mouseX >= h.x1 && mouseX <= h.x2 && mouseY >= h.y1 && mouseY <= h.y2) {
-*///?}
-                h.onClick()
-                return true
-            }
         }
 //? if >=1.21.9 {
         return super.mouseClicked(event, doubled)
@@ -835,6 +932,14 @@ class RiverCosmeticsScreen(private val parent: Screen?) : Screen(Component.liter
     override fun onClose() {
         RiverRuntime.saveConfig()
         minecraft?.setScreen(parent)
+    }
+
+    override fun removed() {
+        super.removed()
+        // Nothing tried on outlives the screen.
+        RiverCape.tryOn = null
+        WingCosmetics.tryOn = null
+        PetCosmetics.tryOn = null
     }
 
     override fun isPauseScreen(): Boolean = false

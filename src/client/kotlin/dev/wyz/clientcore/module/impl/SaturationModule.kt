@@ -2,6 +2,7 @@ package dev.wyz.clientcore.module.impl
 
 import dev.wyz.clientcore.module.RowsHudModule
 import net.minecraft.client.Minecraft
+import java.util.Locale
 
 /**
  * Hunger and saturation as numbers. Saturation is the hidden bar that runs down before
@@ -16,7 +17,7 @@ class SaturationModule : RowsHudModule("saturation", "Saturation", "Hunger and h
         val food = client.player?.foodData ?: return emptyList()
         return listOf(
             "Food" to "${food.foodLevel}/20",
-            "Saturation" to "%.1f".format(food.saturationLevel)
+            "Saturation" to "%.1f".format(Locale.ROOT, food.saturationLevel)
         )
     }
 

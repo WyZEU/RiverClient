@@ -27,9 +27,12 @@ object TextureCategories {
 
         /** The end crystal: its glass frames and core, from the entity texture. */
         object Crystal : Look()
+
+        /** The shield: its plate, from the entity texture. */
+        object Shield : Look()
     }
 
-    /** Every file in [dir] (under textures/) whose name passes [accepts]. */
+    /** Every file in [dir] whose name passes [accepts]. */
     class Folder(val dir: String, val accepts: (String) -> Boolean)
 
     class Category(
@@ -40,8 +43,15 @@ object TextureCategories {
         files: List<String> = emptyList(),
         val folders: List<Folder> = emptyList(),
         /** Extra words the category search matches, such as the folder a texture is in. */
-        val keywords: String = ""
+        val keywords: String = "",
+        /** Items and blocks this covers whose names its textures do not give away, such as "item/shield". */
+        val things: List<String> = emptyList(),
+        /** Files outside textures/ that decide which of the textures the game uses. They go along with a pick. */
+        val definitions: List<Folder> = emptyList()
     ) {
+        /** One texture rather than a group of them. */
+        val single: Boolean = id.startsWith("tex:")
+
         /** Full paths under assets/minecraft/. */
         val files: List<String> = files.map { "textures/$it" }
 
@@ -52,6 +62,8 @@ object TextureCategories {
     private val TIERS = listOf("wooden", "stone", "copper", "iron", "golden", "diamond", "netherite")
     private val ARMOR = listOf("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite")
     private val PIECES = listOf("helmet", "chestplate", "leggings", "boots")
+
+    private fun isArmor(file: String) = file.removeSuffix(".json") in setOf("leather", "chainmail", "copper", "iron", "gold", "diamond", "netherite")
 
     private fun t(path: String) = "textures/$path"
     private fun item(id: String, texture: String = "item/$id.png") = Look.Item(id, t(texture))
@@ -78,9 +90,16 @@ object TextureCategories {
         Category(
             "armor", "Armor", Group.PVP, item("diamond_chestplate"),
             ARMOR.flatMap { material -> PIECES.map { "item/${material}_$it.png" } },
-            listOf(Folder("entity/equipment/humanoid") { true }, Folder("entity/equipment/humanoid_leggings") { true })
+            // Worn armor is in models/armor before 1.21.2.
+            listOf(Folder("entity/equipment/humanoid") { true }, Folder("entity/equipment/humanoid_leggings") { true }, Folder("models/armor") { true }),
+            definitions = listOf(Folder("equipment", ::isArmor), Folder("models/equipment", ::isArmor))
         ),
-        Category("shield", "Shield", Group.PVP, flat("entity/shield_base_nopattern.png"), listOf("entity/shield_base.png", "entity/shield_base_nopattern.png")),
+        Category(
+            // 26.1 moved the shield into a folder of its own.
+            "shield", "Shield", Group.PVP, Look.Shield,
+            listOf("entity/shield_base.png", "entity/shield_base_nopattern.png", "entity/shield/shield_base.png", "entity/shield/shield_base_nopattern.png"),
+            things = listOf("item/shield")
+        ),
         Category("bow", "Bow", Group.PVP, item("bow"), listOf("item/bow.png") + (0..2).map { "item/bow_pulling_$it.png" }),
         Category(
             "crossbow", "Crossbow", Group.PVP, item("crossbow", "item/crossbow_standby.png"),
@@ -108,7 +127,7 @@ object TextureCategories {
         ),
         Category("buttons", "Buttons", Group.EXTRAS, flat("gui/sprites/widget/button.png"), folders = listOf(Folder("gui/sprites/widget") { "button" in it })),
         Category("effects", "Effect icons", Group.EXTRAS, flat("mob_effect/speed.png"), folders = listOf(Folder("mob_effect") { true })),
-        Category("particles", "Particles", Group.EXTRAS, flat("particle/critical_hit.png"), folders = listOf(Folder("particle") { true })),
+        Category("particles", "Particles", Group.EXTRAS, flat("particle/critical_hit.png"), folders = listOf(Folder("particle") { true }), definitions = listOf(Folder("particles") { true })),
         Category(
             "overlays", "Overlays", Group.EXTRAS, flat("block/fire_0.png"),
             listOf(
@@ -116,18 +135,28 @@ object TextureCategories {
                 "misc/pumpkinblur.png", "misc/vignette.png", "misc/underwater.png", "misc/powder_snow_outline.png"
             )
         ),
-        Category("font", "Font", Group.EXTRAS, flat("font/ascii.png"), folders = listOf(Folder("font") { true })),
+        Category("font", "Font", Group.EXTRAS, flat("font/ascii.png"), folders = listOf(Folder("font") { true }), definitions = listOf(Folder("font") { !it.contains(".png") })),
         Category("title", "Title screen", Group.EXTRAS, flat("gui/title/minecraft.png"), folders = listOf(Folder("gui/title") { true }))
     )
 
     /** One category per texture vanilla has: Items, Blocks and Other. Empty until the first read. */
     @Volatile var perTexture: List<Category> = emptyList()
+        private set
 
-    /**
-     * Builds [perTexture] from vanilla's texture list ([paths] are under assets/minecraft/,
-     * such as "textures/item/apple.png").
-     */
-    fun buildPerTexture(paths: Collection<String>) {
+    /** The items and blocks this version has, as "item/bow" and "block/respawn_anchor". */
+    private var known: Set<String> = emptySet()
+    private var covered: Map<String, Set<String>> = emptyMap()
+
+    /** Builds [perTexture], and what every group covers, from what vanilla has. */
+    fun build(vanilla: PackFiles) {
+        fun names(dir: String, to: String) = vanilla.list(dir).filter { it.endsWith(".json") }.map { to + it.removePrefix(dir).removeSuffix(".json") }
+        val items = names("items", "item").ifEmpty { names("models/item", "item") }
+        known = items.toHashSet() + names("blockstates", "block")
+        val paths = vanilla.list("textures")
+        val listed = paths.toHashSet()
+        covered = fixed.associate { category ->
+            category.id to filesIn(listed, category).mapNotNullTo(LinkedHashSet(category.things)) { ownerOf(it) }
+        }
         perTexture = paths.filter { it.endsWith(".png") }.sorted().map { path ->
             val rel = path.removePrefix("textures/")
             val dir = rel.substringBeforeLast('/', "")
@@ -141,17 +170,55 @@ object TextureCategories {
         }
     }
 
-    fun every(): List<Category> = fixed + perTexture
+    /**
+     * The item or block a texture belongs to: the one it is named after, or the longest start
+     * of its name that is one, so "item/crossbow_pulling_0" is the crossbow's.
+     */
+    fun ownerOf(texture: String): String? {
+        var name = texture.removePrefix("textures/").removeSuffix(".png")
+        if (!name.startsWith("item/") && !name.startsWith("block/")) return null
+        while (name !in known) {
+            val cut = name.lastIndexOf('_')
+            if (cut < 0) return null
+            name = name.substring(0, cut)
+        }
+        return name
+    }
 
+    /** The items and blocks whose own shape a pack can change to count for [category]. */
+    fun thingsIn(category: Category): Set<String> =
+        if (!category.single) covered[category.id].orEmpty()
+        else category.files.map { it.removePrefix("textures/").removeSuffix(".png") }.filterTo(HashSet()) { it in known }
+
+    /** The files of [category] among [listed], with their .mcmeta files (animations) included. */
+    fun filesIn(listed: Set<String>, category: Category): List<String> {
+        val found = LinkedHashSet<String>()
+        category.files.forEach { path ->
+            if (path in listed) found += path
+            if ("$path.mcmeta" in listed) found += "$path.mcmeta"
+        }
+        category.folders.forEach { folder ->
+            val prefix = "textures/${folder.dir}/"
+            listed.forEach { path ->
+                if (!path.startsWith(prefix)) return@forEach
+                val name = path.substringAfterLast('/').removeSuffix(".mcmeta")
+                if (name.endsWith(".png") && folder.accepts(name)) found += path
+            }
+        }
+        return found.toList().sorted()
+    }
+
+    private var all: List<Category> = fixed
     private var index: Map<String, Category> = emptyMap()
-    private var indexedFrom: List<Category>? = null
+
+    fun every(): List<Category> {
+        if (all.size != fixed.size + perTexture.size) all = fixed + perTexture
+        return all
+    }
 
     fun byId(id: String): Category? {
-        val source = perTexture
-        if (indexedFrom !== source) {
-            index = every().associateBy { it.id }
-            indexedFrom = source
-        }
+        val every = every()
+        if (index.size != every.size) index = every.associateBy { it.id }
         return index[id]
     }
 }

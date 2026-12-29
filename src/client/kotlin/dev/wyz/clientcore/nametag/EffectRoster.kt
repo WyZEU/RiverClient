@@ -23,6 +23,8 @@ object EffectRoster {
     private var remoteCloth: Set<UUID> = emptySet()
     @Volatile
     private var remoteWings: Map<UUID, String> = emptyMap()
+    @Volatile
+    private var remotePets: Map<UUID, String> = emptyMap()
 
     /** Whether a remote player is a River user broadcasting their badge. */
     @JvmStatic
@@ -42,16 +44,19 @@ object EffectRoster {
 
     fun remoteWingStyle(uuid: UUID): String? = remoteWings[uuid]
 
+    fun remotePet(uuid: UUID): String? = remotePets[uuid]
+
     @JvmStatic
     fun setRemoteRoster(
         badges: Set<UUID>, capes: Map<UUID, String>, plus: Set<UUID> = emptySet(),
-        cloth: Set<UUID> = emptySet(), wings: Map<UUID, String> = emptyMap()
+        cloth: Set<UUID> = emptySet(), wings: Map<UUID, String> = emptyMap(), pets: Map<UUID, String> = emptyMap()
     ) {
         remoteBadges = badges.toSet()
         remoteCapes = capes.toMap()
         remotePlus = plus.toSet()
         remoteCloth = cloth.toSet()
         remoteWings = wings.toMap()
+        remotePets = pets.toMap()
     }
 
     @JvmStatic
@@ -61,5 +66,6 @@ object EffectRoster {
         remotePlus = emptySet()
         remoteCloth = emptySet()
         remoteWings = emptyMap()
+        remotePets = emptyMap()
     }
 }

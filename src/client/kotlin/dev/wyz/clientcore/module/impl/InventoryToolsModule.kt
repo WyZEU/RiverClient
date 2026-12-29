@@ -138,6 +138,7 @@ object InventoryGlide {
             menu = current
             seen = Array(slots.size) { slots[it].item.copy() }
             flights.clear()
+            left.clear()
             return
         }
         var changed: ArrayList<Int>? = null

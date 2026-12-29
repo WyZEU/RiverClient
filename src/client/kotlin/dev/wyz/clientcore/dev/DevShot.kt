@@ -137,6 +137,11 @@ object DevShot {
         grabAt = now + when {
             shots[index].startsWith("world-media-live") || shots[index].startsWith("world-media-bar") || shots[index].startsWith("world-media-lyrics-only") -> 30_000
             // Mid-swing: the pause camera a quarter of a second after the menu opened.
+            shots[index] == "world-picks" -> 15_000
+            // Time to walk over and swim a little.
+            shots[index].startsWith("world-pet-pond") || shots[index].startsWith("world-pet-under") || shots[index].startsWith("world-pet-stream") -> 9_000
+            shots[index] == "world-fireflies" || shots[index] == "world-rainbow" -> 14_000
+            shots[index] == "world-rain" -> 8_000
             shots[index].startsWith("world-pause-intro") -> 250
             else -> 4500
         }
@@ -160,10 +165,22 @@ object DevShot {
             client.setScreen(RiverMenuScreen(null, dev.wyz.clientcore.module.ModuleRegistry.get(name.removePrefix("world-mod-"))))
             return
         }
+        // "world-wings-<stand|sneak|run|air>-<slot>": a pair of wings on your own back, doing that.
+        if (name.startsWith("world-wings-")) {
+            val (what, slot) = name.removePrefix("world-wings-").split('-')
+            wearWings(client, what, slot.toInt())
+            return
+        }
         // A functional smoke pass in an isolated test world; no synthetic song or lyrics.
+        // "world-pet-<what>-<slot>": your own pet, sitting, following, swimming or doing its trick.
+        if (name.startsWith("world-pet-")) {
+            val (what, slot) = name.removePrefix("world-pet-").split('-')
+            showPet(client, what, slot.toInt())
+            return
+        }
         if (name.startsWith("world-audit-")) {
             val registry = dev.wyz.clientcore.module.ModuleRegistry
-            val module = registry.get<dev.wyz.clientcore.module.Module>(name.removePrefix("world-audit-")) ?: error("Unknown audit module")
+            val module = registry.get<dev.wyz.clientcore.module.Module>(name.removePrefix("world-audit-")) ?: return println("[river] module audit skipped, not on this version: $name")
             registry.all.forEach { it.enabled = false }
             module.enabled = true
             val settings = module.settings()
@@ -293,6 +310,21 @@ object DevShot {
             "texture-picker" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverTexturePickerScreen(null))
             "texture-search" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverTexturePickerScreen(null, "planks"))
             "texture-diamond" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverTexturePickerScreen(null, "diamond"))
+            // The saved texture picks applied, with the items they are most often about in the hotbar.
+            "world-picks", "world-picks-off" -> {
+                client.setScreen(null)
+                listOf("ender_pearl", "mace", "shield", "bow", "crossbow", "totem_of_undying", "diamond_sword", "golden_apple", "respawn_anchor").forEachIndexed { slot, item ->
+                    client.player?.connection?.sendCommand("item replace entity @s hotbar.$slot with minecraft:$item")
+                }
+                val mixer = dev.wyz.clientcore.resources.TextureMixer
+                if (name == "world-picks") {
+                    mixer.rescan()
+                    Thread {
+                        while (mixer.sources == null) Thread.sleep(50)
+                        client.execute { mixer.apply(LinkedHashMap(mixer.picks)) { missing, error -> println("[devshot] picks applied, missing=$missing error=$error") } }
+                    }.start()
+                }
+            }
             //? if >=1.21.11 && <26.1 {
             "packs-vanilla" -> client.setScreen(
                 net.minecraft.client.gui.screens.packs.PackSelectionScreen(
@@ -330,6 +362,28 @@ object DevShot {
                 client.player?.setXRot(if (name == "world-sky-up") -70f else -25f)
                 dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.SkyEffectsModule>("sky_effects")?.startDemo()
                 if (recordSeconds != null) startRecording(client, night = true)
+            }
+            // Daytime rain. Take this one first, then world-rainbow, which comes out as the rain stops.
+            "world-rain" -> {
+                client.setScreen(null)
+                client.player?.connection?.sendCommand("time set 3000")
+                client.player?.connection?.sendCommand("weather rain")
+                dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.SkyEffectsModule>("sky_effects")?.enabled = true
+            }
+            "world-rainbow" -> {
+                client.setScreen(null)
+                client.player?.connection?.sendCommand("weather clear")
+                client.player?.setYRot(90f)
+                client.player?.setXRot(-14f)
+                dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.SkyEffectsModule>("sky_effects")?.startDayDemo(client)
+            }
+            // The real night over grass, where the fireflies come out by themselves.
+            "world-fireflies" -> {
+                client.setScreen(null)
+                client.player?.connection?.sendCommand("time set midnight")
+                client.player?.connection?.sendCommand("weather clear")
+                client.player?.setXRot(4f)
+                dev.wyz.clientcore.module.ModuleRegistry.get<dev.wyz.clientcore.module.impl.SkyEffectsModule>("sky_effects")?.enabled = true
             }
             // Time Changer sweeping from late morning to midnight over the recording, facing west so
             // the sun sets in view and the aurora comes out after it.
@@ -584,6 +638,14 @@ object DevShot {
                     else net.minecraft.client.CameraType.FIRST_PERSON
                 )
             }
+            // The effects drawn over the whole picture: motion blur, and full saturation from the Fog module.
+            "world-effect-motion_blur", "world-effect-fog", "world-effect-off" -> {
+                client.setScreen(null)
+                val registry = dev.wyz.clientcore.module.ModuleRegistry
+                registry.all.forEach { it.enabled = it.id == name.removePrefix("world-effect-") }
+                registry.get<dev.wyz.clientcore.module.impl.FogModule>("fog")?.settings()?.filterIsInstance<dev.wyz.clientcore.module.settings.IntSetting>()
+                    ?.first { it.label == "Saturation" }?.set?.invoke(if (name == "world-effect-fog") 200 else 100)
+            }
             "world-clean" -> {
                 client.setScreen(null)
                 listOf("scoreboard objectives remove rv", "bossbar remove river:shot", "title @a clear")
@@ -663,6 +725,18 @@ object DevShot {
                 client.player?.connection?.sendCommand("weather clear")
             }
             "world-cosmetics" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverCosmeticsScreen(null))
+            // One of its three places, trying on the thing in -Driver.devshot.<cape|wing|pet>. With and without a world.
+            "cosmetics-capes", "world-cosmetics-capes", "cosmetics-wings", "world-cosmetics-wings", "cosmetics-pets", "world-cosmetics-pets" -> {
+                client.options.keyUp.setDown(false)
+                val screen = dev.wyz.clientcore.ui.screen.RiverCosmeticsScreen(null)
+                screen.javaClass.getDeclaredField("tab").apply { isAccessible = true }.let { tab -> tab.set(screen, tab.type.enumConstants.first { it.toString() == name.substringAfterLast('-').uppercase() }) }
+                client.setScreen(screen)
+                val slot = System.getProperty("river.devshot.wing")?.toIntOrNull()
+                dev.wyz.clientcore.cosmetic.WingCosmetics.tryOn = dev.wyz.clientcore.cosmetic.WingCosmetics.styles.find { it.slot == slot }
+                dev.wyz.clientcore.cosmetic.RiverCape.tryOn = System.getProperty("river.devshot.cape")
+                val pet = System.getProperty("river.devshot.pet")?.toIntOrNull()
+                dev.wyz.clientcore.cosmetic.PetCosmetics.tryOn = dev.wyz.clientcore.cosmetic.PetCosmetics.styles.find { it.slot == pet }
+            }
             "world-content" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverContentBrowserScreen(null))
             "servers", "world-servers" -> client.setScreen(dev.wyz.clientcore.ui.screen.RiverServerBrowserScreen(client.screen))
             "world-lighting-noon", "world-lighting-night", "world-lighting-fullbright", "world-lighting-reset" -> {
@@ -816,6 +890,76 @@ object DevShot {
     private const val SWEEP_TO = 18000
 
     /** Hides the HUD (F1): an option up to 26.1, the HUD's own toggle from 26.2. */
+    private fun wearWings(client: Minecraft, what: String, slot: Int) {
+        client.setScreen(null)
+        hideHud(client)
+        client.tutorial.setStep(net.minecraft.client.tutorial.TutorialSteps.NONE)
+        dev.wyz.clientcore.module.ModuleRegistry.all.forEach { it.enabled = false }
+        dev.wyz.clientcore.cosmetic.WingCosmetics.tryOn = dev.wyz.clientcore.cosmetic.WingCosmetics.styles.first { it.slot == slot }
+        client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK)
+        val player = client.player ?: return
+        listOf("gamemode creative", "time set " + (System.getProperty("river.devshot.time") ?: "noon"), "weather clear",
+            // Wings are hidden under a worn elytra, and this world's player owns one.
+            "item replace entity @s armor.chest with air", "item replace entity @s weapon.mainhand with air").forEach { player.connection.sendCommand(it) }
+        client.options.fov().set(45)
+        player.setXRot(8f)
+        client.options.keyShift.setDown(what == "sneak")
+        client.options.keyUp.setDown(what == "run")
+        player.isSprinting = what == "run"
+        player.abilities.flying = what == "air"
+        player.onUpdateAbilities()
+        if (what == "air") player.setPos(player.x, player.y + 5, player.z)
+        // Standing still the body can be turned from the camera, which shows how the wings fold.
+        if (what == "stand") player.yBodyRot = player.yRot + 40f
+    }
+
+    private fun showPet(client: Minecraft, what: String, slot: Int) {
+        client.setScreen(null)
+        hideHud(client)
+        client.tutorial.setStep(net.minecraft.client.tutorial.TutorialSteps.NONE)
+        dev.wyz.clientcore.module.ModuleRegistry.all.forEach { it.enabled = false }
+        dev.wyz.clientcore.cosmetic.WingCosmetics.tryOn = null
+        dev.wyz.clientcore.cosmetic.PetCosmetics.tryOn = dev.wyz.clientcore.cosmetic.PetCosmetics.styles.first { it.slot == slot }
+        val player = client.player ?: return
+        listOf("gamemode creative", "time set noon", "weather clear", "item replace entity @s weapon.mainhand with air").forEach { player.connection.sendCommand(it) }
+        client.options.setCameraType(if (what == "run" || what == "back" || what == "pond" || what == "glide" || what == "under") net.minecraft.client.CameraType.THIRD_PERSON_BACK else net.minecraft.client.CameraType.FIRST_PERSON)
+        client.options.fov().set(if (what == "run") 50 else 60)
+        client.options.keyShift.setDown(false)
+        client.options.keyUp.setDown(what == "run")
+        player.isSprinting = what == "run"
+        player.setXRot(if (what == "run" || what == "back") 14f else 28f)
+        // A flat piece of ground, with water in front of the player for "pond".
+        player.connection.sendCommand("fill ~-7 ~-1 ~-7 ~7 ~7 ~7 air")
+        player.connection.sendCommand("fill ~-6 ~-2 ~-6 ~6 ~-1 ~6 grass_block")
+        if (what == "pond") { player.setYRot(0f); player.connection.sendCommand("fill ~-2 ~-1 ~1 ~2 ~-1 ~4 water") }
+        // Standing on the bottom of a tank, for "under".
+        if (what == "under") {
+            player.connection.sendCommand("fill ~-6 ~-1 ~-6 ~6 ~5 ~6 glass hollow")
+            player.connection.sendCommand("fill ~-5 ~ ~-5 ~5 ~4 ~5 water")
+        }
+        // A stream that runs away from the player, for "stream".
+        if (what == "stream") {
+            player.setYRot(0f)
+            player.connection.sendCommand("fill ~-2 ~-1 ~1 ~2 ~-1 ~6 air")
+            player.connection.sendCommand("fill ~-2 ~-1 ~1 ~2 ~-1 ~1 water")
+        }
+        // High up on an elytra, for "glide".
+        if (what == "glide") {
+            player.connection.sendCommand("item replace entity @s armor.chest with elytra")
+            player.connection.sendCommand("tp @s ~ ~70 ~ 0 12")
+            java.util.Timer(true).schedule(object : java.util.TimerTask() {
+                override fun run() = client.execute {
+                    player.startFallFlying()
+                    player.connection.send(net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(player, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_FALL_FLYING))
+                }
+            }, 1_800L)
+        }
+        player.abilities.flying = what == "ride"
+        player.onUpdateAbilities()
+        if (what == "ride") { player.setPos(player.x, player.y + 3, player.z); client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT) }
+        if (what == "trick" || what == "happy") dev.wyz.clientcore.cosmetic.Pets.play(if (what == "trick") dev.wyz.clientcore.cosmetic.PetMesh.Move.TRICK else dev.wyz.clientcore.cosmetic.PetMesh.Move.HAPPY)
+    }
+
     private fun hideHud(client: Minecraft) {
 //? if >=26.2 {
 /*        if (!client.gui.hud.isHidden()) client.gui.hud.toggle()

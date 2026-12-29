@@ -51,7 +51,10 @@ object RiverRuntime {
         WatermarkRenderer.initialize()
         runCatching { WaypointWorldRenderer.initialize() }
         runCatching { LyricsWorldRenderer.initialize() }
+        runCatching { dev.wyz.clientcore.cosmetic.Pets.initialize() }
         runCatching { SkyEffectsRenderer.initialize() }
+        runCatching { dev.wyz.clientcore.world.ShaderPackSupport.initialize() }
+        dev.wyz.clientcore.pvp.HitTracker.initialize()
         // The Texture picker button on the vanilla resource pack screen.
         runCatching { dev.wyz.clientcore.resources.TextureMixer.install() }
 //? if >=26.3 {
@@ -156,7 +159,9 @@ object RiverRuntime {
         dev.wyz.clientcore.ui.FriendMessageToasts.tick(client)
         dev.wyz.clientcore.ui.tooltip.ContainerTooltips.tick(client)
         ModuleRegistry.tick(client)
+        dev.wyz.clientcore.cosmetic.Pets.tick(client)
         dev.wyz.clientcore.media.MediaSession.tick()
+        dev.wyz.clientcore.media.ShortsFeed.tick()
     }
 
     fun renderHud(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {

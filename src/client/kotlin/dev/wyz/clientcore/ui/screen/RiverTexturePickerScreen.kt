@@ -36,6 +36,9 @@ import dev.wyz.clientcore.compat.riverBlit
  * left, and every installed pack's version of it is laid out in the middle; click one to use
  * it for that category. Picks are staged until Apply, which builds the River Picks pack
  * (TextureMixer) and reloads once. Presets save a whole set of picks.
+ *
+ * Three columns where there is room. In a small window the inspector goes and the grid gets its
+ * space; everything it does is also on the cards (right-click for a favorite) and the header.
  */
 class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String = "") : Screen(Component.literal("Texture picker")), RiverScreen {
 
@@ -68,7 +71,25 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
     private var parentShown = false
     private val hits = ArrayList<Hit>()
 
-    private class Hit(val x: Int, val y: Int, val w: Int, val h: Int, val onClick: () -> Unit)
+    private class Hit(val x: Int, val y: Int, val w: Int, val h: Int, val onRightClick: (() -> Unit)? = null, val onClick: () -> Unit)
+
+    /** A scrollbar on screen, so it can be grabbed. */
+    private class Bar(val x: Int, val y: Int, val h: Int, val content: Int, val view: Int, val scrollTo: (Int) -> Unit) {
+        fun drag(mouseY: Double) {
+            val thumb = max(24, view * h / content)
+            scrollTo(((mouseY - y - thumb / 2.0) / max(1, h - thumb) * (content - view)).toInt().coerceIn(0, content - view))
+        }
+    }
+    private val bars = ArrayList<Bar>()
+    private var dragging: Bar? = null
+
+    // Column widths, set from the window size every frame.
+    private var sidebarW = 0
+    private var inspectorW = 0
+
+    /** The rows of the sidebar, kept until something they depend on changes. */
+    private var entries: List<Category> = emptyList()
+    private var entriesFor: Any? = null
 
     init {
         TextureMixer.rescan()
@@ -83,11 +104,15 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
         g.fill(0, 0, width, height, if (parentShown) 0x8C05060C.toInt() else 0x66040507)
         ClientUi.beginFrame()
         hits.clear()
+        bars.clear()
 
-        val pw = min(width - 20, 900)
-        val ph = height - 20
+        val margin = if (width < 520 || height < 320) 4 else 10
+        val pw = min(width - margin * 2, 900)
+        val ph = height - margin * 2
         val wx = (width - pw) / 2
-        val wy = 10
+        val wy = margin
+        sidebarW = if (pw >= 640) 168 else max(118, pw * 27 / 100)
+        inspectorW = if (pw >= 760) 180 else if (pw >= 600) 150 else 0
         ClientUi.drawPanel(g, wx, wy, pw, ph, seeThrough = parentShown)
 
         // Header.
@@ -97,21 +122,45 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
         hit(closeX, wy + 7, 20, 20) { onClose() }
         g.fill(wx + 1, wy + HEADER_H - 1, wx + pw - 1, wy + HEADER_H, ClientUi.BORDER)
 
+        if (inspectorW == 0) {
+            val w = font.width("Presets") + 16
+            ClientUi.drawFlatButton(g, font, closeX - w - 6, wy + 8, w, 18, "Presets", inside(mouseX, mouseY, closeX - w - 6, wy + 8, w, 18), primary = showPresets)
+            hit(closeX - w - 6, wy + 8, w, 18) { showPresets = !showPresets }
+        }
+
         val bodyTop = wy + HEADER_H
         val bodyBottom = wy + ph - FOOTER_H
         drawSidebar(g, wx, bodyTop, bodyBottom, mouseX, mouseY)
-        val inspectorX = wx + pw - INSPECTOR_W
-        g.fill(inspectorX - 1, bodyTop, inspectorX, bodyBottom, ClientUi.BORDER)
-        drawCenter(g, wx + SIDEBAR_W + 13, bodyTop, inspectorX - 13 - (wx + SIDEBAR_W + 13), bodyBottom, mouseX, mouseY)
-        drawInspector(g, inspectorX, bodyTop, INSPECTOR_W, bodyBottom, mouseX, mouseY)
+        val inspectorX = wx + pw - inspectorW
+        val pad = if (inspectorW == 0) 9 else 13
+        val centerX = wx + sidebarW + pad
+        val centerW = inspectorX - pad - centerX
+        if (inspectorW > 0) {
+            g.fill(inspectorX - 1, bodyTop, inspectorX, bodyBottom, ClientUi.BORDER)
+            drawInspector(g, inspectorX, bodyTop, inspectorW, bodyBottom, mouseX, mouseY)
+        }
+        if (inspectorW == 0 && showPresets) drawPresets(g, centerX, bodyTop + 10, centerW, bodyBottom, mouseX, mouseY)
+        else drawCenter(g, centerX, bodyTop, centerW, bodyBottom, mouseX, mouseY)
         drawFooter(g, wx, bodyBottom, pw, mouseX, mouseY)
+    }
+
+    /** What the game shows for [entry]: the pick, or the top enabled pack that has it. */
+    private fun inUse(entry: Category): TextureMixer.Source? {
+        val picked = staged[entry.id] ?: return TextureMixer.inOrder(entry) ?: TextureMixer.sources?.firstOrNull()
+        return TextureMixer.sources?.firstOrNull { it.id == picked }
+    }
+
+    private fun drawBar(g: GuiGraphics, x: Int, y: Int, h: Int, content: Int, view: Int, scroll: Int, scrollTo: (Int) -> Unit) {
+        if (content <= view) return
+        ClientUi.drawScrollbar(g, x, y, h, content, view, scroll)
+        bars += Bar(x, y, h, content, view, scrollTo)
     }
 
     // ------------------------------------------------------------------ sidebar
 
     private fun drawSidebar(g: GuiGraphics, x: Int, top: Int, bottom: Int, mouseX: Int, mouseY: Int) {
-        g.fill(x + SIDEBAR_W, top, x + SIDEBAR_W + 1, bottom, ClientUi.BORDER)
-        val tabW = (SIDEBAR_W - 24) / 3
+        g.fill(x + sidebarW, top, x + sidebarW + 1, bottom, ClientUi.BORDER)
+        val tabW = (sidebarW - 24) / 3
         Group.entries.forEachIndexed { index, entry ->
             // Five groups: three tabs on the first row, two on the second.
             val tx = x + 8 + (index % 3) * (tabW + 4)
@@ -119,6 +168,7 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
             ClientUi.drawFlatButton(g, font, tx, ty, tabW, 18, entry.label, inside(mouseX, mouseY, tx, ty, tabW, 18), primary = group == entry && categorySearch.isBlank())
             hit(tx, ty, tabW, 18) {
                 categorySearch = ""
+                focused = Field.NONE
                 if (group != entry) {
                     group = entry
                     sidebarScroll = 0
@@ -130,24 +180,28 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
         // Search over every category, blocks included.
         val sx = x + 8
         val sy = top + 54
-        val sw = SIDEBAR_W - 16
+        val sw = sidebarW - 16
         drawSearchBox(g, sx, sy, sw, categorySearch, "Search blocks and items", focused == Field.CATEGORIES)
         hit(sx, sy, sw, 18) { focused = Field.CATEGORIES }
 
         val sources = TextureMixer.sources
         val listTop = top + 80
-        val entries = if (categorySearch.isBlank()) TextureCategories.every().filter { it.group == group }
-        else TextureCategories.every().filter { it.matches(categorySearch.trim()) }
-        sidebarRect = intArrayOf(x, listTop, x + SIDEBAR_W, bottom)
+        val every = TextureCategories.every()
+        val wanted = Triple(group, categorySearch, every.size)
+        if (wanted != entriesFor) {
+            entriesFor = wanted
+            entries = if (categorySearch.isBlank()) every.filter { it.group == group } else every.filter { it.matches(categorySearch.trim()) }
+        }
+        sidebarRect = intArrayOf(x, listTop, x + sidebarW, bottom)
         maxSidebarScroll = max(0, entries.size * ROW_H - (bottom - listTop))
         sidebarScroll = sidebarScroll.coerceIn(0, maxSidebarScroll)
         if (entries.isEmpty()) {
-            val message = if (group != Group.PVP && group != Group.EXTRAS && TextureCategories.perTexture.isEmpty()) "Reading your packs..." else "Nothing matches."
+            val message = if (sources == null) "Reading your packs..." else "Nothing matches."
             g.drawString(font, message, x + 10, listTop + 4, ClientUi.MUTED, false)
             return
         }
 
-        ClientUi.withScissor(g, x, listTop, x + SIDEBAR_W, bottom) {
+        ClientUi.withScissor(g, x, listTop, x + sidebarW, bottom) {
             // Only the rows in view are drawn: the block tab has around a thousand.
             val first = sidebarScroll / ROW_H
             val last = min(entries.size - 1, (sidebarScroll + bottom - listTop) / ROW_H)
@@ -155,25 +209,25 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
                 val entry = entries[index]
                 val y = listTop + index * ROW_H - sidebarScroll
                 val selected = entry == category
-                val hovered = inside(mouseX, mouseY, x + 4, y, SIDEBAR_W - 8, ROW_H) && mouseY in listTop until bottom
-                ClientUi.drawListRow(g, x + 4, y, SIDEBAR_W - 8, ROW_H - 2, ClientUi.hover("tex:cat:${entry.id}", hovered), selected)
-                val pickedId = staged[entry.id]
-                val shown = sources?.firstOrNull { it.id == (pickedId ?: TextureMixer.VANILLA) }
+                val hovered = inside(mouseX, mouseY, x + 4, y, sidebarW - 8, ROW_H) && mouseY in listTop until bottom
+                ClientUi.drawListRow(g, x + 4, y, sidebarW - 8, ROW_H - 2, ClientUi.hover("tex:cat:${entry.id}", hovered), selected)
+                val picked = entry.id in staged
+                val shown = inUse(entry)
                 drawPreview(g, shown, entry, x + 9, y + 6, 16)
-                g.drawString(font, trim(entry.label, SIDEBAR_W - 70), x + 31, y + 4, ClientUi.TEXT, false)
-                val count = sources?.count { it.files.containsKey(entry.id) }
-                if (count != null) {
-                    val text = count.toString()
-                    g.drawString(font, text, x + SIDEBAR_W - 12 - font.width(text), y + 4, ClientUi.DIM, false)
+                g.drawString(font, trim(entry.label, sidebarW - 62), x + 31, y + 4, ClientUi.TEXT, false)
+                if (sources != null) {
+                    // How many packs change it, vanilla not counted.
+                    val count = ((TextureMixer.counts[entry.id] ?: 1) - 1).toString()
+                    if (count != "0") g.drawString(font, count, x + sidebarW - 14 - font.width(count), y + 4, ClientUi.DIM, false)
+                    val now = shown?.name ?: "Missing pack"
+                    g.drawString(font, trim(now, sidebarW - 44), x + 31, y + 15, if (picked) ClientUi.ACCENT_B else ClientUi.DIM, false)
                 }
-                val now = pickedId?.let { id -> sources?.firstOrNull { it.id == id }?.name ?: "Missing pack" } ?: "Pack order"
-                g.drawString(font, trim(now, SIDEBAR_W - 44), x + 31, y + 15, if (pickedId != null) ClientUi.ACCENT_B else ClientUi.DIM, false)
                 val y0 = max(y, listTop)
                 val y1 = min(y + ROW_H - 2, bottom)
-                if (y1 > y0) hits.add(Hit(x + 4, y0, SIDEBAR_W - 8, y1 - y0) { selectCategory(entry) })
+                if (y1 > y0) hits.add(Hit(x + 4, y0, sidebarW - 8, y1 - y0) { selectCategory(entry) })
             }
         }
-        if (maxSidebarScroll > 0) ClientUi.drawScrollbar(g, x + SIDEBAR_W - 4, listTop, bottom - listTop, entries.size * ROW_H, bottom - listTop, sidebarScroll)
+        drawBar(g, x + sidebarW - 6, listTop, bottom - listTop, entries.size * ROW_H, bottom - listTop, sidebarScroll) { sidebarScroll = it }
     }
 
     private fun drawSearchBox(g: GuiGraphics, x: Int, y: Int, w: Int, text: String, placeholder: String, active: Boolean) {
@@ -187,6 +241,7 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
     private fun selectCategory(next: Category) {
         category = next
         gridScroll = 0
+        if (inspectorW == 0) showPresets = false
     }
 
     // ------------------------------------------------------------------ grid
@@ -194,24 +249,31 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
     private fun drawCenter(g: GuiGraphics, x: Int, top: Int, w: Int, bottom: Int, mouseX: Int, mouseY: Int) {
         val sources = TextureMixer.sources
         val all = sources?.filter { it.files.containsKey(category.id) }.orEmpty()
-        g.drawString(font, category.label, x, top + 10, ClientUi.TEXT, false)
-        val now = staged[category.id]?.let { id -> sources?.firstOrNull { it.id == id }?.name ?: "Missing pack" } ?: "Pack order"
-        g.drawString(font, trim("${all.size} packs. In use: $now", w - 160), x, top + 23, ClientUi.DIM, false)
+        val picked = category.id in staged
+        val resetW = font.width("Reset") + 16
+        if (picked) {
+            ClientUi.drawFlatButton(g, font, x + w - resetW, top + 9, resetW, 18, "Reset", inside(mouseX, mouseY, x + w - resetW, top + 9, resetW, 18))
+            hit(x + w - resetW, top + 9, resetW, 18) { staged.remove(category.id); clearStatus() }
+        }
+        val textW = if (picked) w - resetW - 8 else w
+        g.drawString(font, trim(category.label, textW), x, top + 10, ClientUi.TEXT, false)
+        if (sources != null) {
+            val name = inUse(category)?.name ?: "Missing pack"
+            g.drawString(font, trim(if (picked) "Picked: $name" else "From your packs: $name", textW), x, top + 23, if (picked) ClientUi.ACCENT_B else ClientUi.DIM, false)
+        }
 
-        // Search over the packs in this category.
-        val sw = 150
-        val sx = x + w - sw
-        val sy = top + 8
-        drawSearchBox(g, sx, sy, sw, search, "Search packs", focused == Field.PACKS)
-        hit(sx, sy, sw, 18) { focused = Field.PACKS }
-
-        // Filter chips.
+        // Filters, with the pack search in what is left of the row.
         val chipY = top + 38
-        listOf("All" to false, "Favorites" to true).fold(x) { cx, (label, favorites) ->
+        val chipsEnd = listOf("All" to false, "Favorites" to true).fold(x) { cx, (label, favorites) ->
             val cw = font.width(label) + 16
-            ClientUi.drawFlatButton(g, font, cx, chipY, cw, 16, label, inside(mouseX, mouseY, cx, chipY, cw, 16), primary = favoritesOnly == favorites)
-            hit(cx, chipY, cw, 16) { favoritesOnly = favorites; gridScroll = 0 }
+            ClientUi.drawFlatButton(g, font, cx, chipY, cw, 18, label, inside(mouseX, mouseY, cx, chipY, cw, 18), primary = favoritesOnly == favorites)
+            hit(cx, chipY, cw, 18) { favoritesOnly = favorites; gridScroll = 0 }
             cx + cw + 6
+        }
+        val sw = min(170, x + w - chipsEnd)
+        if (sw >= 50) {
+            drawSearchBox(g, x + w - sw, chipY, sw, search, "Search packs", focused == Field.PACKS)
+            hit(x + w - sw, chipY, sw, 18) { focused = Field.PACKS }
         }
 
         val gridTop = chipY + 24
@@ -226,15 +288,14 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
         }
         if (shown.isEmpty()) {
             val message = when {
-                all.size <= 1 -> "None of your packs change this. Add packs in the resource pack screen."
-                favoritesOnly -> "No favorites here yet. Pick a pack and press Favorite."
+                favoritesOnly -> "No favorites here. Right-click a pack to add it."
                 else -> "No packs match \"$search\"."
             }
             g.drawString(font, trim(message, w), x, gridTop + 6, ClientUi.MUTED, false)
             return
         }
 
-        val columns = max(1, (w + CARD_GAP) / (CARD_W + CARD_GAP))
+        val columns = max(1, (w - 8 + CARD_GAP) / (CARD_W + CARD_GAP))
         val cardW = (w - (columns - 1) * CARD_GAP - 8) / columns
         val rows = (shown.size + columns - 1) / columns
         val content = rows * (CARD_H + CARD_GAP)
@@ -247,24 +308,33 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
                 val cx = x + (index % columns) * (cardW + CARD_GAP)
                 val cy = gridTop + (index / columns) * (CARD_H + CARD_GAP) - gridScroll
                 if (cy + CARD_H < gridTop || cy > bottom) return@forEachIndexed
-                val picked = staged[category.id] == source.id
+                val chosen = staged[category.id] == source.id
                 val hovered = inside(mouseX, mouseY, cx, cy, cardW, CARD_H) && mouseY in gridTop until bottom - 8
-                ClientUi.drawSectionCard(g, cx, cy, cardW, CARD_H, ClientUi.hover("tex:card:${source.id}", hovered), picked)
+                ClientUi.drawSectionCard(g, cx, cy, cardW, CARD_H, ClientUi.hover("tex:card:${source.id}", hovered), chosen)
                 drawPreview(g, source, category, cx + (cardW - 48) / 2, cy + 10, 48)
                 val name = trim(source.name, cardW - 10)
-                g.drawString(font, name, cx + (cardW - font.width(name)) / 2, cy + CARD_H - 18, if (picked) ClientUi.TEXT else ClientUi.MUTED, false)
+                g.drawString(font, name, cx + (cardW - font.width(name)) / 2, cy + CARD_H - 18, if (chosen) ClientUi.TEXT else ClientUi.MUTED, false)
                 if (source.id in TextureMixer.favorites) RiverIcons.draw(g, "star_fill", cx + cardW - 13, cy + 5, 8, ClientUi.WARNING)
                 val y0 = max(cy, gridTop)
                 val y1 = min(cy + CARD_H, bottom - 8)
-                if (y1 > y0) hits.add(Hit(cx, y0, cardW, y1 - y0) {
+                if (y1 > y0) hits.add(Hit(cx, y0, cardW, y1 - y0, onRightClick = { toggleFavorite(source) }) {
                     staged[category.id] = source.id
                     focus[category.id] = source.id
-                    status = ""
-                    statusIsError = false
+                    clearStatus()
                 })
             }
         }
-        if (maxGridScroll > 0) ClientUi.drawScrollbar(g, x + w - 4, gridTop, view, content, view, gridScroll)
+        drawBar(g, x + w - 5, gridTop, view, content, view, gridScroll) { gridScroll = it }
+    }
+
+    private fun toggleFavorite(source: TextureMixer.Source) {
+        if (!TextureMixer.favorites.remove(source.id)) TextureMixer.favorites.add(source.id)
+        TextureMixer.save()
+    }
+
+    private fun clearStatus() {
+        status = ""
+        statusIsError = false
     }
 
     // ------------------------------------------------------------------ inspector and presets
@@ -277,14 +347,14 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
             hit(tx, top + 8, tabW, 18) { showPresets = presets }
         }
         if (showPresets) drawPresets(g, x + 10, top + 36, w - 20, bottom, mouseX, mouseY)
-        else drawDetails(g, x + 10, top + 36, w - 20, mouseX, mouseY)
+        else drawDetails(g, x + 10, top + 36, w - 20, bottom, mouseX, mouseY)
     }
 
-    private fun drawDetails(g: GuiGraphics, x: Int, y: Int, w: Int, mouseX: Int, mouseY: Int) {
+    private fun drawDetails(g: GuiGraphics, x: Int, y: Int, w: Int, bottom: Int, mouseX: Int, mouseY: Int) {
         val sources = TextureMixer.sources ?: return
-        val focusId = focus[category.id] ?: staged[category.id] ?: TextureMixer.VANILLA
-        val source = sources.firstOrNull { it.id == focusId && it.files.containsKey(category.id) } ?: return
-        val size = min(w, 112)
+        val source = sources.firstOrNull { it.id == focus[category.id] && it.files.containsKey(category.id) } ?: inUse(category) ?: return
+        // The picture gives way in a low window, so the buttons under it always fit.
+        val size = min(min(w, 112), bottom - y - 104).coerceAtLeast(24)
         g.fill(x, y, x + w, y + size + 8, ClientUi.PANEL)
         drawPreview(g, source, category, x + (w - size) / 2 + 4, y + 4, size - 8)
 
@@ -292,7 +362,7 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
         g.drawString(font, trim(source.name, w), x, cy, ClientUi.TEXT, false)
         cy += 12
         val count = source.files[category.id].orEmpty().count { it.endsWith(".png") }
-        g.drawString(font, "$count texture${if (count == 1) "" else "s"}", x, cy, ClientUi.DIM, false)
+        g.drawString(font, if (count == 0) "3D model" else "$count texture${if (count == 1) "" else "s"}", x, cy, ClientUi.DIM, false)
         cy += 18
 
         val inUse = staged[category.id] == source.id
@@ -300,14 +370,12 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
         ClientUi.drawFlatButton(g, font, x, cy, w, 20, useLabel, inside(mouseX, mouseY, x, cy, w, 20), primary = !inUse)
         hit(x, cy, w, 20) {
             if (inUse) staged.remove(category.id) else staged[category.id] = source.id
+            clearStatus()
         }
         cy += 26
         val favorite = source.id in TextureMixer.favorites
         ClientUi.drawFlatButton(g, font, x, cy, w, 20, if (favorite) "Unfavorite" else "Favorite", inside(mouseX, mouseY, x, cy, w, 20))
-        hit(x, cy, w, 20) {
-            if (favorite) TextureMixer.favorites.remove(source.id) else TextureMixer.favorites.add(source.id)
-            TextureMixer.save()
-        }
+        hit(x, cy, w, 20) { toggleFavorite(source) }
     }
 
     private fun drawPresets(g: GuiGraphics, x: Int, y: Int, w: Int, bottom: Int, mouseX: Int, mouseY: Int) {
@@ -361,32 +429,38 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
     private fun drawFooter(g: GuiGraphics, x: Int, y: Int, w: Int, mouseX: Int, mouseY: Int) {
         g.fill(x + 1, y, x + w - 1, y + 1, ClientUi.BORDER)
         val dirty = staged != TextureMixer.picks
+        val canApply = !TextureMixer.applying && TextureMixer.sources != null && (dirty || TextureMixer.needsApply())
         val message = when {
             TextureMixer.applying -> "Building River Picks..."
             status.isNotEmpty() -> status
             dirty -> "Changes are not applied yet"
-            else -> "Picked textures go into a pack called River Picks, on top of your other packs."
+            canApply -> "Press Apply to turn your picks on"
+            else -> "Picks go into a pack called River Picks, above your other packs"
         }
-        g.drawString(font, trim(message, w - 220), x + 12, y + 14, if (statusIsError) ClientUi.DANGER else ClientUi.MUTED, false)
-        if (!dirty || TextureMixer.applying) return
+        g.drawString(font, trim(message, if (!canApply) w - 24 else if (dirty) w - 200 else w - 118), x + 12, y + 14, if (statusIsError) ClientUi.DANGER else ClientUi.MUTED, false)
+        if (!canApply) return
 
         val applyX = x + w - 12 - 84
         val discardX = applyX - 8 - 74
         ClientUi.drawFlatButton(g, font, applyX, y + 8, 84, 20, "Apply", inside(mouseX, mouseY, applyX, y + 8, 84, 20), primary = true)
         hit(applyX, y + 8, 84, 20) { applyPicks() }
+        if (!dirty) return
         ClientUi.drawFlatButton(g, font, discardX, y + 8, 74, 20, "Discard", inside(mouseX, mouseY, discardX, y + 8, 74, 20))
         hit(discardX, y + 8, 74, 20) {
             staged.clear()
             staged.putAll(TextureMixer.picks)
-            status = ""
-            statusIsError = false
+            clearStatus()
         }
     }
 
     private fun applyPicks() {
         status = ""
-        TextureMixer.apply(LinkedHashMap(staged)) { error ->
-            status = error ?: "Applied"
+        TextureMixer.apply(LinkedHashMap(staged)) { missing, error ->
+            status = error ?: when (missing) {
+                0 -> "Applied"
+                1 -> "Applied, except 1 pick whose pack is gone"
+                else -> "Applied, except $missing picks whose packs are gone"
+            }
             statusIsError = error != null
         }
     }
@@ -408,17 +482,41 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
 
 //? if >=1.21.9 {
     override fun mouseClicked(event: MouseButtonEvent, doubled: Boolean): Boolean {
-        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubled)
+        val button = event.button()
         val mx = event.x()
         val my = event.y()
 //?} else {
 /*    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
-        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(mouseX, mouseY, button)
         val mx = mouseX
         val my = mouseY
 *///?}
+        val under = hits.lastOrNull { mx >= it.x && mx < it.x + it.w && my >= it.y && my < it.y + it.h }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) under?.onRightClick?.invoke()
+        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true
         focused = Field.NONE
-        hits.lastOrNull { mx >= it.x && mx < it.x + it.w && my >= it.y && my < it.y + it.h }?.onClick?.invoke()
+        // A little wider than it looks, so it is easy to grab.
+        dragging = bars.firstOrNull { mx >= it.x - 2 && mx < it.x + 7 && my >= it.y && my < it.y + it.h }
+        dragging?.drag(my) ?: under?.onClick?.invoke()
+        return true
+    }
+
+//? if >=1.21.9 {
+    override fun mouseDragged(event: MouseButtonEvent, dragX: Double, dragY: Double): Boolean {
+        val my = event.y()
+//?} else {
+/*    override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
+        val my = mouseY
+*///?}
+        dragging?.drag(my)
+        return true
+    }
+
+//? if >=1.21.9 {
+    override fun mouseReleased(event: MouseButtonEvent): Boolean {
+//?} else {
+/*    override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
+*///?}
+        dragging = null
         return true
     }
 
@@ -480,14 +578,18 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
     }
 
     override fun onClose() {
-        TextureMixer.closePreviews()
         minecraft?.setScreen(parent)
+    }
+
+    /** Also runs when something other than Escape closes it, such as losing the connection. */
+    override fun removed() {
+        TextureMixer.closePreviews()
     }
 
     override fun isPauseScreen(): Boolean = false
 
     private fun hit(x: Int, y: Int, w: Int, h: Int, onClick: () -> Unit) {
-        hits.add(Hit(x, y, w, h, onClick))
+        hits.add(Hit(x, y, w, h, onClick = onClick))
     }
 
     private fun inside(mx: Int, my: Int, x: Int, y: Int, w: Int, h: Int): Boolean =
@@ -503,8 +605,6 @@ class RiverTexturePickerScreen(private val parent: Screen?, startSearch: String 
     private companion object {
         const val HEADER_H = 34
         const val FOOTER_H = 36
-        const val SIDEBAR_W = 168
-        const val INSPECTOR_W = 180
         const val ROW_H = 30
         const val CARD_W = 92
         const val CARD_H = 84

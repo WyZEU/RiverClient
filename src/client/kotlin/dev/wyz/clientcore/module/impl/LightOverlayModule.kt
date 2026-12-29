@@ -49,6 +49,8 @@ class LightOverlayModule : Module("light_overlay", "Light Overlay", "Mark blocks
         }
         val range = scalar("range", 8)
         val night = flag("night", true)
+        // The most block light a mob spawns in: none in the Overworld and the End, 7 in the Nether.
+        val maxBlockLight = minOf(level.dimensionType().monsterSpawnBlockLightLimit(), 7)
         val centre = player.blockPosition()
         val pos = BlockPos.MutableBlockPos()
         val found = ArrayList<Spot>()
@@ -56,7 +58,7 @@ class LightOverlayModule : Module("light_overlay", "Light Overlay", "Mark blocks
             pos.set(centre.x + dx, centre.y + dy, centre.z + dz)
             val here = level.getBlockState(pos)
             if (!here.getCollisionShape(level, pos).isEmpty || !here.fluidState.isEmpty) continue
-            if (level.getBrightness(LightLayer.BLOCK, pos) > 0) continue
+            if (level.getBrightness(LightLayer.BLOCK, pos) > maxBlockLight) continue
             val below = pos.below()
             // Vanilla's own rule, so glass, leaves and ice are left unmarked.
             if (!level.getBlockState(below).isValidSpawn(level, below, Mobs.ZOMBIE)) continue

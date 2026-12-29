@@ -1,5 +1,6 @@
 const { analyzeCrash } = require("./crash-analyzer.js");
 const nowPlaying = require("./now-playing.js");
+const shorts = require("./shorts.js");
 const { createFakeToken, sessionProxyJvmArgs } = require("./session-proxy.js");
 const curseforge = require("./curseforge.js");
 const { migrationPlan, migrationVersion } = require("./migration-plan.js");
@@ -232,6 +233,9 @@ async function openExternalSafely(value) {
   may leave its local page: links go to the browser, pop-ups are refused, web views too.
 */
 app.on("web-contents-created", (_event, contents) => {
+  // The Shorts windows show YouTube on purpose. They have no preload, so no launcher API,
+  // and they set their own limits on where they may go.
+  if (shorts.owns(contents)) return;
   contents.on("will-navigate", (navigation, url) => {
     if (url.startsWith("file:")) return;
     navigation.preventDefault();
@@ -5914,6 +5918,7 @@ async function launchStandaloneMinecraft(status, joinAddress = "", plainInstance
   // steals focus from the game window coming up.
   if (status.settings.showGameLogWindow !== false) openLogWindow({ focus: false });
   try { nowPlaying.start(); } catch {}
+  try { shorts.start(path.join(app.getPath("appData"), "River Client", "bridge")); } catch {}
   setLaunchState("launching");
   scheduleRunningLaunchState();
   setLaunchStep(5, "Starting Minecraft");
@@ -6006,6 +6011,7 @@ function attachLaunchProcess(status) {
     launchProcess = null;
     // The now-playing feed only exists for the in-game module, so it stops with the game.
     try { nowPlaying.stop(); } catch {}
+    try { shorts.stop(); } catch {}
     setLaunchState("idle");
     emitStatus();
   });
@@ -7590,7 +7596,11 @@ const RIVER_CAPES = [
   // For people boosting the River Discord, while they boost: claimed with /boostercape.
   { id: "booster", label: "Booster" },
   // December to 2 January only.
-  { id: "christmas", label: "Christmas" }
+  { id: "christmas", label: "Christmas" },
+  { id: "koipond", label: "Koi Pond", plus: true },
+  { id: "jellyfish", label: "Jellyfish", plus: true },
+  // For everyone who was in a world with River on New Year's.
+  { id: "newyear", label: "New Year" }
 ];
 
 function riverProfilePath(instancePath) {
@@ -7627,7 +7637,7 @@ ipcMain.handle("launcher:get-river-cosmetics", async () => {
 
   const base = "https://updates.riverclient.xyz/cosmetics";
   const uuid = String(readAuth()?.profile?.id || "");
-  const gated = [...((await fetchCosmeticList(`${base}/gated`, "gated")) || []), "axie", "casaeullo", "galaxy", "booster"];
+  const gated = [...((await fetchCosmeticList(`${base}/gated`, "gated")) || []), "axie", "casaeullo", "galaxy", "booster", "newyear"];
   const owned = (uuid && await fetchCosmeticList(`${base}/owned?uuid=${encodeURIComponent(uuid)}`, "owned")) || [];
   const today = new Date();
   const october = today.getMonth() === 9;
@@ -7649,7 +7659,8 @@ ipcMain.handle("launcher:get-river-cosmetics", async () => {
     capes,
     capeStyle: cape?.enabled ? ((!RIVER_CAPES[styleIndex]?.retired && RIVER_CAPES[styleIndex]?.id) || "river") : "",
     playerName: String(readAuth()?.profile?.name || ""),
-    plus
+    plus,
+    plusCapes: RIVER_CAPES.filter((cape) => cape.plus)
   };
 });
 

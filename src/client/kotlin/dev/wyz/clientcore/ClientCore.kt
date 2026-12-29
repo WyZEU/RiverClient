@@ -14,6 +14,7 @@ object ClientCore : ClientModInitializer {
         dev.wyz.clientcore.safety.FreelookOptOut.register()
         dev.wyz.clientcore.cosmetic.WingRenderLayer.register()
         dev.wyz.clientcore.cosmetic.WingGuiRenderer.register()
+        dev.wyz.clientcore.cosmetic.PetGuiRenderer.register()
         RiverRuntime.initialize()
         // Global Phone is compiled into beta builds only (river.phone in gradle.properties).
         runCatching { Class.forName("dev.wyz.clientcore.phone.RiverPhone") }.getOrNull()?.getMethod("init")?.invoke(null)

@@ -28,8 +28,24 @@ class NickHiderModule : Module("nick_hider", "Nick Hider", "Hide your name on sc
         @JvmStatic
         fun apply(text: String): String {
             val real = realName ?: return text
-            return if (text.contains(real)) text.replace(real, shownName) else text
+            var at = text.indexOf(real)
+            if (at < 0) return text
+            // A name of plain letters can also be part of a word ("Red" in "Redstone").
+            val wholeWord = real.all { it.isLetter() }
+            val out = StringBuilder(text.length)
+            var from = 0
+            while (at >= 0) {
+                val end = at + real.length
+                val afterColor = at >= 2 && text[at - 2] == '\u00A7'
+                val alone = !wholeWord || ((at == 0 || afterColor || !isNameChar(text[at - 1])) && (end == text.length || !isNameChar(text[end])))
+                out.append(text, from, at).append(if (alone) shownName else real)
+                from = end
+                at = text.indexOf(real, from)
+            }
+            return out.append(text, from, text.length).toString()
         }
+
+        private fun isNameChar(c: Char) = c.isLetterOrDigit() || c == '_'
     }
 
     override val editorProfile: ModuleEditorProfile = ModuleEditorProfile.MINIMAL

@@ -111,9 +111,37 @@ object SeasonEvent {
     fun kept(seasonId: String): Boolean =
         Seasons.all.any { it.id == seasonId && it.eventId != null } && seasonId in rewards().keptSeasons
 
+    /**
+     * The New Year cape goes to everyone who is in a world on New Year's, for good. The server
+     * hands it out with the first heartbeat. It is not a season: there is no theme and no progress.
+     */
+    private const val NEW_YEAR_CAPE = "newyear"
+    @Volatile private var newYearCapeNew = false
+
+    fun hasNewYearCape(): Boolean =
+        NEW_YEAR_CAPE in rewards().keptSeasons || dev.wyz.clientcore.cosmetic.CapeEntitlements.owns(NEW_YEAR_CAPE)
+
+    private fun keepNewYearCape(client: Minecraft) {
+        val stored = rewards()
+        if (NEW_YEAR_CAPE in stored.keptSeasons) { newYearCapeNew = false; return }
+        if (newYearCapeNew) {
+            val player = client.player ?: return
+            newYearCapeNew = false
+            dev.wyz.clientcore.cosmetic.CapeEntitlements.grantLocal(NEW_YEAR_CAPE)
+            tell(player, "River Client: Happy New Year! The New Year cape is yours. Put it on in Cosmetics.")
+        } else if (!dev.wyz.clientcore.cosmetic.CapeEntitlements.owns(NEW_YEAR_CAPE)) return
+        stored.keptSeasons.add(NEW_YEAR_CAPE)
+        save()
+    }
+
     /** Called from the heartbeat's network thread with the response's `event` object. */
     fun apply(json: JsonObject?) {
         json ?: return
+        if (json.get("cosmetic")?.asString == NEW_YEAR_CAPE) {
+            // Later in the year the server still says it is done, which is nothing to announce.
+            if (json.get("done")?.asBoolean == true && System.currentTimeMillis() < (json.get("endsAt")?.asLong ?: 0L)) newYearCapeNew = true
+            return
+        }
         status = runCatching {
             Status(
                 id = json.get("id").asString,
@@ -137,6 +165,7 @@ object SeasonEvent {
 
     fun tick(client: Minecraft) {
         if (preview) return
+        keepNewYearCape(client)
         val current = status
         if (current != null) {
             val stored = rewards()
@@ -183,6 +212,10 @@ object SeasonEvent {
         }
         val player = client.player ?: return
         pendingMessage = null
+        tell(player, message)
+    }
+
+    private fun tell(player: net.minecraft.client.player.LocalPlayer, message: String) {
 //? if >=26.1 {
 /*        player.sendSystemMessage(Component.literal(message))
 *///?} else {

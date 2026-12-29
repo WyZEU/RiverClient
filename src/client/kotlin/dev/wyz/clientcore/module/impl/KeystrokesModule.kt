@@ -41,6 +41,16 @@ class KeystrokesModule : Module("keystrokes", "Keystrokes", "WASD, space and mou
         list.add(BoolSetting("Space bar", { flag("space", true) }, { setFlag("space", it) }))
     }
 
+    private companion object {
+        /** Keys whose first three letters say little ("LEF" for Left Shift). */
+        val SHORT_NAMES = mapOf(
+            "mouse.left" to "LMB", "mouse.right" to "RMB", "mouse.middle" to "MMB", "mouse.4" to "M4", "mouse.5" to "M5",
+            "up" to "UP", "down" to "DWN", "left" to "LFT", "right" to "RGT",
+            "left.shift" to "SFT", "right.shift" to "SFT", "left.control" to "CTL", "right.control" to "CTL",
+            "left.alt" to "ALT", "right.alt" to "ALT", "caps.lock" to "CAP"
+        )
+    }
+
     private val keys = ArrayList<KeySpec>(7)
     private val kw = 20
     private val kh = 16
@@ -56,10 +66,15 @@ class KeystrokesModule : Module("keystrokes", "Keystrokes", "WASD, space and mou
         return Pair((totalW * s).toInt().coerceAtLeast(1), (totalH * s).toInt().coerceAtLeast(1))
     }
 
+    // Kept per key: this is asked for every key on every frame.
+    private val labels = HashMap<String, String>()
+
     /** The key a mapping is bound to, short enough for a 20px box. */
-    private fun label(mapping: KeyMapping): String {
-        val name = mapping.translatedKeyMessage.string.uppercase()
-        return if (name.length <= 3) name else name.take(3)
+    private fun label(mapping: KeyMapping): String = labels.getOrPut(mapping.saveString()) {
+        val key = mapping.saveString().removePrefix("key.keyboard.").removePrefix("key.")
+        SHORT_NAMES[key]
+            ?: key.removePrefix("keypad.").takeIf { it != key && it.length == 1 }?.let { "N$it" }
+            ?: mapping.translatedKeyMessage.string.uppercase().take(3)
     }
 
     override fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {
@@ -95,8 +110,8 @@ class KeystrokesModule : Module("keystrokes", "Keystrokes", "WASD, space and mou
             val rmbW = totalW - halfW - g
             val h = mouseH()
             val cps = showCps()
-            keys += KeySpec(col0, rowY, halfW, h, "LMB", opt.keyAttack.isDown, if (cps) "$leftCps CPS" else null)
-            keys += KeySpec(col0 + halfW + g, rowY, rmbW, h, "RMB", opt.keyUse.isDown, if (cps) "$rightCps CPS" else null)
+            keys += KeySpec(col0, rowY, halfW, h, label(opt.keyAttack), opt.keyAttack.isDown, if (cps) "$leftCps CPS" else null)
+            keys += KeySpec(col0 + halfW + g, rowY, rmbW, h, label(opt.keyUse), opt.keyUse.isDown, if (cps) "$rightCps CPS" else null)
             rowY += h + g
         }
 

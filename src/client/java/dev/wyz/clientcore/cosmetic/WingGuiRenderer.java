@@ -23,7 +23,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import org.joml.Matrix4fStack;
 
@@ -40,9 +39,9 @@ public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRende
     }
 
     public static void submit(GuiGraphicsExtractor g, String wing, float scale, float rotationX, float rotationY, float pivotY,
-                              int x0, int y0, int x1, int y1) {
+                              int x0, int y0, int x1, int y1, ScreenRectangle clip) {
         g.guiRenderState.addPicturesInPictureState(new State(wing, rotationX, rotationY, pivotY, System.currentTimeMillis(),
-            x0, y0, x1, y1, scale, null, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, null)));
+            x0, y0, x1, y1, scale, clip, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, clip)));
     }
 
     private WingGuiRenderer() {
@@ -70,9 +69,12 @@ public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRende
         pose.mulPose(new org.joml.Matrix4f().rotation(Axis.YP.rotationDegrees(-state.rotationY())));
         pose.translate(0.0F, -1.601F, 0.0F);
         WingMesh mesh = style.getMesh();
-        long time = state.time();
-        output.submitCustomGeometry(pose, RenderTypes.entityCutout(style.getTexture()),
-            (entry, vertices) -> mesh.render(entry, vertices, FULL_BRIGHT, time));
+        float[] points = WingCosmetics.showcase(mesh, state.time());
+        float pulse = WingCosmetics.pulse();
+        output.submitCustomGeometry(pose, WingCosmetics.solid(style),
+            (entry, vertices) -> mesh.drawSolid(entry, vertices, FULL_BRIGHT, points));
+        output.order(1).submitCustomGeometry(pose, WingCosmetics.shine(style),
+            (entry, vertices) -> mesh.drawGlow(entry, vertices, points, pulse));
     }
 }
 *///?} elif >=26.1 {
@@ -86,7 +88,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import org.joml.Matrix4fStack;
 
@@ -103,9 +104,9 @@ public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRende
     }
 
     public static void submit(GuiGraphicsExtractor g, String wing, float scale, float rotationX, float rotationY, float pivotY,
-                              int x0, int y0, int x1, int y1) {
+                              int x0, int y0, int x1, int y1, ScreenRectangle clip) {
         g.guiRenderState.addPicturesInPictureState(new State(wing, rotationX, rotationY, pivotY, System.currentTimeMillis(),
-            x0, y0, x1, y1, scale, null, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, null)));
+            x0, y0, x1, y1, scale, clip, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, clip)));
     }
 
     private WingGuiRenderer(MultiBufferSource.BufferSource buffers) {
@@ -133,7 +134,10 @@ public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRende
         view.rotateAround(Axis.XP.rotationDegrees(state.rotationX()), 0.0F, scaled * -state.pivotY(), 0.0F);
         pose.mulPose(Axis.YP.rotationDegrees(-state.rotationY()));
         pose.translate(0.0F, -1.601F, 0.0F);
-        style.getMesh().render(pose.last(), bufferSource.getBuffer(RenderTypes.entityCutout(style.getTexture())), FULL_BRIGHT, state.time());
+        WingMesh mesh = style.getMesh();
+        float[] points = WingCosmetics.showcase(mesh, state.time());
+        mesh.drawSolid(pose.last(), bufferSource.getBuffer(WingCosmetics.solid(style)), FULL_BRIGHT, points);
+        mesh.drawGlow(pose.last(), bufferSource.getBuffer(WingCosmetics.shine(style)), points, WingCosmetics.pulse());
         bufferSource.endBatch();
         view.popMatrix();
     }
@@ -150,7 +154,6 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.gui.render.state.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import org.joml.Matrix4fStack;
 
 public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRenderer.State> {
@@ -166,10 +169,10 @@ public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRende
     }
 
     public static void submit(GuiGraphics g, String wing, float scale, float rotationX, float rotationY, float pivotY,
-                              int x0, int y0, int x1, int y1) {
+                              int x0, int y0, int x1, int y1, ScreenRectangle clip) {
         // A new time every frame keeps the flap moving: an unchanged state reuses the old picture.
         g.guiRenderState.submitPicturesInPictureState(new State(wing, rotationX, rotationY, pivotY, System.currentTimeMillis(),
-            x0, y0, x1, y1, scale, null, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, null)));
+            x0, y0, x1, y1, scale, clip, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, clip)));
     }
 
     private WingGuiRenderer(MultiBufferSource.BufferSource buffers) {
@@ -197,7 +200,10 @@ public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRende
         view.rotateAround(Axis.XP.rotationDegrees(state.rotationX()), 0.0F, scaled * -state.pivotY(), 0.0F);
         pose.mulPose(Axis.YP.rotationDegrees(-state.rotationY()));
         pose.translate(0.0F, -1.601F, 0.0F);
-        style.getMesh().render(pose.last(), bufferSource.getBuffer(RenderTypes.entityCutout(style.getTexture())), FULL_BRIGHT, state.time());
+        WingMesh mesh = style.getMesh();
+        float[] points = WingCosmetics.showcase(mesh, state.time());
+        mesh.drawSolid(pose.last(), bufferSource.getBuffer(WingCosmetics.solid(style)), FULL_BRIGHT, points);
+        mesh.drawGlow(pose.last(), bufferSource.getBuffer(WingCosmetics.shine(style)), points, WingCosmetics.pulse());
         bufferSource.endBatch();
         view.popMatrix();
     }
@@ -214,7 +220,6 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.gui.render.state.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4fStack;
 
 public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRenderer.State> {
@@ -230,9 +235,9 @@ public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRende
     }
 
     public static void submit(GuiGraphics g, String wing, float scale, float rotationX, float rotationY, float pivotY,
-                              int x0, int y0, int x1, int y1) {
+                              int x0, int y0, int x1, int y1, ScreenRectangle clip) {
         g.guiRenderState.submitPicturesInPictureState(new State(wing, rotationX, rotationY, pivotY, System.currentTimeMillis(),
-            x0, y0, x1, y1, scale, null, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, null)));
+            x0, y0, x1, y1, scale, clip, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, clip)));
     }
 
     private WingGuiRenderer(MultiBufferSource.BufferSource buffers) {
@@ -260,7 +265,10 @@ public final class WingGuiRenderer extends PictureInPictureRenderer<WingGuiRende
         view.rotateAround(Axis.XP.rotationDegrees(state.rotationX()), 0.0F, scaled * -state.pivotY(), 0.0F);
         pose.mulPose(Axis.YP.rotationDegrees(-state.rotationY()));
         pose.translate(0.0F, -1.601F, 0.0F);
-        style.getMesh().render(pose.last(), bufferSource.getBuffer(RenderType.entityCutout(style.getTexture())), FULL_BRIGHT, state.time());
+        WingMesh mesh = style.getMesh();
+        float[] points = WingCosmetics.showcase(mesh, state.time());
+        mesh.drawSolid(pose.last(), bufferSource.getBuffer(WingCosmetics.solid(style)), FULL_BRIGHT, points);
+        mesh.drawGlow(pose.last(), bufferSource.getBuffer(WingCosmetics.shine(style)), points, WingCosmetics.pulse());
         bufferSource.endBatch();
         view.popMatrix();
     }

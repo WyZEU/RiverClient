@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HALLOWEEN_EVENT, MAX_HEARTBEAT_GAP_MS, advanceEventPlay } from "../src/events.js";
+import { HALLOWEEN_EVENT, MAX_HEARTBEAT_GAP_MS, NEW_YEAR_EVENT, advanceEventPlay } from "../src/events.js";
 import { Cosmetics, gatedCosmetics } from "../src/cosmetics.js";
 import { SocialStore } from "../src/social.js";
 
@@ -118,4 +118,39 @@ test("neither legacy Christmas ownership nor new grants bypass the window", asyn
   assert.deepEqual((await post("entitled", { uuids: [PLAYER.uuid] })).allowed, []);
   assert.deepEqual(await cosmetics.wearable(PLAYER.uuid, Date.UTC(2027, 1, 1)), ["halloween"]);
   assert.deepEqual(await storage.get(key), ["christmas", "halloween"]);
+});
+
+test("being in a world on New Year's gives the New Year cape for good, once", async () => {
+  let clock = Date.UTC(2026, 11, 29, 20, 0, 0);
+  const grants = [];
+  const store = new SocialStore(new MemoryStorage(), {
+    now: () => clock,
+    grantCosmetic: async (uuid, cosmetic) => { grants.push(cosmetic); return true; }
+  });
+  await store.heartbeat(PLAYER, { playing: true });
+  assert.deepEqual(grants, [], "two days early");
+  clock = Date.UTC(2026, 11, 31, 23, 59, 0);
+  assert.equal((await store.heartbeat(PLAYER, { playing: false })).event.done, false, "the launcher or the title screen");
+  const { event } = await store.heartbeat(PLAYER, { playing: true });
+  assert.deepEqual([event.id, event.cosmetic, event.done], ["newyear2027", "newyear", true]);
+  clock += 10_000;
+  await store.heartbeat(PLAYER, { playing: true });
+  assert.deepEqual(grants, ["newyear"]);
+});
+
+test("the New Year cape counts in every time zone and is over after that", async () => {
+  const grantedAt = async (time) => {
+    const grants = [];
+    const store = new SocialStore(new MemoryStorage(), { now: () => time, grantCosmetic: async (_uuid, cosmetic) => { grants.push(cosmetic); return true; } });
+    await store.heartbeat(PLAYER, { playing: true });
+    return grants.length === 1;
+  };
+  const hour = 3_600_000;
+  assert.equal(await grantedAt(Date.UTC(2026, 11, 31, 0, 1) - 14 * hour), true, "31 December begins, UTC+14");
+  assert.equal(await grantedAt(Date.UTC(2027, 0, 1, 23, 59) + 12 * hour), true, "1 January ends, UTC-12");
+  assert.equal(await grantedAt(Date.UTC(2027, 0, 3)), false);
+});
+
+test("nobody can wear the New Year cape without having shown up", async () => {
+  for (const time of [Date.UTC(2026, 11, 20), NEW_YEAR_EVENT.startsAt + 1, NEW_YEAR_EVENT.endsAt + 1, Date.UTC(2027, 5, 1)]) assert.ok(gatedCosmetics(time).has("newyear"));
 });

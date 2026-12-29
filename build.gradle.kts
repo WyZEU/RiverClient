@@ -244,11 +244,16 @@ tasks.named<ProcessResources>("processClientResources") {
     if (minecraftVersion in setOf("1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5")) {
         exclude("assets/clientcore/post_effect/**")
     }
-    // The full-screen vertex shader moved from post/ to core/ in 1.21.9.
-    if (minecraftVersion in setOf("1.21.6", "1.21.7", "1.21.8")) {
-        filesMatching("assets/clientcore/post_effect/*.json") {
-            filter { line -> line.replace("minecraft:core/screenquad", "minecraft:post/screenquad") }
-        }
+    // The full-screen vertex shader moved from post/ to core/ in 1.21.9, and 26.4 renamed it.
+    // An effect that does not load makes the game leave the world and drop every resource pack.
+    val fullScreenShader = when {
+        minecraftVersion in setOf("1.21.6", "1.21.7", "1.21.8") -> "minecraft:post/screenquad"
+        minecraftVersion.startsWith("26.4") -> "minecraft:core/screentriangle"
+        else -> "minecraft:core/screenquad"
+    }
+    inputs.property("full_screen_shader", fullScreenShader)
+    filesMatching("assets/clientcore/post_effect/*.json") {
+        filter { line -> line.replace("minecraft:core/screenquad", fullScreenShader) }
     }
     filesMatching("pack.mcmeta") {
         expand("pack_format" to packFormat, "pack_format_range" to packFormatRange)
@@ -364,6 +369,7 @@ if (minecraftVersion.startsWith("26.4")) {
             rule("""\bisHoveredOrFocused\b""", "(isHovered || isFocused)")
         ),
         "FogModule.kt" to listOf(rule("""\.fluidInCamera\b(?!\()""", ".fogType")),
+        "SkyLight.kt" to listOf(rule("""\.fluidInCamera\b(?!\()""", ".fogType")),
         "GLFW.kt" to listOf(rule("""val down = when \(button\) \{[^}]*\}""",
             "val down = (org.lwjgl.sdl.SDLMouse.SDL_GetMouseState(null as java.nio.FloatBuffer?, null) and (1 shl (button - 1))) != 0")),
         // The client no longer holds the server's command tree; ask for the permission instead.

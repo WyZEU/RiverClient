@@ -34,6 +34,11 @@ public abstract class MouseHandlerMixin {
                 ci.cancel();
                 return;
             }
+            dev.wyz.clientcore.module.impl.ShortsModule shorts = dev.wyz.clientcore.module.ModuleRegistry.INSTANCE.get("shorts");
+            if (shorts != null && shorts.onClick(this.minecraft)) {
+                ci.cancel();
+                return;
+            }
         }
 //? if >=26.2 {
         /*if (this.minecraft.gui.screen() != null) return;
@@ -46,6 +51,11 @@ public abstract class MouseHandlerMixin {
     /** Scrolling while zoomed zooms further instead of changing the hotbar slot. */
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void clientcore$scrollZoom(long window, double xOffset, double yOffset, CallbackInfo ci) {
+        dev.wyz.clientcore.module.impl.ShortsModule shorts = dev.wyz.clientcore.module.ModuleRegistry.INSTANCE.get("shorts");
+        if (shorts != null && shorts.onScroll(this.minecraft, yOffset)) {
+            ci.cancel();
+            return;
+        }
 //? if >=26.2 {
         /*if (this.minecraft.gui.screen() != null) return;
 *///?} else {

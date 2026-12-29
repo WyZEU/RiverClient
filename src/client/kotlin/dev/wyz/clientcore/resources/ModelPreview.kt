@@ -44,6 +44,7 @@ object ModelPreview {
             is Look.Cube -> cube(look, texture)
             is Look.Item -> item(look, read, texture)
             Look.Crystal -> crystal(texture)
+            Look.Shield -> shield(texture)
         } ?: return null
         val out = ByteArrayOutputStream()
         ImageIO.write(image, "png", out)
@@ -67,11 +68,18 @@ object ModelPreview {
 
     private fun cube(look: Look.Cube, texture: (String) -> BufferedImage?): BufferedImage? {
         val side = texture(look.side) ?: return null
+        // Flowers, rails and doors are see-through and no cube. Glass and leaves are both.
+        if (look.top == look.side && listOf("glass", "leaves", "ice", "slime", "honey").none { it in look.side } && hasHoles(side)) return flat(tinted(side, 1.0, tintFor(look.side)))
         val top = texture(look.top) ?: side
         val faces = boxFaces(
             doubleArrayOf(0.0, 0.0, 0.0), doubleArrayOf(16.0, 16.0, 16.0)
         ) { dir -> FaceTexture(if (dir == UP) top else side, null, tintFor(if (dir == UP) look.top else look.side)) }
         return draw(faces, rotation(30.0, 225.0, 0.0))
+    }
+
+    private fun hasHoles(image: BufferedImage): Boolean {
+        for (y in 0 until image.height) for (x in 0 until image.width) if (image.getRGB(x, y) ushr 24 < 16) return true
+        return false
     }
 
     private fun item(look: Look.Item, read: (String) -> ByteArray?, texture: (String) -> BufferedImage?): BufferedImage? {
@@ -111,6 +119,21 @@ object ModelPreview {
         return draw(faces, rotation(20.0, 30.0, 0.0))
     }
 
+    /** The shield's plate as ShieldModel has it, turned the way it sits in a slot. */
+    private fun shield(texture: (String) -> BufferedImage?): BufferedImage? {
+        val tex = SHIELDS.firstNotNullOfOrNull(texture) ?: return null
+        val scale = tex.width / 64.0
+        val faces = boxFaces(doubleArrayOf(-6.0, -11.0, -0.5), doubleArrayOf(6.0, 11.0, 0.5)) { dir ->
+            FaceTexture(tex, entityUv(0, 0, 12, 22, 1, dir).map { it * scale }.toDoubleArray(), null)
+        }
+        return draw(faces, rotation(15.0, 155.0, 5.0))
+    }
+
+    private val SHIELDS = listOf(
+        "textures/entity/shield_base_nopattern.png", "textures/entity/shield/shield_base_nopattern.png",
+        "textures/entity/shield_base.png", "textures/entity/shield/shield_base.png"
+    )
+
     // ------------------------------------------------------------------ models
 
     private class Resolved(val elements: JsonArray?, val textures: Map<String, String>, val gui: DoubleArray?) {
@@ -118,7 +141,7 @@ object ModelPreview {
         fun texture(ref: String): String? {
             var value = ref
             repeat(8) {
-                if (!value.startsWith("#")) return "textures/${strip(value)}.png"
+                if (!value.startsWith("#")) return located(value, "textures/", ".png")
                 value = textures[value.drop(1)] ?: return null
             }
             return null
@@ -127,16 +150,27 @@ object ModelPreview {
 
     /** The model an item uses: from its item definition (items/<id>.json), else models/item/<id>.json. */
     private fun itemModelRef(id: String, read: (String) -> ByteArray?): String? {
-        json(read("items/$id.json"))?.let { definition -> findModel(definition)?.let { return it } }
+        plainModel(id, read)?.let { return it }
         return if (read("models/item/$id.json") != null) "item/$id" else null
     }
 
-    /** The first plain model reference in an item definition, whatever conditions wrap it. */
+    /** The model an item definition gives the item lying in a slot with nothing special about it. */
+    fun plainModel(id: String, read: (String) -> ByteArray?): String? = json(read("items/$id.json"))?.let { findModel(it) }
+
+    /** Where a model's file is. */
+    fun modelPath(ref: String): String = located(ref, "models/", ".json")
+
     private fun findModel(element: JsonElement): String? {
         if (element.isJsonObject) {
             val obj = element.asJsonObject
             val model = obj.get("model")
             if (model != null && model.isJsonPrimitive) return model.asString
+            // Some packs give the slot a model of its own.
+            if (obj.get("property")?.takeIf { it.isJsonPrimitive }?.asString?.endsWith("display_context") == true) {
+                obj.getAsJsonArray("cases")?.firstOrNull { "\"gui\"" in it.asJsonObject.get("when").toString() }?.let { found -> findModel(found)?.let { return it } }
+            }
+            // The plain state first: not in use, no custom name or model data.
+            listOf("on_false", "fallback").forEach { key -> obj.get(key)?.let { value -> findModel(value)?.let { return it } } }
             obj.entrySet().forEach { (_, value) -> findModel(value)?.let { return it } }
         } else if (element.isJsonArray) {
             element.asJsonArray.forEach { value -> findModel(value)?.let { return it } }
@@ -155,7 +189,7 @@ object ModelPreview {
         while (current != null && depth++ < 12) {
             val name = strip(current)
             if (name == "builtin/generated" || name == "builtin/entity") break
-            val model = json(read("models/$name.json"))?.takeIf { it.isJsonObject }?.asJsonObject ?: break
+            val model = json(read(modelPath(name)))?.takeIf { it.isJsonObject }?.asJsonObject ?: break
             found = true
             if (elements == null) elements = model.getAsJsonArray("elements")
             model.getAsJsonObject("textures")?.entrySet()?.forEach { (key, value) ->
@@ -187,7 +221,13 @@ object ModelPreview {
         // An element's own rotation turns it about its origin before the model is viewed.
         val rotation = element.getAsJsonObject("rotation") ?: return faces
         val origin = vec(rotation.getAsJsonArray("origin")) ?: return faces
-        val angle = rotation.get("angle")?.asDouble ?: return faces
+        if (!rotation.has("angle")) {
+            // Newer models can turn an element about all three axes at once.
+            val (x, y, z) = listOf("x", "y", "z").map { rotation.get(it)?.asDouble ?: 0.0 }
+            val turn = mul(mul(axisAngle(doubleArrayOf(0.0, 0.0, 1.0), z), axisAngle(doubleArrayOf(0.0, 1.0, 0.0), y)), axisAngle(doubleArrayOf(1.0, 0.0, 0.0), x))
+            return faces.map { face -> face.transformed(turn, origin) }
+        }
+        val angle = rotation.get("angle").asDouble
         val axis = when (rotation.get("axis")?.asString) {
             "x" -> doubleArrayOf(1.0, 0.0, 0.0)
             "y" -> doubleArrayOf(0.0, 1.0, 0.0)
@@ -365,16 +405,27 @@ object ModelPreview {
         bytes ?: return null
         val read = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
         val frame = if (read.height > read.width && read.height % read.width == 0) read.width else read.height
-        val image = BufferedImage(read.width, frame, BufferedImage.TYPE_INT_ARGB)
-        image.createGraphics().apply { drawImage(read, 0, 0, null); dispose() }
+        // Cards are small: a very detailed texture is taken down first, or it would take ages to shade.
+        val shrink = max(1, read.width / 128)
+        val image = BufferedImage(read.width / shrink, max(1, frame / shrink), BufferedImage.TYPE_INT_ARGB)
+        image.createGraphics().apply {
+            if (shrink > 1) setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            drawImage(read, 0, 0, image.width, image.height, 0, 0, read.width, frame, null)
+            dispose()
+        }
         return image
     }
 
     private fun json(bytes: ByteArray?): JsonElement? =
         bytes?.let { runCatching { JsonParser.parseString(it.toString(Charsets.UTF_8)) }.getOrNull() }
 
-    /** "minecraft:item/x" or "item/x" to "item/x". Other namespaces are not River's to read here. */
+    /** "minecraft:item/x" or "item/x" to "item/x". A name in a pack's own namespace keeps it. */
     private fun strip(ref: String): String = ref.removePrefix("minecraft:")
+
+    private fun located(ref: String, dir: String, ext: String): String {
+        val name = strip(ref)
+        return if (':' in name) "${name.substringBefore(':')}:$dir${name.substringAfter(':')}$ext" else "$dir$name$ext"
+    }
 
     private fun vec(array: JsonArray?): DoubleArray? =
         array?.takeIf { it.size() == 3 }?.let { DoubleArray(3) { i -> it[i].asDouble } }

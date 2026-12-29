@@ -2,6 +2,7 @@ package dev.wyz.clientcore.module.impl
 
 import dev.wyz.clientcore.module.RowsHudModule
 import net.minecraft.client.Minecraft
+import java.util.Locale
 
 /**
  * How fast the server is ticking, out of 20.
@@ -37,9 +38,14 @@ class TpsModule : RowsHudModule("tps", "TPS", "Server ticks per second", "item:m
         }
 
         private fun serverTps(): Double? {
-            if (System.currentTimeMillis() - lastAt > 15_000) return null
-            val average = synchronized(gaps) { if (gaps.isEmpty()) null else gaps.average() } ?: return null
-            return (20_000.0 / average).coerceIn(0.0, 20.0)
+            val waited = System.currentTimeMillis() - lastAt
+            if (waited > 15_000) return null
+            synchronized(gaps) {
+                if (gaps.isEmpty()) return null
+                // A server that has frozen sends nothing, so a long wait counts as a gap of its own.
+                val average = maxOf(gaps.average(), (gaps.sum() + waited) / (gaps.size + 1.0))
+                return (20_000.0 / average).coerceIn(0.0, 20.0)
+            }
         }
     }
 
@@ -56,7 +62,7 @@ class TpsModule : RowsHudModule("tps", "TPS", "Server ticks per second", "item:m
     override fun rows(client: Minecraft): List<Pair<String, String>> {
         if (client.level == null) return emptyList()
         val tps = tps(client) ?: return listOf("TPS" to "...")
-        return listOf("TPS" to "%.1f".format(tps))
+        return listOf("TPS" to "%.1f".format(Locale.ROOT, tps))
     }
 
     override fun previewRows() = listOf("TPS" to "20.0")

@@ -66,14 +66,30 @@ abstract class Module(
 
     var enabled: Boolean
         get() = config.enabled
-        set(value) { config.enabled = value }
+        set(value) {
+            config.enabled = value
+            crashed = false
+        }
+
+    private var crashed = false
+
+    /** Something in this module threw: it stops until it is switched on again, and the game goes on. */
+    fun stopAfter(error: Throwable) {
+        if (error is VirtualMachineError) throw error
+        crashed = true
+        org.slf4j.LoggerFactory.getLogger("River").error("The {} module stopped", displayName, error)
+        Minecraft.getInstance().gui.chat.addMessage(
+            net.minecraft.network.chat.Component.literal("[River] $displayName stopped because of an error. Switch it off and on to start it again.")
+                .withStyle(net.minecraft.ChatFormatting.GRAY)
+        )
+    }
 
     /**
      * Enabled, released, and not paused by cinematic mode. Rendering and ticking key off this.
      * Also off when the standalone mod is too many updates behind (ModUpdateCheck).
      */
     val active: Boolean
-        get() = enabled && !comingSoon && ServerSafety.allows(this) && !dev.wyz.clientcore.net.ModUpdateCheck.turnedOff
+        get() = enabled && !crashed && !comingSoon && ServerSafety.allows(this) && !dev.wyz.clientcore.net.ModUpdateCheck.turnedOff
 
     /** Listed in the menu but not usable yet. */
     open val comingSoon: Boolean = false

@@ -24,7 +24,7 @@ class EnabledModulesModule : Module("enabled_modules", "Module List", "List of a
         if (now - lastRebuild < 1000L / hz) return
         lastRebuild = now
         lines = ModuleRegistry.all
-            .filter { it.active && it.id != id }
+            .filter { it.active && it.showInMenu && it.id != id }
             .map { it.displayName }
             .sortedBy { it.lowercase() }
     }

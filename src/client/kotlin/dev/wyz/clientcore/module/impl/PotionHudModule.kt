@@ -279,9 +279,10 @@ class PotionHudModule : Module("potion_hud", "Potion HUD", "Active effects and t
 
     private fun formatDuration(totalSeconds: Int): String {
         val clamped = totalSeconds.coerceAtLeast(0)
-        val minutes = clamped / 60
-        val seconds = clamped % 60
-        return "%d:%02d".format(minutes, seconds)
+        val hours = clamped / 3600
+        val minutes = (clamped / 60) % 60
+        val seconds = (clamped % 60).toString().padStart(2, '0')
+        return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:$seconds" else "$minutes:$seconds"
     }
 
     private fun drawPotionPanel(client: Minecraft, graphics: GuiGraphics, entries: List<PotionEntry>) {

@@ -12,6 +12,10 @@ import net.minecraft.client.Minecraft
  */
 class PackDisplayModule : RowsHudModule("pack_display", "Pack Display", "The resource packs you have on", "item:minecraft:painting", 8, 524) {
 
+    private companion object {
+        const val MAX_NAME = 32
+    }
+
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Packs"))
         list.add(BoolSetting("Include server packs", { flag("server_packs", false) }, { setFlag("server_packs", it) }))
@@ -30,7 +34,7 @@ class PackDisplayModule : RowsHudModule("pack_display", "Pack Display", "The res
             client.resourcePackRepository.selectedPacks
                 .filter { pack -> pack.id.startsWith("file/") || (serverPacks && pack.id.startsWith("server")) }
                 .reversed()
-                .map { "" to it.title.string.removeSuffix(".zip") }
+                .map { "" to it.title.string.removeSuffix(".zip").let { name -> if (name.length > MAX_NAME) name.take(MAX_NAME).trimEnd() + "..." else name } }
         }.getOrDefault(emptyList())
         return cached
     }

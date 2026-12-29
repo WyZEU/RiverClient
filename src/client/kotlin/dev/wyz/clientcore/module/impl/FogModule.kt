@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  * as a uniform. Vanilla's own post effects (the creeper and spider views in spectator)
  * always win: while one is showing, saturation waits and comes back after.
  */
-class FogModule : Module("fog", "Fog & Colour", "Clear fog, richer or softer colours", ModuleCategory.VISUAL, "item:minecraft:light_blue_dye", 0, 0, false) {
+class FogModule : Module("fog", "Fog & Color", "Clear fog, richer or softer colors", ModuleCategory.VISUAL, "item:minecraft:light_blue_dye", 0, 0, false) {
 
     companion object {
         /** Far enough that nothing in render distance is ever inside it. */
@@ -50,7 +50,7 @@ class FogModule : Module("fog", "Fog & Colour", "Clear fog, richer or softer col
         list.add(BoolSetting("Remove distance fog", { flag("distance", true) }, { setFlag("distance", it) }))
         list.add(IntSetting("Clearer water and lava", 0, 100, { liquidClarity() }, { setScalar("liquid", it) }, "%"))
 //? if >=1.21.6 {
-        list.add(SectionSetting("Colour"))
+        list.add(SectionSetting("Color"))
         list.add(IntSetting("Saturation", 0, 200, { saturation() }, { setScalar("saturation", it) }, "%"))
 //?}
     }
@@ -101,15 +101,17 @@ class FogModule : Module("fog", "Fog & Colour", "Clear fog, richer or softer col
     private fun isOurs(id: McId?): Boolean =
         id != null && id.namespace == "clientcore" && id.path.startsWith("saturation_")
 
+//? if >=26.3 {
+/*    /** From GlassCaptureMixin, every frame, once the game has made its own list of effects. */
+    fun addSaturation(effects: MutableList<McId>) {
+        if (active && Minecraft.getInstance().level != null) saturationEffect(saturation())?.let(effects::add)
+    }
+
+*///?}
     /** Runs every client tick, on or off, so switching off takes the effect away. */
     fun syncSaturation(client: Minecraft) {
 //? if >=26.3 {
-        /*// 26.3 keeps a list of requested post effects instead of one current effect.
-        val requested = (client.gameRenderer ?: return).requestedPostEffects
-        val wanted = if (active && client.level != null) saturationEffect(saturation()) else null
-        if (wanted != null && wanted in requested) return
-        requested.removeIf { isOurs(it) }
-        if (wanted != null) requested.add(wanted)
+        /*// 26.3 asks for its effects every frame instead of keeping one: see addSaturation.
 *///?} elif >=1.21.6 {
         val renderer = client.gameRenderer ?: return
         val current = renderer.currentPostEffect()

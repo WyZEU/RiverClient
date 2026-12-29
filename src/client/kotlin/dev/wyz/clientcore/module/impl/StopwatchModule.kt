@@ -2,6 +2,7 @@ package dev.wyz.clientcore.module.impl
 
 import dev.wyz.clientcore.module.RowsHudModule
 import net.minecraft.client.Minecraft
+import java.util.Locale
 
 /**
  * A stopwatch on a key: press to start, press to stop, press again to start over from zero.
@@ -31,7 +32,10 @@ class StopwatchModule : RowsHudModule("stopwatch", "Stopwatch", "Start and stop 
 
     private fun format(ms: Long): String {
         val total = ms.coerceAtLeast(0)
-        return "%d:%02d.%02d".format(total / 60_000, (total / 1000) % 60, (total / 10) % 100)
+        val hours = total / 3_600_000
+        val minutes = (total / 60_000) % 60
+        val rest = "%02d.%02d".format(Locale.ROOT, (total / 1000) % 60, (total / 10) % 100)
+        return if (hours > 0) "%d:%02d:%s".format(Locale.ROOT, hours, minutes, rest) else "$minutes:$rest"
     }
 
     override fun rows(client: Minecraft): List<Pair<String, String>> {

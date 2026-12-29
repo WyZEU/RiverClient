@@ -173,7 +173,7 @@ object LyricsWorldRenderer {
     private fun emit(client: Minecraft, poseStack: PoseStack, cameraPos: Vec3, module: LyricsModule, now: Long, glow: TextSink? = null, sink: TextSink) {
         val face = module.face()
         // The outline is strongest by day, where white words need it against a bright sky.
-        val dark = ((client.level?.skyDarken ?: 0) / 11f).coerceIn(0f, 1f)
+        val dark = ((client.level?.let { darkness(it) } ?: 0) / 11f).coerceIn(0f, 1f)
         val look = Look(
             face, LyricFonts.stretch(face), module.unit(), module.opacity(), module.glow(), module.outline() * (0.4f + 0.6f * (1f - dark)),
             module.blur(), module.bounce(), module.flicker(), module.textColor(), dev.wyz.clientcore.ui.RiverColor.resolve(module.glowColor()) and 0xFFFFFF, module.follow(), module.throughWalls()

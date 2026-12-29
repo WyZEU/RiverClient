@@ -19,8 +19,10 @@ class ServerAddressModule : RowsHudModule("server_address", "Server Address", "T
 
     override fun rows(client: Minecraft): List<Pair<String, String>> {
         if (client.level == null) return emptyList()
-        val ip = client.currentServer?.ip
-        return listOf("" to if (ip.isNullOrBlank()) "Singleplayer" else ip)
+        val server = client.currentServer
+        // A Realm's address is a number that changes, so its name is shown instead.
+        val name = if (server?.isRealm == true) server.name else server?.ip
+        return listOf("" to if (name.isNullOrBlank()) "Singleplayer" else name)
     }
 
     /** The icon the server sends in its status reply, the one the server list shows. */

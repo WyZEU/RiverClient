@@ -18,7 +18,7 @@ import net.minecraft.client.Minecraft
  * The shader mixes toward the overlay colour by (1 - alpha): alpha is how much of the
  * entity survives, which is why the setting here is a strength and not an alpha.
  */
-class HitColorModule : Module("hit_color", "Hit Color", "Recolour or turn off the red hit flash", ModuleCategory.VISUAL, "item:minecraft:red_dye", 0, 0, false) {
+class HitColorModule : Module("hit_color", "Hit Color", "Recolor or turn off the red hit flash", ModuleCategory.VISUAL, "item:minecraft:red_dye", 0, 0, false) {
 
     companion object {
         /** Vanilla's flash: red at 30% strength. */
@@ -38,7 +38,7 @@ class HitColorModule : Module("hit_color", "Hit Color", "Recolour or turn off th
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Hit flash"))
-        list.add(ColorSetting("Colour", false, { 0xFF000000.toInt() or rgb() }, { setScalar("rgb", it and 0xFFFFFF) }))
+        list.add(ColorSetting("Color", false, { 0xFF000000.toInt() or rgb() }, { setScalar("rgb", it and 0xFFFFFF) }))
         list.add(IntSetting("Strength", 0, 100, { strength() }, { setScalar("strength", it) }, "%"))
     }
 
@@ -56,7 +56,7 @@ class HitColorModule : Module("hit_color", "Hit Color", "Recolour or turn off th
         // the chosen colour on the hurt rows, vanilla's white fade on the rest.
         val device = com.mojang.blaze3d.systems.RenderSystem.getDevice()
         val texture = ownTexture ?: device.createTexture(
-            java.util.function.Supplier { "River hit colour" }, 5,
+            java.util.function.Supplier { "River hit color" }, 5,
             com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, 16, 16, 1, 1
         ).also {
             ownTexture = it

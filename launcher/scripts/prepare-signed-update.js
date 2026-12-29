@@ -35,7 +35,11 @@ function validateNotes(notes, version) {
   assert(notes?.version === version && notes.approved === true, "Release notes must be approved and match the artifact version.");
   for (const field of ["title", "summary"]) assert(typeof notes[field] === "string" && notes[field].trim() && notes[field].length <= 4000, `Missing release ${field}.`);
   assert(Array.isArray(notes.items) && notes.items.length > 0 && notes.items.length <= 100 && notes.items.every((s) => typeof s === "string" && s.trim() && s.length <= 4000), "Invalid release-note items.");
-  return { version, title: notes.title, summary: notes.summary, items: notes.items };
+  // The same notes grouped by feature, which is how the Discord bot posts them in the updates channel.
+  const text = (s) => typeof s === "string" && s.trim() && s.length <= 300;
+  assert(notes.sections === undefined || (Array.isArray(notes.sections) && notes.sections.length > 0 && notes.sections.length <= 20 &&
+    notes.sections.every((section) => text(section?.name) && Array.isArray(section.changes) && section.changes.length > 0 && section.changes.length <= 20 && section.changes.every(text))), "Invalid release-note sections.");
+  return { version, title: notes.title, summary: notes.summary, items: notes.items, ...(notes.sections && { sections: notes.sections }) };
 }
 
 async function prepareSignedUpdate({ artifactDirectory, linuxArtifactDirectory, outputDirectory, expectedCommit, notes, minimumVersion,

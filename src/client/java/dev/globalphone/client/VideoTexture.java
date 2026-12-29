@@ -87,6 +87,10 @@ public final class VideoTexture {
       }
    }
 
+   public Identifier id() {
+      return this.id;
+   }
+
    public int width() {
       return this.w;
    }

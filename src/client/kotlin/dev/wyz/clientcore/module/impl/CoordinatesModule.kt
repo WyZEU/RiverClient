@@ -10,6 +10,7 @@ import dev.wyz.clientcore.module.settings.Setting
 import dev.wyz.clientcore.ui.ClientUi
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
+import java.util.Locale
 import net.minecraft.network.chat.Component
 //? if >=26.1 {
 /*import dev.wyz.clientcore.compat.*
@@ -52,16 +53,20 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
 
     // Speed is sampled per tick from the change in horizontal position, the same
     // way the old Speedometer module did it.
-    private var lastX = 0.0
-    private var lastZ = 0.0
+    private var lastX = Double.NaN
+    private var lastZ = Double.NaN
     private var speed = 0.0
 
     override fun tick(client: Minecraft) {
-        if (!showSpeed()) return
-        val player = client.player ?: return
+        val player = client.player
+        if (!showSpeed() || player == null) {
+            lastX = Double.NaN
+            return
+        }
         val dx = player.x - lastX
         val dz = player.z - lastZ
-        speed = kotlin.math.sqrt(dx * dx + dz * dz) * 20.0
+        // Nothing to compare the first sample with.
+        speed = if (dx.isNaN()) 0.0 else kotlin.math.sqrt(dx * dx + dz * dz) * 20.0
         lastX = player.x
         lastZ = player.z
     }
@@ -136,7 +141,7 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
         rows.add(Row("X", AXIS[0], pos.x.toString(), 0))
         rows.add(Row("Y", AXIS[1], pos.y.toString(), 0))
         rows.add(Row("Z", AXIS[2], pos.z.toString(), 0))
-        if (showEntities()) rows.add(Row("C", LABEL, entityCount(client), 0))
+        if (showEntities()) rows.add(Row("Entities", LABEL, entityCount(client), 0))
         if (showBiome()) {
 //? if >=1.21.11 {
             val path = level.getBiome(pos).unwrapKey().orElse(null)?.identifier()?.path ?: "unknown"
@@ -155,7 +160,7 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
             val sky = level.getBrightness(LightLayer.SKY, pos)
             rows.add(Row("Light", LABEL, "B$block S$sky", 0))
         }
-        if (showSpeed()) rows.add(Row("Speed", LABEL, "%.2f b/s".format(speed), 0))
+        if (showSpeed()) rows.add(Row("Speed", LABEL, "%.2f b/s".format(Locale.ROOT, speed), 0))
         if (flag("portal", false)) portalRow(level, pos.x, pos.z)?.let { rows.add(it) }
         shownRows = rows
         shownFacing = if (showFacing()) facing(player.yRot) else ""
@@ -166,7 +171,7 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
     private fun portalRow(level: net.minecraft.world.level.Level, px: Int, pz: Int): Row? = when (level.dimension()) {
         net.minecraft.world.level.Level.OVERWORLD ->
             Row("Nether", LABEL, "${Math.floorDiv(px, 8)}, ${Math.floorDiv(pz, 8)}", 0)
-        net.minecraft.world.level.Level.NETHER -> Row("Over.", LABEL, "${px * 8}, ${pz * 8}", 0)
+        net.minecraft.world.level.Level.NETHER -> Row("Overworld", LABEL, "${px * 8}, ${pz * 8}", 0)
         else -> null
     }
 
@@ -175,7 +180,7 @@ class CoordinatesModule : Module("coordinates", "Coordinates", "Position, facing
         rows.add(Row("X", AXIS[0], "-448", 0))
         rows.add(Row("Y", AXIS[1], "128", 0))
         rows.add(Row("Z", AXIS[2], "-70", 0))
-        if (showEntities()) rows.add(Row("C", LABEL, "132/240", 0))
+        if (showEntities()) rows.add(Row("Entities", LABEL, "132/240", 0))
         if (showBiome()) rows.add(Row("Biome", LABEL, "Plains", biomeColor("plains")))
         if (showDimension()) rows.add(Row("Dim", LABEL, "Overworld", 0))
         if (showLight()) rows.add(Row("Light", LABEL, "B0 S15", 0))

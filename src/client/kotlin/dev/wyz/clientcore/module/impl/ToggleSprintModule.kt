@@ -5,6 +5,7 @@ import dev.wyz.clientcore.module.ModuleCategory
 import dev.wyz.clientcore.module.settings.BoolSetting
 import dev.wyz.clientcore.module.settings.SectionSetting
 import dev.wyz.clientcore.module.settings.Setting
+import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 //? if >=26.1 {
 /*import dev.wyz.clientcore.compat.*
@@ -44,21 +45,35 @@ class ToggleSprintModule : Module("toggle_sprint", "Toggle Sprint", "Sprint and 
             if (effectiveToggleSprint().toggleSneak) {
                 while (sneakKey.consumeClick()) sneakOn = !sneakOn
             } else {
+                while (sneakKey.consumeClick()) Unit
                 sneakOn = false
             }
         }
         if (!active) {
             sprintOn = true
             sneakOn = false
+            // Presses made while it is off would otherwise all count the moment it is switched on.
+            while (sprintKey.consumeClick()) Unit
+            while (sneakKey.consumeClick()) Unit
         }
 
         val holdSprint = playing && sprintOn
-        if (holdSprint) sprintKey.isDown = true else if (heldSprint) sprintKey.isDown = false
+        if (holdSprint || heldSprint) hold(sprintKey, holdSprint)
         heldSprint = holdSprint
 
         val holdSneak = playing && sneakOn
-        if (holdSneak) sneakKey.isDown = true else if (heldSneak) sneakKey.isDown = false
+        if (holdSneak || heldSneak) hold(sneakKey, holdSneak)
         heldSneak = holdSneak
+    }
+
+    /**
+     * With Minecraft's own sprint or sneak option on Toggle, pressing a key switches it over and
+     * releasing it does nothing. So only press when the key is not where it should be yet.
+     */
+    private fun hold(key: KeyMapping, down: Boolean) {
+        if (key.isDown == down) return
+        key.isDown = down
+        if (key.isDown != down) key.isDown = true
     }
 
     override fun render(client: Minecraft, graphics: GuiGraphics, tickDelta: Float) {

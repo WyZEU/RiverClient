@@ -35,13 +35,15 @@ object RiverCape {
     private val BUILTIN_STYLES = listOf(
         "river", "axie", "hardcore", "eclipse", "eightball", "halloween", "casaeullo", "plus", "gilded",
         "ember", "forest", "sunset", "storm", "galaxy",
-        "royal", "prism", "custom", "fox", "booster", "christmas"
+        "royal", "prism", "custom", "fox", "booster", "christmas",
+        "koipond", "jellyfish", "newyear"
     )
 
     private val BUILTIN_LABELS = listOf(
         "River", "Axie", "Hardcore", "Eclipse", "8-Ball", "Halloween", "Casaeullo", "Plus", "Gilded",
         "Ember", "Forest", "Sunset", "Storm", "Galaxy",
-        "Royal", "Prism", "My Cape", "Fox", "Booster", "Christmas"
+        "Royal", "Prism", "My Cape", "Fox", "Booster", "Christmas",
+        "Koi Pond", "Jellyfish", "New Year"
     )
 
     /** How many built-in capes there are; server capes are numbered after them (see CapeModule). */
@@ -59,23 +61,31 @@ object RiverCape {
         get() = BUILTIN_LABELS + ServerCapes.labels()
 
     /** River Plus capes: wearable while Plus is on (the server keeps the same list). */
-    val PLUS = setOf("plus", "gilded", "royal", "prism")
+    val PLUS = setOf("plus", "gilded", "royal", "prism", "koipond", "jellyfish")
 
-    /** The capes that play a loop of frames: the Plus ones, and the Booster cape. */
-    private val ANIMATED = PLUS + "booster"
+    /** The capes that play a loop of frames: the Plus ones, the Booster and the New Year cape. */
+    private val ANIMATED = PLUS + "booster" + "newyear"
 
     /**
-     * The animated capes are `<id>_0.png` to `<id>_59.png`, played in a loop. A frame's
+     * The animated capes are `<id>_0.png` and so on (60 of them if not in [SLOW]), played in a loop. A frame's
      * texture is only loaded once something shows it, so only capes being worn cost memory.
      * The wardrobe cards keep the still `<id>.png`.
      */
     private const val FRAMES = 60
     private const val FRAME_MS = 33L // 30 frames a second: a two-second loop
 
+    /** The pixel art ones are slower and longer: this many frames, 12 a second. Made by scripts/capes/pix.py. */
+    private val SLOW = mapOf("koipond" to 96, "jellyfish" to 48, "newyear" to 72)
+    private const val SLOW_MS = 83L
+
     /** The texture to show for this style right now: the current frame for an animated cape. */
     @JvmStatic
-    fun frame(style: String): String =
-        if (style in ANIMATED) "${style}_${(dev.wyz.clientcore.dev.DevClock.millis() / FRAME_MS) % FRAMES}" else style
+    fun frame(style: String): String {
+        if (style !in ANIMATED) return style
+        val now = dev.wyz.clientcore.dev.DevClock.millis()
+        val slow = SLOW[style]
+        return "${style}_${if (slow != null) now / SLOW_MS % slow else now / FRAME_MS % FRAMES}"
+    }
 
     /** The player's own picture. It stays on this PC: other players see the River cape. */
     const val CUSTOM = "custom"
@@ -140,6 +150,7 @@ object RiverCape {
     @JvmStatic
     fun available(style: String): Boolean {
         if (style in RETIRED) return false
+        if (style == "newyear") return dev.wyz.clientcore.ui.SeasonEvent.hasNewYearCape()
         val season = SEASONAL[style] ?: return true
         return dev.wyz.clientcore.ui.Seasons.unlocked(season)
     }
@@ -248,12 +259,17 @@ object RiverCape {
         return sizes[style] ?: intArrayOf(64, 32)
     }
 
+    /** A cape being tried on in the Cosmetics screen: only on your own screen, never saved or sent. */
+    @JvmStatic
+    var tryOn: String? = null
+
     /** The cape style this player should wear, or null for none. Self reads the module;
      *  remote players come from the presence roster. */
     @JvmStatic
     fun capeStyleFor(uuid: UUID): String? {
         val self = Minecraft.getInstance().user.profileId
         if (uuid == self) {
+            tryOn?.let { return it }
             val module = ModuleRegistry.get<CapeModule>("cape") ?: return null
             // The Booster cape ends with the boost: once the server stops listing it as yours, you stop
             // seeing it too, rather than keeping it on your own screen.

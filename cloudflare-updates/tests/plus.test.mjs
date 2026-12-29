@@ -52,18 +52,18 @@ test("a test grant with allWings gives every wing until that Plus runs out", asy
   const { cosmetics, values } = store();
   await call(cosmetics, "/plus/grant", { uuid: PLAIN, days: 3, allWings: true });
   const owned = (await call(cosmetics, `/owned?uuid=${PLAIN}`)).owned;
-  for (const wing of ["wingemberdragon", "wingverdantbloom", "wingvoidshard", "wingvampirelord", "wingriverregalia"]) assert.ok(owned.includes(wing), wing);
+  for (const wing of ["wingemberdragon", "wingverdantbloom", "wingvoidshard", "wingvampirelord", "wingaurora", "wingsoulbound", "wingriverregalia"]) assert.ok(owned.includes(wing), wing);
   assert.ok((await call(cosmetics, `/store/owned?uuid=${PLAIN}`)).owned.includes("wingvampirelord"));
   values.set(`plus:${PLAIN}`, { ...values.get(`plus:${PLAIN}`), until: Date.now() - 1000 });
   assert.deepEqual((await call(cosmetics, `/store/owned?uuid=${PLAIN}`)).owned, []);
   assert.ok(!(await call(cosmetics, `/owned?uuid=${PLAIN}`)).owned.includes("wingvampirelord"));
 });
 
-test("a normal Plus grant gives only the River Regalia wings", async () => {
+test("a normal Plus grant gives the Plus wings and not the store ones", async () => {
   const { cosmetics } = store();
   await call(cosmetics, "/plus/grant", { uuid: PLAIN, days: 30 });
   const owned = (await call(cosmetics, `/owned?uuid=${PLAIN}`)).owned;
-  assert.ok(owned.includes("wingriverregalia"));
+  for (const wing of ["wingaurora", "wingsoulbound", "wingriverregalia"]) assert.ok(owned.includes(wing), wing);
   assert.ok(!owned.includes("wingvampirelord"));
 });
 

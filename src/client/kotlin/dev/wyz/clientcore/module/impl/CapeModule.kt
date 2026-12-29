@@ -52,6 +52,15 @@ class CapeModule : Module("cape", "River Cape", "Wear a River cape", ModuleCateg
 
     fun setWingSlot(slot: Int) = setScalar("wingStyle", slot)
 
+    fun petSlot(): Int = scalar("petStyle", 0)
+
+    fun setPetSlot(slot: Int) = setScalar("petStyle", slot)
+
+    /** Whether you see the pets of other River players. */
+    fun othersPets(): Boolean = scalar("othersPets", 1) != 0
+
+    fun setOthersPets(on: Boolean) = setScalar("othersPets", if (on) 1 else 0)
+
     /** Cloth physics on your cape (a River Plus perk). On unless you turn it off. */
     fun cloth(): Boolean = scalar("cloth", 1) != 0
 

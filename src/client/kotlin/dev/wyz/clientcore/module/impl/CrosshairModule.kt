@@ -113,7 +113,7 @@ class CrosshairModule : Module("crosshair", "Custom Crosshair", "Pick, shape or 
             list.add(IntSetting("Gap", 0, 12, { c().gap }, { v -> edit { it.gap = v } }))
             list.add(IntSetting("Arm length", 1, 14, { c().length }, { v -> edit { it.length = v } }))
             list.add(IntSetting("Thickness", 1, 5, { c().thickness }, { v -> edit { it.thickness = v } }))
-            list.add(BoolSetting("Centre dot", { c().showCenterDot }, { v -> edit { it.showCenterDot = v } }))
+            list.add(BoolSetting("Center dot", { c().showCenterDot }, { v -> edit { it.showCenterDot = v } }))
         }
         list.add(BoolSetting("Outline", { c().useOutline }, { c().useOutline = it }))
         list.add(ActionSetting("Draw it pixel by pixel", if (drawn) "Edit drawing" else "Open editor") { openEditor(false) })
@@ -129,9 +129,9 @@ class CrosshairModule : Module("crosshair", "Custom Crosshair", "Pick, shape or 
             list.add(BoolSetting("Spread while attack recharges", { c().dynamicAttackGap }, { v -> edit { it.dynamicAttackGap = v } }))
         }
 
-        list.add(SectionSetting("Colour"))
+        list.add(SectionSetting("Color"))
         // Vanilla inverts whatever is behind it, so it shows on any background.
-        list.add(ChoiceSetting("Colour style", COLOUR_MODES,
+        list.add(ChoiceSetting("Color style", COLOUR_MODES,
             { if (c().invertColors) COLOUR_MODES[1] else COLOUR_MODES[0] },
             { v ->
                 val invert = v == COLOUR_MODES[1]
@@ -140,23 +140,23 @@ class CrosshairModule : Module("crosshair", "Custom Crosshair", "Pick, shape or 
                 if (invert) c().useOutline = false
             }))
         if (!s.invertColors) {
-            list.add(ColorSetting("Crosshair colour", true,
+            list.add(ColorSetting("Crosshair color", true,
                 { rawArgb(c().alpha, c().red, c().green, c().blue) },
                 { v -> c().alpha = (v ushr 24) and 0xFF; c().red = (v ushr 16) and 0xFF; c().green = (v ushr 8) and 0xFF; c().blue = v and 0xFF }
             ))
         }
         if (s.useOutline) {
             list.add(IntSetting("Outline width", 1, 3, { c().outlineThickness.coerceAtLeast(1) }, { c().outlineThickness = it }))
-            list.add(ColorSetting("Outline colour", true,
+            list.add(ColorSetting("Outline color", true,
                 { rawArgb(c().outlineAlpha, c().outlineRed, c().outlineGreen, c().outlineBlue) },
                 { v -> c().outlineAlpha = (v ushr 24) and 0xFF; c().outlineRed = (v ushr 16) and 0xFF; c().outlineGreen = (v ushr 8) and 0xFF; c().outlineBlue = v and 0xFF }
             ))
         }
 
         list.add(SectionSetting("Aiming at a player or mob"))
-        list.add(BoolSetting("Change colour", { c().targetColorEnabled }, { c().targetColorEnabled = it }))
+        list.add(BoolSetting("Change color", { c().targetColorEnabled }, { c().targetColorEnabled = it }))
         if (s.targetColorEnabled) {
-            list.add(ColorSetting("Colour on target", true,
+            list.add(ColorSetting("Color on target", true,
                 { rawArgb(c().targetAlpha, c().targetRed, c().targetGreen, c().targetBlue) },
                 { v -> c().targetAlpha = (v ushr 24) and 0xFF; c().targetRed = (v ushr 16) and 0xFF; c().targetGreen = (v ushr 8) and 0xFF; c().targetBlue = v and 0xFF }
             ))

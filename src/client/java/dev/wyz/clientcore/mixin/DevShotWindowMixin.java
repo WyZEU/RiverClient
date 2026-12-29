@@ -82,6 +82,14 @@ public abstract class DevShotWindowMixin {
         return DevShot.INSTANCE.getActive() || clientcore$secondScreen ? flags | 0x8L : flags;
     }
 
+//? if >=26.4 {
+/*    // From 26.4 the game shows its window itself once it has started.
+    @Inject(method = "show", at = @At("HEAD"), cancellable = true)
+    private void clientcore$stayHiddenForDevShot(CallbackInfo ci) {
+        if (DevShot.INSTANCE.getActive()) ci.cancel();
+    }
+
+*///?}
     @Unique
     private static final boolean clientcore$secondScreen = Boolean.getBoolean("river.dev.secondScreen");
     @Unique

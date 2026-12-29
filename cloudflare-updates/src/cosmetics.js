@@ -22,7 +22,7 @@
  */
 
 import { EVENTS } from "./events.js";
-import { finishWingCheckout, ownedWings, PLUS_WING, recordWingPayment, reserveWingCheckout, WING_COSMETICS, wingOrderStatus } from "./store.js";
+import { finishStoreCheckout, ownedFromStore, PLUS_WINGS, recordStorePayment, reserveStoreCheckout, storeOrderStatus, WING_COSMETICS } from "./store.js";
 
 /** Cosmetics that require a redemption. Anything not listed is free to everyone. */
 export const GATED_COSMETICS = new Set(["axie", "casaeullo", "galaxy"]);
@@ -34,7 +34,7 @@ export const GATED_COSMETICS = new Set(["axie", "casaeullo", "galaxy"]);
   a payment (or a manual grant) pushes `until` forward. Plus capes are owned by whoever has
   Plus right now, so they come and go with the subscription.
 */
-export const PLUS_COSMETICS = new Set(["plus", "gilded", "royal", "prism"]);
+export const PLUS_COSMETICS = new Set(["plus", "gilded", "royal", "prism", "koipond", "jellyfish"]);
 export const DAY_MS = 86_400_000;
 
 /*
@@ -60,7 +60,8 @@ export function plusActive(record, now = Date.now()) {
 export function gatedCosmetics(now = Date.now()) {
   const gated = new Set([...GATED_COSMETICS, ...PLUS_COSMETICS, ...BOOSTER_COSMETICS]);
   // A season cape is free while its event runs and only for those who earned it after.
-  for (const event of EVENTS) if (now >= event.endsAt) gated.add(event.cosmetic);
+  // One that is earned by showing up is never free: whoever shows up has it.
+  for (const event of EVENTS) if (!event.goalMs || now >= event.endsAt) gated.add(event.cosmetic);
   // The Christmas cape returns every December 1 through January 2. Nobody owns it.
   const date = new Date(now);
   if (date.getUTCMonth() !== 11 && !(date.getUTCMonth() === 0 && date.getUTCDate() <= 2)) gated.add("christmas");
@@ -168,23 +169,23 @@ export class Cosmetics {
     return (await this.state.storage.get(`plus:${compactUuid(uuid)}`)) || null;
   }
 
-  /** What a player may wear: what they redeemed or earned, plus the Plus capes while Plus is on. */
+  /** What a player may wear: what they redeemed or earned, plus the Plus capes while Plus is on. includeWings adds bought pets too. */
   async wearable(uuid, now = Date.now(), includeWings = false) {
     const wearing = new Set(await this.ownedBy(uuid));
     // Ignore grants issued by an older worker without changing stored account data.
     wearing.delete("christmas");
     if (plusActive(await this.plusRecord(uuid), now)) {
       for (const cape of PLUS_COSMETICS) wearing.add(cape);
-      if (includeWings) wearing.add(PLUS_WING);
+      if (includeWings) for (const wing of PLUS_WINGS) wearing.add(wing);
     }
     if (plusActive(await this.boosterRecord(uuid), now)) for (const cape of BOOSTER_COSMETICS) wearing.add(cape);
-    if (includeWings) for (const wing of await this.wings(uuid, now)) wearing.add(wing);
+    if (includeWings) for (const id of await this.bought(uuid, now)) wearing.add(id);
     return [...wearing];
   }
 
-  /** Bought wings, plus every wing while a test grant of Plus with allWings is running. */
-  async wings(uuid, now = Date.now()) {
-    const owned = new Set(await ownedWings(this.state.storage, compactUuid(uuid)));
+  /** Bought wings and pets, plus every wing while a test grant of Plus with allWings is running. */
+  async bought(uuid, now = Date.now()) {
+    const owned = new Set(await ownedFromStore(this.state.storage, compactUuid(uuid)));
     const plus = await this.plusRecord(uuid);
     if (plusActive(plus, now) && plus.allWings === true) for (const wing of WING_COSMETICS) owned.add(wing);
     return [...owned];
@@ -237,24 +238,24 @@ export class Cosmetics {
     }
 
     if (url.pathname === "/store/checkout/reserve" && request.method === "POST") {
-      return Response.json(await reserveWingCheckout(this.state.storage, payload));
+      return Response.json(await reserveStoreCheckout(this.state.storage, payload));
     }
 
     if (url.pathname === "/store/checkout/finish" && request.method === "POST") {
-      return Response.json({ ok: await finishWingCheckout(this.state.storage, payload) });
+      return Response.json({ ok: await finishStoreCheckout(this.state.storage, payload) });
     }
 
     if (url.pathname === "/store/owned" && request.method === "GET") {
-      return Response.json({ owned: await this.wings(url.searchParams.get("uuid") || "") });
+      return Response.json({ owned: await this.bought(url.searchParams.get("uuid") || "") });
     }
 
     if (url.pathname === "/store/order" && request.method === "GET") {
-      const status = await wingOrderStatus(this.state.storage, url.searchParams.get("id"));
+      const status = await storeOrderStatus(this.state.storage, url.searchParams.get("id"));
       return status ? Response.json({ ok: true, status }) : Response.json({ ok: false }, { status: 400 });
     }
 
     if (url.pathname === "/store/payment" && request.method === "POST") {
-      const outcome = await recordWingPayment(this.state.storage, payload);
+      const outcome = await recordStorePayment(this.state.storage, payload);
       return Response.json({ ok: true, outcome });
     }
 

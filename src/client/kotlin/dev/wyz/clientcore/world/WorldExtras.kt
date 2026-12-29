@@ -47,7 +47,7 @@ object WorldExtras {
             if (entity !is PrimedTnt || entity.distanceToSqr(camera) > 64.0 * 64.0) continue
             val seconds = entity.fuse / 20f
             val color = if (seconds <= 1f) 0xFFFF5555.toInt() else 0xFFFFFFFF.toInt()
-            label.draw(entity.x, entity.y + 1.4, entity.z, "%.1fs".format(seconds), color)
+            label.draw(entity.x, entity.y + 1.4, entity.z, "%.1fs".format(java.util.Locale.ROOT, seconds), color)
         }
     }
 }

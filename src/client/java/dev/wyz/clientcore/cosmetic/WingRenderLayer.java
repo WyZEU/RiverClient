@@ -14,10 +14,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 //? if >=1.21.11 {
 import net.minecraft.client.model.player.PlayerModel;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 //?} else {
 /*import net.minecraft.client.model.PlayerModel;
-import net.minecraft.client.renderer.RenderType;
 *///?}
 //? if >=1.21.10 {
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -74,24 +72,37 @@ public final class WingRenderLayer extends RenderLayer<AvatarRenderState, Player
 /*        if (state.isInvisible()) return;
         Player player = state;
 *///?}
-        var chest = player.getItemBySlot(EquipmentSlot.CHEST);
-        if (player.isSpectator() || chest.is(Items.ELYTRA)) return;
+//? if >=1.21.4 {
+        var chest = state.chestEquipment;
+//?} elif >=1.21.2 {
+/*        var chest = state.chestItem;
+*///?} else {
+/*        var chest = player.getItemBySlot(EquipmentSlot.CHEST);
+*///?}
+        // A worn elytra always shows. Servers also make their own from other items.
+//? if >=1.21.2 {
+        boolean elytra = chest.is(Items.ELYTRA) || chest.has(net.minecraft.core.component.DataComponents.GLIDER);
+//?} else {
+/*        boolean elytra = chest.is(Items.ELYTRA);
+*///?}
+        if (player.isSpectator() || elytra) return;
         var style = WingCosmetics.forPlayer(player);
         if (style == null) return;
         var mesh = style.getMesh();
-        long time = dev.wyz.clientcore.dev.DevClock.millis();
+        float[] points = WingCosmetics.pose(player, mesh);
+        float pulse = WingCosmetics.pulse();
 
         pose.pushPose();
         getParentModel().body.translateAndRotate(pose);
         if (!chest.isEmpty()) pose.translate(0, 0, 0.075F);
-//? if >=1.21.11 {
-        output.submitCustomGeometry(pose, RenderTypes.entityCutout(style.getTexture()),
-            (entry, vertices) -> mesh.render(entry, vertices, light, time));
-//?} elif >=1.21.10 {
-/*        output.submitCustomGeometry(pose, RenderType.entityCutout(style.getTexture()),
-            (entry, vertices) -> mesh.render(entry, vertices, light, time));
-*///?} else {
-/*        mesh.render(pose.last(), output.getBuffer(RenderType.entityCutout(style.getTexture())), light, time);
+//? if >=1.21.10 {
+        output.submitCustomGeometry(pose, WingCosmetics.solid(style),
+            (entry, vertices) -> mesh.drawSolid(entry, vertices, light, points));
+        output.order(1).submitCustomGeometry(pose, WingCosmetics.shine(style),
+            (entry, vertices) -> mesh.drawGlow(entry, vertices, points, pulse));
+//?} else {
+/*        mesh.drawSolid(pose.last(), output.getBuffer(WingCosmetics.solid(style)), light, points);
+        mesh.drawGlow(pose.last(), output.getBuffer(WingCosmetics.shine(style)), points, pulse);
 *///?}
         pose.popPose();
     }

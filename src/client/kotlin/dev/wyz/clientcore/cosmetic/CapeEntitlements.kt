@@ -46,10 +46,10 @@ object CapeEntitlements {
     private var owned: Set<String> = emptySet()
 
     private val refreshing = AtomicBoolean(false)
-    private data class WingOwnership(val profile: UUID, val owned: Set<String>)
-    @Volatile private var wings: WingOwnership? = null
-    private var lastWingRefresh = 0L
-    private var lastWingProfile: UUID? = null
+    private data class Purchases(val profile: UUID, val owned: Set<String>)
+    @Volatile private var purchases: Purchases? = null
+    private var lastRefresh = 0L
+    private var lastProfile: UUID? = null
 
     /** True when this cape needs redeeming and has not been. Plus capes open with Plus. */
     fun locked(style: String): Boolean =
@@ -57,12 +57,13 @@ object CapeEntitlements {
 
     fun owns(style: String): Boolean = style in owned
 
-    fun ownsWing(style: String): Boolean =
-        wings?.let { it.profile == Minecraft.getInstance().user.profileId && style in it.owned } == true
+    /** Wings and pets from the store. */
+    fun bought(id: String): Boolean =
+        purchases?.let { it.profile == Minecraft.getInstance().user.profileId && id in it.owned } == true
 
-    fun refreshWingsIfStale() {
+    fun refreshBoughtIfStale() {
         val profile = Minecraft.getInstance().user.profileId
-        if (profile != lastWingProfile || System.currentTimeMillis() - lastWingRefresh >= 5 * 60_000L) refresh()
+        if (profile != lastProfile || System.currentTimeMillis() - lastRefresh >= 5 * 60_000L) refresh()
     }
 
     /** An event reward the server just granted, shown as owned without waiting for a refresh. */
@@ -81,8 +82,8 @@ object CapeEntitlements {
     fun refresh() {
         ServerCapes.fetchMissing()
         if (!refreshing.compareAndSet(false, true)) return
-        lastWingRefresh = System.currentTimeMillis()
-        lastWingProfile = Minecraft.getInstance().user.profileId
+        lastRefresh = System.currentTimeMillis()
+        lastProfile = Minecraft.getInstance().user.profileId
         Thread({
             try {
                 runCatching { fetchGated() }
@@ -108,7 +109,7 @@ object CapeEntitlements {
         val array = JsonParser.parseString(body).asJsonObject.getAsJsonArray("owned") ?: return
         val result = array.map { it.asString }.toSet()
         owned = result
-        wings = WingOwnership(uuid, result)
+        purchases = Purchases(uuid, result)
     }
 
     private fun get(url: String): String? {

@@ -50,14 +50,14 @@ class TotemCounterModule : Module("totem_counter", "Totem Counter", "Your totems
 
     override fun addModuleSettings(list: MutableList<Setting>) {
         list.add(SectionSetting("Your totems"))
-        list.add(BoolSetting("Colour by amount", { flag("count_colors", true) }, { setFlag("count_colors", it) }))
+        list.add(BoolSetting("Color by amount", { flag("count_colors", true) }, { setFlag("count_colors", it) }))
         list.add(BoolSetting("Hide when you have none", { flag("hide_empty", true) }, { setFlag("hide_empty", it) }))
         list.add(SectionSetting("Pop counter"))
         list.add(BoolSetting("Show on nametags", { flag("nametags", true) }, { setFlag("nametags", it) }))
         list.add(BoolSetting("Show in tab list", { flag("tab", false) }, { setFlag("tab", it) }))
         if (flag("nametags", true) || flag("tab", false)) {
             list.add(BoolSetting("Separator", { flag("separator", true) }, { setFlag("separator", it) }))
-            list.add(BoolSetting("Colour by pops", { flag("pop_colors", true) }, { setFlag("pop_colors", it) }))
+            list.add(BoolSetting("Color by pops", { flag("pop_colors", true) }, { setFlag("pop_colors", it) }))
         }
         list.add(BoolSetting("Chat message on pop", { flag("chat", false) }, { setFlag("chat", it) }))
         list.add(SectionSetting("Reset"))
