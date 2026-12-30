@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Fixed: Minecraft 26.4.1 crashed the first time you started a new instance. 26.2 and 26.3 did the same on Vulkan.
+- The Armor HUD now starts as a small column instead of a row across your crosshair. If you already set yours up, it stays the way it is.
+
 ## 0.4.0
 
 - The bigger phone is out for everyone: your own wallpaper, a Music app, games, a selfie camera, full screen video calls and Chunk, a photo feed for your friends.

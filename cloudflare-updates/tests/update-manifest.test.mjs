@@ -123,3 +123,45 @@ test("Linux root download follows the stable manifest and preserves the legacy f
     assert.equal(publishedLinuxTarget({ version: "0.3.1", linuxUrl }), null);
   }
 });
+
+test("testers get whichever is newer, their own build or the public release", async () => {
+  const uuid = "0123456789abcdef0123456789abcdef";
+  const signed = (version, channel) => signManifest({ version, channel }, privateKey);
+  for (const [beta, stable, expected] of [["0.3.9", "0.4.0", "0.4.0"], ["0.4.1", "0.4.0", "0.4.1"], ["0.4.0", "0.4.0", "0.4.0"]]) {
+    const files = { "beta.json": signed(beta, "beta"), "latest.json": signed(stable, "stable") };
+    const env = {
+      RIVER_TESTER_UUIDS: uuid,
+      UPDATES: { get: async (key) => files[key] ? { json: async () => structuredClone(files[key]) } : null },
+      SOCIAL_DO: { idFromName: () => "global", get: () => ({ fetch: async () => Response.json({ ok: true, uuid }) }) }
+    };
+    const response = await worker.fetch(new Request("https://updates.riverclient.xyz/beta.json", { headers: { Authorization: "Bearer test" } }), env, { waitUntil() {} });
+    assert.equal(response.status, 200);
+    const served = await response.json();
+    assert.equal(served.version, expected);
+    assert.equal(verifyManifest(served, publicKey), true);
+  }
+});
+
+test("one download of the installer is counted once, and updates are not", async () => {
+  const base = "https://updates.riverclient.xyz/downloads";
+  const release = "releases/0.4.0-abcdef123456";
+  const env = environment({ version: "0.4.0", installerUrl: `${base}/${release}/River-Client-Setup.exe` }, {});
+  const manifest = env.UPDATES.get;
+  env.UPDATES.get = async (key) => key.startsWith("releases/") ? { body: "file", size: 4, httpEtag: '"e"' } : manifest(key);
+  const counted = [];
+  env.METRICS_DO = { idFromName: () => "global", get: () => ({ fetch: async (url) => { counted.push(new URL(url).searchParams.get("kind")); } }) };
+  const count = async (path, init) => {
+    counted.length = 0;
+    const waiting = [];
+    await worker.fetch(new Request(`${base}/${path}`, init), env, { waitUntil: (task) => waiting.push(task) });
+    await Promise.all(waiting);
+    return counted.join();
+  };
+  assert.equal(await count(`${release}/River-Client-Setup.exe`), "install");
+  assert.equal(await count("River-Client-Setup.exe"), ""); // It redirects to the one above.
+  assert.equal(await count(`${release}/River-Client-Setup.exe`, { headers: { Range: "bytes=0-" } }), "install");
+  assert.equal(await count(`${release}/River-Client-Setup.exe`, { headers: { Range: "bytes=2-" } }), "");
+  assert.equal(await count(`${release}/River-Client-Setup.exe`, { method: "HEAD" }), "");
+  assert.equal(await count(`${release}/app/RiverClient.exe`), "");
+  assert.equal(await count(`${release}/file-manifest.json`), "");
+});

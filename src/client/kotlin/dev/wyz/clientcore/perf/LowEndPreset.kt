@@ -115,9 +115,13 @@ object LowEndPreset {
         val cores = Runtime.getRuntime().availableProcessors()
         if (cores <= 4) return "$cores CPU threads"
 
-        // The renderer string of the GPU Minecraft is actually drawing with. Throws when
-        // there is no GL context on this thread, which simply means "can't tell".
+        // The name of the GPU Minecraft is actually drawing with. From 26.2 on the game may be
+        // using Vulkan, where any OpenGL call ends the whole process, so the game is asked instead.
+//? if >=26.2 {
+/*        val gpu = com.mojang.blaze3d.systems.RenderSystem.tryGetDevice()?.deviceInfo?.name().orEmpty()
+*///?} else {
         val gpu = runCatching { org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER) }.getOrNull().orEmpty()
+//?}
         if (gpu.isNotBlank() && INTEGRATED.containsMatchIn(gpu) && !DISCRETE.containsMatchIn(gpu)) {
             return "integrated graphics"
         }

@@ -1,22 +1,9 @@
 {
-  "version": "0.4.0",
-  "title": "River Client 0.4.0",
-  "summary": "Wings, pets, YouTube on your HUD and a bigger phone.",
+  "version": "0.4.1",
+  "title": "River Client 0.4.1",
+  "summary": "Fixes a crash on Minecraft 26.4.1.",
   "items": [
-    "The bigger phone is out for everyone: your own wallpaper, a Music app, games, a selfie camera, full screen video calls and Chunk, a photo feed for your friends.",
-    "Phone calls and video calls connect more reliably, and voice is sent at a higher quality.",
-    "New wings: Ember Dragon, Vampire Lord, Aurora and Soulbound, each in a big and a small size. Wings no longer hide or replace your elytra.",
-    "Pets that follow you, swim and fly along. The Duckling is free.",
-    "New capes: Koi Pond and Jellyfish. Play on New Year's and the New Year cape is yours for good.",
-    "New Cosmetics screen: turn your character, try everything on and see it move.",
-    "New module: YouTube. Shorts and normal videos on your HUD while you play.",
-    "New modules: Height Limit, TNT Countdown, Light Overlay and Nick Hider.",
-    "Better Sky Effects: a new aurora, a star band, shooting stars, birds and a rainbow after rain. Better Waypoints, Container Preview, Auto GG and many more.",
-    "Drag the hotbar and other vanilla HUD parts in the HUD editor.",
-    "Minecraft 1.8.9 and 1.16 to 1.16.5, with a smaller set of modules.",
-    "New Year: countdown, fireworks and River Wrapped.",
-    "Fixed: Motion Blur kicked players from servers on 26.4.1 and turned off their resource packs.",
-    "Fixed: the texture picker sometimes did nothing.",
-    "Fixed: typing in River screens on 26.3 and newer."
+    "Fixed: Minecraft 26.4.1 crashed the first time you started a new instance. 26.2 and 26.3 did the same on Vulkan.",
+    "The Armor HUD now starts as a small column instead of a row across your crosshair. If you already set yours up, it stays the way it is."
   ]
 }

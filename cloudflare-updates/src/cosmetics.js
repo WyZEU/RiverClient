@@ -533,15 +533,24 @@ export class Cosmetics {
         // A payment means "Plus for the next month from now", not "a month more": Tebex can send
         // both a payment and a renewal for the same charge, and that must not add two months.
         const current = await this.plusRecord(uuid);
-        await this.state.storage.put(`plus:${uuid}`, {
-          until: Math.max(plusActive(current, now) ? Number(current.until) : 0, now + days * DAY_MS),
-          since: plusActive(current, now) ? current.since : now,
-          note: "tebex"
-        });
+        const until = now + days * DAY_MS;
+        // Plus given by hand that lasts longer stays as it is, so the end of this subscription cannot take it.
+        if (!plusActive(current, now) || current.note === "tebex" || Number(current.until) < until) {
+          await this.state.storage.put(`plus:${uuid}`, {
+            until: Math.max(plusActive(current, now) ? Number(current.until) : 0, until),
+            since: plusActive(current, now) ? current.since : now,
+            note: "tebex"
+          });
+        }
         outcome = "granted";
       } else if (payload?.action === "revoke" && uuid) {
-        await this.state.storage.delete(`plus:${uuid}`);
-        outcome = "revoked";
+        const current = await this.plusRecord(uuid);
+        if (current && current.note !== "tebex") {
+          outcome = "kept";
+        } else {
+          await this.state.storage.delete(`plus:${uuid}`);
+          outcome = "revoked";
+        }
       } else if (payload?.action !== "none") {
         outcome = "no-account";
       }

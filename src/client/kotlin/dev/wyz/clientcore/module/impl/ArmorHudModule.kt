@@ -91,6 +91,11 @@ class ArmorHudModule : Module("armor_hud", "Armor HUD", "Armor, held items and d
 
     override fun resetModuleSettings() {
         super.resetModuleSettings()
+        startingLook()
+    }
+
+    /** One tidy column with only what is worn. The shared default is a row, which runs across the crosshair. */
+    override fun startingLook() {
         mutableStyle().layoutHorizontal = false
         mutableArmorHud().apply {
             showOuterBackground = false

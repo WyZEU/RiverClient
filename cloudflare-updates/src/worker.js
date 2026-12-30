@@ -142,7 +142,7 @@ import { feedPage } from "./feed-page.js";
 import { tebexAction, tebexCheckout, tebexSignatureValid } from "./tebex.js";
 import { FREE_PETS, isOrderId, PLUS_PETS, PLUS_WINGS, startStoreCheckout, STORE_PETS, storeCorsOrigin, storePayment, WING_COSMETICS, wingPair } from "./store.js";
 import { CURSEFORGE_PREFIX, curseForgeProxy } from "./curseforge-proxy.js";
-import { effectiveMinimum, readPolicy, releaseVersions, versionStatus, writePolicy } from "./update-policy.js";
+import { compareVersions, effectiveMinimum, readPolicy, releaseVersions, versionStatus, writePolicy } from "./update-policy.js";
 
 export { Referrals, Metrics, Cosmetics, Broadcast };
 
@@ -569,7 +569,8 @@ export default {
 
       const presenceStub = env.PRESENCE_DO.get(env.PRESENCE_DO.idFromName("global"));
       const referralStub = env.REFERRALS_DO.get(env.REFERRALS_DO.idFromName("referrals"));
-      const [presence, referrals, metrics] = await Promise.all([
+      const [release, presence, referrals, metrics] = await Promise.all([
+        publishedManifest(env).catch(() => latestManifest),
         presenceStub.fetch("https://presence/presence/history").then((r) => r.json()).catch(() => null),
         referralStub.fetch("https://referrals/stats").then((r) => r.json()).catch(() => null),
         env.METRICS_DO
@@ -582,11 +583,11 @@ export default {
         ok: true,
         generatedAt: Date.now(),
         release: {
-          version: latestManifest.version,
-          publishedAt: latestManifest.publishedAt,
-          notes: latestManifest.notes,
-          fileCount: latestManifest.fileCount,
-          installerSize: latestManifest.files?.installer?.size ?? null
+          version: release.version,
+          publishedAt: release.publishedAt,
+          notes: release.notes,
+          fileCount: release.fileCount,
+          installerSize: release.files?.installer?.size ?? null
         },
         presence: presence || { online: null, days: [] },
         referrals: referrals?.creators || [],
@@ -798,14 +799,7 @@ export default {
       catch { return new Response("Invalid object key.", { status: 400, headers }); }
       if (!isPublicDownloadKey(key)) return new Response("Not found.", { status: 404, headers });
 
-      /*
-        Only the top-level installer counts as a download. Everything under releases/ is
-        fetched by installs that already exist: applying an update pulls the file manifest
-        plus every changed file, which is dozens of requests per version. Counting the
-        whole /downloads/ prefix would report an update rolling out as a wave of new users.
-      */
       if (key === "River-Client-Setup.exe") {
-        recordMetric(env, ctx, "install", request);
         // New releases use immutable installer URLs. The rolling website URL follows
         // the same atomic latest.json promotion as the updater; no second mutable
         // installer upload can expose a partially published or mismatched release.
@@ -850,6 +844,17 @@ export default {
       if (!object) {
         const joined = await serveJoinedPackage(env, ctx, key, headers);
         return joined || new Response("Not found.", { status: 404, headers });
+      }
+      /*
+        Only the installer counts as a download. Everything else under releases/ is fetched
+        by installs that already exist: applying an update pulls the file manifest plus every
+        changed file, so counting it all would report an update rolling out as a wave of new
+        users. The website links to the release's own installer and the rolling address above
+        redirects to it, so it is counted here, where the file is sent. A later range is the
+        same download being resumed.
+      */
+      if (request.method === "GET" && key.split("/").pop() === "River-Client-Setup.exe" && !(range?.offset > 0 || range?.suffix)) {
+        recordMetric(env, ctx, "install", request);
       }
       // The key is caller-controlled, so it cannot go into a quoted header value
       // as-is: a quote or newline in it would break out of the Content-Disposition
@@ -1381,9 +1386,11 @@ async function serveTesterManifest(request, env) {
   if (!object) {
     return Response.json({ ok: false, message: "No tester build has been published yet." }, { status: 404, headers });
   }
-  return new Response(object.body, {
-    headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "ETag": object.httpEtag }
-  });
+  const tester = await object.json();
+  // The launcher takes this manifest over the public one, so once the public release is
+  // newer testers have to be given that, or they stay on the old tester build.
+  const stable = await publishedManifest(env);
+  return Response.json(compareVersions(stable.version, tester.version) > 0 ? stable : tester, { headers });
 }
 
 function routePresence(request, env) {

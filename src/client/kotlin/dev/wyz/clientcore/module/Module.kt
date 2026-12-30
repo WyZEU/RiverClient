@@ -61,8 +61,13 @@ abstract class Module(
             val resolved = modules.getOrPut(id) { ModuleConfig(defaultEnabled, defaultX, defaultY) }
             configSource = modules
             configCache = resolved
+            val untouched = !resolved.placed && resolved.scalePercent == 100 && resolved.style == null && resolved.armorHud == null
+            if (untouched) startingLook()
             return resolved
         }
+
+    /** Sets the look a module starts with. Only for someone who has not moved it or changed its look. */
+    protected open fun startingLook() {}
 
     var enabled: Boolean
         get() = config.enabled

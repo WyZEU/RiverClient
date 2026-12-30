@@ -54,6 +54,16 @@ test("each event counts once, a second event for the same charge adds nothing, r
   assert.equal(noAccount.outcome, "no-account");
 });
 
+test("Plus given by hand survives a subscription that ends or is refunded", async () => {
+  const { cosmetics, values } = store();
+  await post(cosmetics, "/plus/grant", { uuid: UUID, days: 3660, note: "owner", allWings: true });
+  const given = values.get(`plus:${UUID}`);
+  await post(cosmetics, "/plus/tebex", { eventId: "g1", action: "grant", uuid: UUID, days: 32 });
+  const ended = await post(cosmetics, "/plus/tebex", { eventId: "g2", action: "revoke", uuid: UUID });
+  assert.equal(ended.outcome, "kept");
+  assert.deepEqual(values.get(`plus:${UUID}`), given);
+});
+
 test("the package ID sets how long Plus lasts", () => {
   const one = tebexAction({ type: "payment.completed", subject: { products: [{ id: PLUS_PACKAGES[1], username: { id: UUID } }] } });
   const three = tebexAction({ type: "payment.completed", subject: { products: [{ id: PLUS_PACKAGES[3], username: { id: UUID } }] } });
